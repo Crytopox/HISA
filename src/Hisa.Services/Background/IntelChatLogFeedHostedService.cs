@@ -22,6 +22,8 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
     private static readonly TimeSpan DirtyFlushIdleDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan SnapshotExpirySweepInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ChannelFileSweepInterval = TimeSpan.FromMilliseconds(600);
+    // Limit discovery to recent session names; older active files are handled by the watcher.
+    private static readonly TimeSpan RecentSessionAge = TimeSpan.FromDays(2);
     private const string LogsRootSettingsKey = "Tracking.LogsRootPath";
     private const string IntelEnabledSettingsKey = "Intel.Enabled";
     private const string IntelIncludeChannelsSettingsKey = "Intel.Channels.Include";
@@ -414,39 +416,24 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
         if (startupOnlyNewestPerChannel)
         {
-            var newestByChannel = new Dictionary<string, (string Path, DateTime LastWriteUtc)>(StringComparer.OrdinalIgnoreCase);
-            foreach (var filePath in files)
+            var earliestSession = DateTime.UtcNow - RecentSessionAge;
+            var latest = new Dictionary<string, (DateTime Started, string Path)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in files)
             {
-                var fileName = Path.GetFileName(filePath);
-                if (!IsCandidateIntelFile(fileName))
-                {
+                var name = Path.GetFileName(path);
+                if (!IsCandidateIntelFile(name) ||
+                    !Hisa.Logs.ChatLogs.ChatLogFiles.TryGetSession(name, out var channel, out var started) ||
+                    !ShouldReadChannel(channel) || started < earliestSession)
                     continue;
-                }
 
-                if (!TryExtractChannelNameFromFileName(fileName, out var channelFromName) || !ShouldReadChannel(channelFromName))
-                {
+                if (latest.TryGetValue(channel, out var chosen) && chosen.Started >= started)
                     continue;
-                }
 
-                DateTime lastWriteUtc;
-                try
-                {
-                    lastWriteUtc = File.GetLastWriteTimeUtc(filePath);
-                }
-                catch
-                {
-                    continue;
-                }
-                if (!newestByChannel.TryGetValue(channelFromName, out var existing) || lastWriteUtc > existing.LastWriteUtc)
-                {
-                    newestByChannel[channelFromName] = (filePath, lastWriteUtc);
-                }
+                latest[channel] = (started, path);
             }
 
-            foreach (var entry in newestByChannel.Values)
-            {
-                EnqueueDirtyFile(entry.Path);
-            }
+            foreach (var chosen in latest.Values)
+                EnqueueDirtyFile(chosen.Path);
 
             return;
         }

@@ -26,6 +26,33 @@ public class IntelChatLogFeedHostedServiceTests
         Assert.Equal(expectedIgnored, result);
     }
 
+    [Theory]
+    [InlineData("Alliance_Intel_20240229_000105_7.TXT", "Alliance_Intel", 2024, 2, 29, 0, 1, 5)]
+    [InlineData("Local_20260101_235959_100000001.txt", "Local", 2026, 1, 1, 23, 59, 59)]
+    [InlineData("Fleet.Intel_20251231_120030_12345678901234567890.txt", "Fleet.Intel", 2025, 12, 31, 12, 0, 30)]
+    public void ChatLogSessionNames_KeepChannelAndUtcTime(
+        string name, string expectedChannel, int year, int month, int day, int hour, int minute, int second)
+    {
+        Assert.True(Hisa.Logs.ChatLogs.ChatLogFiles.TryGetSession(name, out var channel, out var startedUtc));
+        Assert.Equal(expectedChannel, channel);
+        Assert.Equal(new DateTime(year, month, day, hour, minute, second, DateTimeKind.Utc), startedUtc);
+        Assert.Equal(DateTimeKind.Utc, startedUtc.Kind);
+    }
+
+    [Theory]
+    [InlineData("readme.txt")]
+    [InlineData("_20240229_000000_42.txt")]
+    [InlineData("Intel_20250229_000000_42.txt")]
+    [InlineData("Intel_20240229_240000_42.txt")]
+    [InlineData("Intel_20240229_000000_.txt")]
+    [InlineData("Intel_20240229_000000_12x.txt")]
+    [InlineData("Intel_20240229_000000_42.log")]
+    [InlineData("Intel_202429_000000_42.txt")]
+    public void ChatLogSessionNames_RejectMalformedNames(string name)
+    {
+        Assert.False(Hisa.Logs.ChatLogs.ChatLogFiles.TryGetSession(name, out _, out _));
+    }
+
     [Fact]
     public void ShouldReadChannel_WhenIncludeListIsEmpty_ReturnsTrue()
     {
