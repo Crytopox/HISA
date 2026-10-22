@@ -39,7 +39,6 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
     private const string ZkillSourcePath = "api://zkillboard/r2z2";
 
     private static readonly Regex ChatLineRegex = BuildChatLineRegex();
-    private static readonly Regex IntelFileNameRegex = BuildIntelFileNameRegex();
     private static readonly Regex InGameKillmailLinkRegex = new(
         @"^Kill:\s+.+\s+\(.+\)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -535,14 +534,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
     private static bool TryExtractChannelNameFromFileName(string fileName, out string channelName)
     {
-        channelName = string.Empty;
-        var match = IntelFileNameRegex.Match(fileName);
-        if (!match.Success)
-        {
-            return false;
-        }
-
-        channelName = match.Groups["channel"].Value;
+        channelName = Hisa.Logs.ChatLogs.ChatLogFiles.ChannelFromPath(fileName) ?? string.Empty;
         return channelName.Length > 0;
     }
 
@@ -2227,9 +2219,6 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
     [GeneratedRegex(@"^\[\s*(?<timestamp>\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2})\s*\]\s*(?<reporter>.+?)\s*>\s*(?<message>.+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex BuildChatLineRegex();
-
-    [GeneratedRegex(@"^(?<channel>.+)_\d{8}_\d{6}_\d+\.txt$", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex BuildIntelFileNameRegex();
 
     private sealed class ZkillSequenceDto
     {
