@@ -194,6 +194,7 @@ public sealed partial class MapControl
         {
             if (InfoBoxShowStarClass) AddText(GetStarClassDisplayValue(node), muted: true);
             if (InfoBoxShowIncursionIcon && node.HasActiveIncursion) AddText("Incursion: Active");
+            if (InfoBoxShowPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) AddText("Pharolux Cyno Beacon");
             if (ShowUserSystemMarks && UserSystemMarksByNodeId?.TryGetValue(node.Id, out var mark) == true)
                 AddText($"System label: {(mark.ShowLabel && !string.IsNullOrWhiteSpace(mark.Label) ? mark.Label : mark.IconKind is { } kind ? SystemMarkIcons.GetDisplayName(kind) : "Present")}");
             foreach (var storm in GetOrderedStormEffects(node))
@@ -263,6 +264,7 @@ public sealed partial class MapControl
                 }
             }
             if (InfoBoxShowWormholeIcon && node.HubWormholeConnections.Count > 0) footer.Add(new((c, r) => DrawHubWormholeIcon(c, node, r.TopLeft, iconSize), Tooltip: "Wormholes"));
+            if (InfoBoxShowPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) footer.Add(new((c, r) => DrawPharoluxCynoBeaconIcon(c, r.TopLeft, iconSize), Tooltip: "Pharolux Cyno Beacon"));
             // Incursion and activity counts appear once; the count icons retain the full values.
             void CountIcon(bool enabled, int value, Func<Avalonia.Media.Imaging.Bitmap?> bitmap, string label)
             {

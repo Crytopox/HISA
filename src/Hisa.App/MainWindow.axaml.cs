@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private ProbeFormationDesignerWindow? _probeFormationDesignerWindow;
     private SovUpgradesWindow? _sovUpgradesWindow;
     private AnsiblexNetworkWindow? _ansiblexNetworkWindow;
+    private PharoluxCynoBeaconsWindow? _pharoluxCynoBeaconsWindow;
     private LyCoveragePlannerWindow? _lyCoveragePlannerWindow;
     private JumpRouteOptimizerWindow? _jumpRouteOptimizerWindow;
     private MiningStatsWindow? _miningStatsWindow;
@@ -593,6 +594,23 @@ public partial class MainWindow : Window
 
         _ansiblexNetworkWindow.Show();
         _ansiblexNetworkWindow.Activate();
+    }
+
+    private void OnOpenPharoluxCynoBeaconsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_pharoluxCynoBeaconsWindow is null)
+        {
+            if (_boundVm is null)
+            {
+                return;
+            }
+
+            _pharoluxCynoBeaconsWindow = new PharoluxCynoBeaconsWindow(_boundVm);
+            _pharoluxCynoBeaconsWindow.Closed += (_, _) => _pharoluxCynoBeaconsWindow = null;
+        }
+
+        _pharoluxCynoBeaconsWindow.Show();
+        _pharoluxCynoBeaconsWindow.Activate();
     }
 
     private void OnOpenLyCoveragePlannerClicked(object? sender, RoutedEventArgs e)
@@ -2428,6 +2446,7 @@ public partial class MainWindow : Window
         TryClose(_mapEditorWindow);
         TryClose(_sovUpgradesWindow);
         TryClose(_ansiblexNetworkWindow);
+        TryClose(_pharoluxCynoBeaconsWindow);
         TryClose(_lyCoveragePlannerWindow);
         TryClose(_jumpRouteOptimizerWindow);
         TryClose(_miningStatsWindow);

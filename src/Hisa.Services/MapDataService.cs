@@ -20,6 +20,7 @@ public sealed class MapDataService : IMapDataService
     private readonly ISovUpgradeStateService _sovUpgradeStateService;
     private readonly IMiningSiteTrackerService _miningSiteTrackerService;
     private readonly IIncursionStateService _incursionStateService;
+    private readonly IPharoluxCynoBeaconStateService _pharoluxCynoBeaconStateService;
     private readonly ISystemActivityStateService _systemActivityStateService;
 
     private readonly object _systemJumpGraphGate = new();
@@ -46,7 +47,8 @@ public sealed class MapDataService : IMapDataService
         ISovUpgradeStateService sovUpgradeStateService,
         IMiningSiteTrackerService miningSiteTrackerService,
         IIncursionStateService incursionStateService,
-        ISystemActivityStateService systemActivityStateService)
+        ISystemActivityStateService systemActivityStateService,
+        IPharoluxCynoBeaconStateService pharoluxCynoBeaconStateService)
     {
         _sdeDatabase = sdeDatabase;
         _mapLayoutDataService = mapLayoutDataService;
@@ -56,6 +58,7 @@ public sealed class MapDataService : IMapDataService
         _miningSiteTrackerService = miningSiteTrackerService;
         _incursionStateService = incursionStateService;
         _systemActivityStateService = systemActivityStateService;
+        _pharoluxCynoBeaconStateService = pharoluxCynoBeaconStateService;
         _planetTypeIdsBySolarSystemId = new(LoadPlanetTypeIdsBySolarSystemId);
     }
 
@@ -311,6 +314,7 @@ public sealed class MapDataService : IMapDataService
                     ? DecorateMiningSites((int)n.Id, upgrades)
                     : [],
                 HasActiveIncursion = _incursionStateService.Current.ActiveSystemIds.Contains((int)n.Id),
+                HasPharoluxCynoBeacon = _pharoluxCynoBeaconStateService.CurrentSystemIds.Contains((int)n.Id),
                 SystemJumps = _systemActivityStateService.Current.JumpsBySystemId.TryGetValue((int)n.Id, out var layoutJumps) ? layoutJumps.ShipJumps : 0,
                 ShipKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue((int)n.Id, out var layoutKills) ? layoutKills.ShipKills : 0,
                 PodKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue((int)n.Id, out var layoutPodKills) ? layoutPodKills.PodKills : 0,
@@ -412,6 +416,7 @@ public sealed class MapDataService : IMapDataService
                 HubWormholeConnections = n.HubWormholeConnections,
                 SovUpgrades = n.SovUpgrades,
                 HasActiveIncursion = n.HasActiveIncursion,
+                HasPharoluxCynoBeacon = n.HasPharoluxCynoBeacon,
                 SystemJumps = n.SystemJumps,
                 ShipKills = n.ShipKills,
                 PodKills = n.PodKills,
@@ -739,6 +744,7 @@ public sealed class MapDataService : IMapDataService
                     ? DecorateMiningSites(solarSystemId, upgrades)
                     : [],
                 HasActiveIncursion = _incursionStateService.Current.ActiveSystemIds.Contains(solarSystemId),
+                HasPharoluxCynoBeacon = _pharoluxCynoBeaconStateService.CurrentSystemIds.Contains(solarSystemId),
                 SystemJumps = _systemActivityStateService.Current.JumpsBySystemId.TryGetValue(solarSystemId, out var jumps) ? jumps.ShipJumps : 0,
                 ShipKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue(solarSystemId, out var kills) ? kills.ShipKills : 0,
                 PodKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue(solarSystemId, out var podKills) ? podKills.PodKills : 0,
@@ -879,6 +885,7 @@ public sealed class MapDataService : IMapDataService
                 HubWormholeConnections = n.HubWormholeConnections,
                 SovUpgrades = n.SovUpgrades,
                 HasActiveIncursion = n.HasActiveIncursion,
+                HasPharoluxCynoBeacon = n.HasPharoluxCynoBeacon,
                 SystemJumps = n.SystemJumps,
                 ShipKills = n.ShipKills,
                 PodKills = n.PodKills,
