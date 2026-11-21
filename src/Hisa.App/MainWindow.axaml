@@ -350,6 +350,7 @@
                   <MenuItem Header="Characters" Click="OnOpenCharactersClicked" />
                   <MenuItem Header="SOV Upgrades" Click="OnOpenSovUpgradesClicked" />
                   <MenuItem Header="Ansiblex Network" Click="OnOpenAnsiblexNetworkClicked" />
+                  <MenuItem Header="Pharolux Cyno Beacons" Click="OnOpenPharoluxCynoBeaconsClicked" />
                   <MenuItem Header="Debug Window" Click="OnOpenDebugConsoleClicked" />
                   <Separator />
                   <MenuItem Header="About HISA" Click="OnOpenAboutClicked" />
@@ -388,6 +389,7 @@
                   <MenuItem Header="Characters" Click="OnOpenCharactersClicked" />
                   <MenuItem Header="SOV Upgrades" Click="OnOpenSovUpgradesClicked" />
                   <MenuItem Header="Ansiblex Network" Click="OnOpenAnsiblexNetworkClicked" />
+                  <MenuItem Header="Pharolux Cyno Beacons" Click="OnOpenPharoluxCynoBeaconsClicked" />
                   <MenuItem Header="Debug Window" Click="OnOpenDebugConsoleClicked" />
                   <Separator />
                   <MenuItem Header="About HISA" Click="OnOpenAboutClicked" />
@@ -435,6 +437,7 @@
                               ShowIndicatorWormholeIcon="{Binding ShowIndicatorWormholeIcon}"
                               ShowIndicatorSovUpgradeIcon="{Binding ShowIndicatorSovUpgradeIcon}"
                               ShowIndicatorIncursionIcon="{Binding ShowIndicatorIncursionIcon}"
+                              ShowIndicatorPharoluxCynoBeacon="{Binding ShowIndicatorPharoluxCynoBeacon}"
                               ShowIndicatorSystemJumps="{Binding ShowIndicatorSystemJumps}"
                               ShowIndicatorShipKills="{Binding ShowIndicatorShipKills}"
                               ShowIndicatorPodKills="{Binding ShowIndicatorPodKills}"
@@ -456,6 +459,7 @@
                               InfoBoxShowWormholeIcon="{Binding InfoBoxShowWormholeIcon}"
                               InfoBoxShowSovUpgradeIcon="{Binding InfoBoxShowSovUpgradeIcon}"
                               InfoBoxShowIncursionIcon="{Binding InfoBoxShowIncursionIcon}"
+                              InfoBoxShowPharoluxCynoBeacon="{Binding InfoBoxShowPharoluxCynoBeacon}"
                               InfoBoxShowSystemJumps="{Binding InfoBoxShowSystemJumps}"
                               InfoBoxShowShipKills="{Binding InfoBoxShowShipKills}"
                               InfoBoxShowPodKills="{Binding InfoBoxShowPodKills}"
@@ -478,6 +482,7 @@
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
                               AlwaysShowHubWormholes="{Binding AlwaysShowHubWormholes}"
                               AlwaysShowIncursions="{Binding AlwaysShowIncursions}"
+                              AlwaysShowPharoluxCynoBeacons="{Binding AlwaysShowPharoluxCynoBeacons}"
                               ShowUserSystemMarks="{Binding ShowUserSystemMarks}"
                               UserSystemMarksByNodeId="{Binding UserSystemMarksByNodeIdForView}"
                               HubWormholeMarkerMode="{Binding HubWormholeMarkerMode}"
@@ -1560,6 +1565,7 @@
             <CheckBox IsChecked="{Binding ShowIndicatorStormIcon}" Content="Metaliminal Storms" />
             <CheckBox IsChecked="{Binding ShowIndicatorWormholeIcon}" Content="Thera/Turnur Wormholes" />
             <CheckBox IsChecked="{Binding ShowIndicatorIncursionIcon}" Content="Incursions" />
+            <CheckBox IsChecked="{Binding ShowIndicatorPharoluxCynoBeacon}" Content="Pharolux Cyno Beacon" />
             <CheckBox IsChecked="{Binding ShowIndicatorSystemJumps}" Content="System Jumps" />
             <CheckBox IsChecked="{Binding ShowIndicatorShipKills}" Content="Ship Kills" />
             <CheckBox IsChecked="{Binding ShowIndicatorPodKills}" Content="Pod Kills" />
@@ -1653,6 +1659,7 @@
             <CheckBox IsChecked="{Binding InfoBoxShowStormIcon}" Content="Metaliminal Storms" />
             <CheckBox IsChecked="{Binding InfoBoxShowWormholeIcon}" Content="Thera/Turnur Wormholes" />
             <CheckBox IsChecked="{Binding InfoBoxShowIncursionIcon}" Content="Incursions" />
+            <CheckBox IsChecked="{Binding InfoBoxShowPharoluxCynoBeacon}" Content="Pharolux Cyno Beacon" />
             <CheckBox IsChecked="{Binding InfoBoxShowSystemJumps}" Content="System Jumps" />
             <CheckBox IsChecked="{Binding InfoBoxShowShipKills}" Content="Ship Kills" />
             <CheckBox IsChecked="{Binding InfoBoxShowPodKills}" Content="Pod Kills" />

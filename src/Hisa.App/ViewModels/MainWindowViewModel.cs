@@ -247,6 +247,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private readonly ISovUpgradeStateService _sovUpgradeStateService;
     private readonly IMiningSiteTrackerService _miningSiteTrackerService;
     private readonly IAnsiblexNetworkStateService _ansiblexNetworkStateService;
+    private readonly IPharoluxCynoBeaconStateService _pharoluxCynoBeaconStateService;
     private readonly IIncursionStateService _incursionStateService;
     private readonly ISystemActivityStateService _systemActivityStateService;
     private readonly ILocalCharacterLocationFeed _localCharacterLocationFeed;
@@ -289,6 +290,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private bool _showIndicatorWormholeIcon = true;
     private bool _showIndicatorSovUpgradeIcon = true;
     private bool _showIndicatorIncursionIcon = true;
+    private bool _showIndicatorPharoluxCynoBeacon = true;
     private bool _showIndicatorSystemJumps = true;
     private bool _showIndicatorShipKills = true;
     private bool _showIndicatorPodKills = true;
@@ -314,6 +316,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private bool _infoBoxShowWormholeIcon = true;
     private bool _infoBoxShowSovUpgradeIcon = true;
     private bool _infoBoxShowIncursionIcon = true;
+    private bool _infoBoxShowPharoluxCynoBeacon = true;
     private bool _infoBoxShowSystemJumps = true;
     private bool _infoBoxShowShipKills = true;
     private bool _infoBoxShowPodKills = true;
@@ -322,6 +325,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private bool _infoBoxShowAnsiblexZone = true;
     private bool _alwaysShowHubWormholes = true;
     private bool _alwaysShowIncursions = true;
+    private bool _alwaysShowPharoluxCynoBeacons = true;
     private bool _showMissingConnectionMarkers = true;
     private bool _isHubWormholesOverlayOpen;
     private bool _isIncursionsOverlayOpen;
@@ -492,6 +496,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const string ShowIndicatorWormholeIconKey = "Map.ShowIndicatorWormholeIcon";
     private const string ShowIndicatorSovUpgradeIconKey = "Map.ShowIndicatorSovUpgradeIcon";
     private const string ShowIndicatorIncursionIconKey = "Map.ShowIndicatorIncursionIcon";
+    private const string ShowIndicatorPharoluxCynoBeaconKey = "Map.ShowIndicatorPharoluxCynoBeacon";
     private const string ShowIndicatorSystemJumpsKey = "Map.ShowIndicatorSystemJumps";
     private const string ShowIndicatorShipKillsKey = "Map.ShowIndicatorShipKills";
     private const string ShowIndicatorPodKillsKey = "Map.ShowIndicatorPodKills";
@@ -521,6 +526,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const string InfoBoxShowWormholeIconKey = "Map.InfoBoxShowWormholeIcon";
     private const string InfoBoxShowSovUpgradeIconKey = "Map.InfoBoxShowSovUpgradeIcon";
     private const string InfoBoxShowIncursionIconKey = "Map.InfoBoxShowIncursionIcon";
+    private const string InfoBoxShowPharoluxCynoBeaconKey = "Map.InfoBoxShowPharoluxCynoBeacon";
     private const string InfoBoxShowSystemJumpsKey = "Map.InfoBoxShowSystemJumps";
     private const string InfoBoxShowShipKillsKey = "Map.InfoBoxShowShipKills";
     private const string InfoBoxShowPodKillsKey = "Map.InfoBoxShowPodKills";
@@ -547,6 +553,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     ];
     private const string AlwaysShowHubWormholesKey = "Map.AlwaysShowHubWormholes";
     private const string AlwaysShowIncursionsKey = "Map.AlwaysShowIncursions";
+    private const string AlwaysShowPharoluxCynoBeaconsKey = "Map.AlwaysShowPharoluxCynoBeacons";
     private const string UserSystemMarksKey = "Map.UserSystemMarks";
     private const string ShowUserSystemMarksKey = "Map.ShowUserSystemMarks";
     private const string SystemMarksLimitToCurrentRegionKey = "Map.SystemMarksLimitToCurrentRegion";
@@ -603,6 +610,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         ISovUpgradeStateService sovUpgradeStateService,
         IMiningSiteTrackerService miningSiteTrackerService,
         IAnsiblexNetworkStateService ansiblexNetworkStateService,
+        IPharoluxCynoBeaconStateService pharoluxCynoBeaconStateService,
         IIncursionStateService incursionStateService,
         ISystemActivityStateService systemActivityStateService,
         ILocalCharacterLocationFeed localCharacterLocationFeed,
@@ -617,6 +625,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _sovUpgradeStateService = sovUpgradeStateService;
         _miningSiteTrackerService = miningSiteTrackerService;
         _ansiblexNetworkStateService = ansiblexNetworkStateService;
+        _pharoluxCynoBeaconStateService = pharoluxCynoBeaconStateService;
         _incursionStateService = incursionStateService;
         _systemActivityStateService = systemActivityStateService;
         _localCharacterLocationFeed = localCharacterLocationFeed;
@@ -639,6 +648,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _sovUpgradeStateService.SnapshotUpdated += OnSovUpgradesSnapshotUpdated;
         _miningSiteTrackerService.ReportsUpdated += OnMiningSiteReportsUpdated;
         _ansiblexNetworkStateService.SnapshotUpdated += OnAnsiblexNetworkSnapshotUpdated;
+        _pharoluxCynoBeaconStateService.SnapshotUpdated += OnPharoluxCynoBeaconsSnapshotUpdated;
         _incursionStateService.IncursionSnapshotUpdated += OnIncursionSnapshotUpdated;
         _systemActivityStateService.SystemActivitySnapshotUpdated += OnSystemActivitySnapshotUpdated;
         _localCharacterLocationFeed.SystemChanged += OnLocalCharacterSystemChanged;
@@ -1206,6 +1216,18 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             if (SetProperty(ref _showIndicatorIncursionIcon, value) && !_isInitializing)
             {
                 _ = _settingsService.SetAsync(ShowIndicatorIncursionIconKey, value);
+            }
+        }
+    }
+
+    public bool ShowIndicatorPharoluxCynoBeacon
+    {
+        get => _showIndicatorPharoluxCynoBeacon;
+        set
+        {
+            if (SetProperty(ref _showIndicatorPharoluxCynoBeacon, value) && !_isInitializing)
+            {
+                _ = _settingsService.SetAsync(ShowIndicatorPharoluxCynoBeaconKey, value);
             }
         }
     }
@@ -1829,6 +1851,18 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool InfoBoxShowPharoluxCynoBeacon
+    {
+        get => _infoBoxShowPharoluxCynoBeacon;
+        set
+        {
+            if (SetProperty(ref _infoBoxShowPharoluxCynoBeacon, value) && !_isInitializing)
+            {
+                _ = _settingsService.SetAsync(InfoBoxShowPharoluxCynoBeaconKey, value);
+            }
+        }
+    }
+
     public bool InfoBoxShowJumpRangeLy
     {
         get => _infoBoxShowJumpRangeLy;
@@ -1905,6 +1939,18 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             if (SetProperty(ref _alwaysShowIncursions, value) && !_isInitializing)
             {
                 _ = _settingsService.SetAsync(AlwaysShowIncursionsKey, value);
+            }
+        }
+    }
+
+    public bool AlwaysShowPharoluxCynoBeacons
+    {
+        get => _alwaysShowPharoluxCynoBeacons;
+        set
+        {
+            if (SetProperty(ref _alwaysShowPharoluxCynoBeacons, value) && !_isInitializing)
+            {
+                _ = _settingsService.SetAsync(AlwaysShowPharoluxCynoBeaconsKey, value);
             }
         }
     }
@@ -2847,6 +2893,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         ShowIndicatorWormholeIcon = await _settingsService.GetAsync<bool?>(ShowIndicatorWormholeIconKey) ?? true;
         ShowIndicatorSovUpgradeIcon = await _settingsService.GetAsync<bool?>(ShowIndicatorSovUpgradeIconKey) ?? true;
         ShowIndicatorIncursionIcon = await _settingsService.GetAsync<bool?>(ShowIndicatorIncursionIconKey) ?? true;
+        ShowIndicatorPharoluxCynoBeacon = await _settingsService.GetAsync<bool?>(ShowIndicatorPharoluxCynoBeaconKey) ?? true;
         ShowIndicatorSystemJumps = await _settingsService.GetAsync<bool?>(ShowIndicatorSystemJumpsKey) ?? true;
         ShowIndicatorShipKills = await _settingsService.GetAsync<bool?>(ShowIndicatorShipKillsKey) ?? true;
         ShowIndicatorPodKills = await _settingsService.GetAsync<bool?>(ShowIndicatorPodKillsKey) ?? true;
@@ -2924,6 +2971,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         InfoBoxShowWormholeIcon = await _settingsService.GetAsync<bool?>(InfoBoxShowWormholeIconKey) ?? true;
         InfoBoxShowSovUpgradeIcon = await _settingsService.GetAsync<bool?>(InfoBoxShowSovUpgradeIconKey) ?? true;
         InfoBoxShowIncursionIcon = await _settingsService.GetAsync<bool?>(InfoBoxShowIncursionIconKey) ?? true;
+        InfoBoxShowPharoluxCynoBeacon = await _settingsService.GetAsync<bool?>(InfoBoxShowPharoluxCynoBeaconKey) ?? true;
         InfoBoxShowSystemJumps = await _settingsService.GetAsync<bool?>(InfoBoxShowSystemJumpsKey) ?? true;
         InfoBoxShowShipKills = await _settingsService.GetAsync<bool?>(InfoBoxShowShipKillsKey) ?? true;
         InfoBoxShowPodKills = await _settingsService.GetAsync<bool?>(InfoBoxShowPodKillsKey) ?? true;
@@ -2933,6 +2981,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         await _sovUpgradeStateService.InitializeAsync();
         await _miningSiteTrackerService.InitializeAsync();
         await _ansiblexNetworkStateService.InitializeAsync();
+        await _pharoluxCynoBeaconStateService.InitializeAsync();
         InitializeSovFilterOptions();
         var indicatorKeys = await _settingsService.GetAsync<List<string>>(IndicatorSovFilterKeysKey) ?? [];
         var overlayKeys = await _settingsService.GetAsync<List<string>>(OverlaySovFilterKeysKey) ?? [];
@@ -2943,6 +2992,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         await InitializePlanetTypeFiltersAsync();
         AlwaysShowHubWormholes = await _settingsService.GetAsync<bool?>(AlwaysShowHubWormholesKey) ?? true;
         AlwaysShowIncursions = await _settingsService.GetAsync<bool?>(AlwaysShowIncursionsKey) ?? true;
+        AlwaysShowPharoluxCynoBeacons = await _settingsService.GetAsync<bool?>(AlwaysShowPharoluxCynoBeaconsKey) ?? true;
         ShowUserSystemMarks = await _settingsService.GetAsync<bool?>(ShowUserSystemMarksKey) ?? true;
         LimitSystemMarksToCurrentRegion = await _settingsService.GetAsync<bool?>(SystemMarksLimitToCurrentRegionKey) ?? false;
         var savedSystemMarks = await _settingsService.GetAsync<List<UserSystemMark>>(UserSystemMarksKey) ?? [];
@@ -3270,6 +3320,19 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     }
 
     private void OnSovUpgradesSnapshotUpdated(object? sender, EventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(async () =>
+        {
+            await ReloadGraphAsync(resetSelection: false);
+        });
+    }
+
+    private void OnPharoluxCynoBeaconsSnapshotUpdated(object? sender, EventArgs e)
     {
         if (_isInitializing)
         {
@@ -5631,6 +5694,26 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public Task<IReadOnlyList<SovSystemUpgradeRecord>> GetSovUpgradeSnapshotAsync(CancellationToken cancellationToken = default)
     {
         return _sovUpgradeStateService.GetSnapshotAsync(cancellationToken);
+    }
+
+    public Task<PharoluxCynoImportResult> ImportPharoluxCynoBeaconsAsync(string rawText, SovImportMode mode, CancellationToken cancellationToken = default)
+    {
+        return _pharoluxCynoBeaconStateService.ImportFromTextAsync(rawText, mode, cancellationToken);
+    }
+
+    public Task<bool> AddPharoluxCynoBeaconAsync(string systemName, CancellationToken cancellationToken = default)
+    {
+        return _pharoluxCynoBeaconStateService.AddSystemAsync(systemName, cancellationToken);
+    }
+
+    public Task<bool> RemovePharoluxCynoBeaconAsync(string systemName, CancellationToken cancellationToken = default)
+    {
+        return _pharoluxCynoBeaconStateService.RemoveSystemAsync(systemName, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<PharoluxCynoSystemRecord>> GetPharoluxCynoBeaconSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        return _pharoluxCynoBeaconStateService.GetSnapshotAsync(cancellationToken);
     }
 
     public Task<IReadOnlyList<MiningSiteReportRecord>> GetMiningSiteReportsAsync(CancellationToken cancellationToken = default) =>

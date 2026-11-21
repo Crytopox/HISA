@@ -34,7 +34,8 @@ public enum MapNodeColorMode
     ShipKills = 13,
     PodKills = 14,
     NpcKills = 15,
-    AnsiblexZone = 16
+    AnsiblexZone = 16,
+    PharoluxCynoBeacon = 17
 }
 
 public sealed class HostileColorSettings
@@ -85,6 +86,7 @@ public sealed class MapNode
     public IReadOnlyList<HubWormholeConnection> HubWormholeConnections { get; init; } = [];
     public IReadOnlyList<SovUpgradeEntry> SovUpgrades { get; init; } = [];
     public bool HasActiveIncursion { get; init; }
+    public bool HasPharoluxCynoBeacon { get; init; }
     public int SystemJumps { get; init; }
     public int ShipKills { get; init; }
     public int PodKills { get; init; }
@@ -154,6 +156,19 @@ public sealed class SovImportResult
     public required int ParsedSystems { get; init; }
     public required int ParsedUpgrades { get; init; }
     public required int TotalSystemsAfterImport { get; init; }
+}
+
+public sealed class PharoluxCynoImportResult
+{
+    public required int ParsedSystems { get; init; }
+    public required int UnrecognizedNames { get; init; }
+    public required int TotalSystemsAfterImport { get; init; }
+}
+
+public sealed class PharoluxCynoSystemRecord
+{
+    public required int SolarSystemId { get; init; }
+    public required string SolarSystemName { get; init; }
 }
 
 public sealed class SovSystemUpgradeRecord

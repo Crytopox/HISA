@@ -27,7 +27,7 @@ public sealed class MapEditorAlignmentTests
         }.ToString());
         var layouts = new SqliteMapLayoutDataService(connectionString);
         var editor = new SqliteMapLayoutEditorService(connectionString, sdeDatabase);
-        var mapData = new MapDataService(sdeDatabase, layouts, null!, null!, null!, null!, null!, null!);
+        var mapData = new MapDataService(sdeDatabase, layouts, null!, null!, null!, null!, null!, null!, null!);
         var region = await editor.CreateCustomRegionAsync("Legacy layout");
         await editor.SaveLayoutRegionGraphAsync(region.Id, new MapGraph
         {

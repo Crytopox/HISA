@@ -430,6 +430,7 @@ public sealed class IntelHistoryTests
         {
             Vm = new(Stub<IMapDataService>(), Settings, Stub<IStormStateService>(), Stub<IHubWormholeStateService>(),
                 Stub<ISovUpgradeStateService>(), Stub<IMiningSiteTrackerService>(), Stub<IAnsiblexNetworkStateService>(),
+                Stub<IPharoluxCynoBeaconStateService>(),
                 Stub<IIncursionStateService>(), Stub<ISystemActivityStateService>(), Stub<ILocalCharacterLocationFeed>(),
                 Feed, Stub<IMiningSessionFeed>(), new AlertRuleEngine(new DijkstraRouteDistanceService()));
             typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.CurrentGraph))!.SetValue(Vm,

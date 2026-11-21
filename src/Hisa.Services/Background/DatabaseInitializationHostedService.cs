@@ -85,6 +85,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISovUpgradeStateService, SovUpgradeStateService>();
         services.AddSingleton<IMiningSiteTrackerService, MiningSiteTrackerService>();
         services.AddSingleton<IAnsiblexNetworkStateService, AnsiblexNetworkStateService>();
+        services.AddSingleton<IPharoluxCynoBeaconStateService, PharoluxCynoBeaconStateService>();
         services.AddSingleton<IRouteDistanceService, DijkstraRouteDistanceService>();
         services.AddSingleton<IAlertRuleEngine, AlertRuleEngine>();
         return services;
