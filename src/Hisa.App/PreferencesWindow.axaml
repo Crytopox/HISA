@@ -180,6 +180,14 @@
             <TextBlock Text="When enabled, zKill history, alerts, and hover data exclude systems outside known space such as wormhole space, Pochven, Thera, and Turnur."
                        Foreground="#8A96A8"
                        TextWrapping="Wrap" />
+            <TextBlock Text="Minimum killmail value" Foreground="#8A96A8" />
+            <TextBox x:Name="ZkillMinimumValueBox"
+                     Watermark="0"
+                     Text="0"
+                     TextChanged="OnZkillMinimumValueChanged" />
+            <TextBlock Text="Killmails below this ISK value are hidden from alerts, popups, and overlays. 0 shows all."
+                       Foreground="#8A96A8"
+                       TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 

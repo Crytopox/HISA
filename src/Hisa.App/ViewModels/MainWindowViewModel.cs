@@ -432,6 +432,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private bool _limitIntelReportsToCurrentRegion;
     private bool _limitZkillmailsToCurrentRegion;
     private bool _hideZkillmailsOutsideKnownSpace;
+    private decimal _zkillMinimumTotalValue;
     private bool _intelEnabled = true;
     private bool _mapReportPopupsEnabled = true;
     private int _mapReportPopupSeconds = 10;
@@ -584,6 +585,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const string IntelLimitToCurrentRegionKey = "Intel.Overlay.LimitToCurrentRegion";
     private const string ZkillLimitToCurrentRegionKey = "Intel.Zkill.Overlay.LimitToCurrentRegion";
     private const string ZkillHideOutsideKnownSpaceKey = "Intel.Zkill.HideOutsideKnownSpace";
+    private const string ZkillMinimumTotalValueKey = "Intel.Zkill.MinimumTotalValue";
     private const string IntelSystemExpiryMinutesKey = "Intel.SystemExpiryMinutes";
     private const string IntelListExpiryMinutesKey = "Intel.ListExpiryMinutes";
     private const string AlertRulesKey = "Alerts.Rules";
@@ -884,6 +886,28 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             _ = _settingsService.SetAsync(ZkillHideOutsideKnownSpaceKey, value);
+            ScheduleActivityCardsRebuild();
+            RebuildIntelPresenceForView();
+        }
+    }
+
+    public decimal ZkillMinimumTotalValue
+    {
+        get => _zkillMinimumTotalValue;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (!SetProperty(ref _zkillMinimumTotalValue, clamped))
+            {
+                return;
+            }
+
+            if (_isInitializing)
+            {
+                return;
+            }
+
+            _ = _settingsService.SetAsync(ZkillMinimumTotalValueKey, clamped);
             ScheduleActivityCardsRebuild();
             RebuildIntelPresenceForView();
         }
@@ -2949,6 +2973,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         LimitIntelReportsToCurrentRegion = await _settingsService.GetAsync<bool?>(IntelLimitToCurrentRegionKey) ?? false;
         LimitZkillmailsToCurrentRegion = await _settingsService.GetAsync<bool?>(ZkillLimitToCurrentRegionKey) ?? true;
         HideZkillmailsOutsideKnownSpace = await _settingsService.GetAsync<bool?>(ZkillHideOutsideKnownSpaceKey) ?? false;
+        ZkillMinimumTotalValue = await _settingsService.GetAsync<decimal?>(ZkillMinimumTotalValueKey) ?? 0m;
         var initialIncludeChannels = await _settingsService.GetAsync<List<string>>(IntelIncludeChannelsKey) ?? [];
         IntelIncludeChannelsText = string.Join(Environment.NewLine, initialIncludeChannels);
         await InitializeIntelHistoryAsync();
@@ -3587,7 +3612,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         var isZkillReport = string.Equals(report.ChannelName, "zKillboard", StringComparison.OrdinalIgnoreCase)
                             || report.SourceFilePath.StartsWith("api://zkillboard", StringComparison.OrdinalIgnoreCase);
-        if (isZkillReport && !ShouldShowZkillmailReport(report))
+        if (isZkillReport && !PassesZkillKnownSpaceFilter(report))
         {
             return;
         }
@@ -3611,7 +3636,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         Dispatcher.UIThread.Post(() =>
         {
             RebuildIntelPresenceForView();
-            if (!report.IsHistorical && ShouldKeepIntelReportForCurrentSettings(report) && !_intelNotificationFilter.Suppresses(report))
+            if (!report.IsHistorical &&
+                ShouldKeepIntelReportForCurrentSettings(report) &&
+                !_intelNotificationFilter.Suppresses(report) &&
+                (!isZkillReport || PassesZkillMinimumValue(report)))
             {
                 foreach (var system in report.Systems.Distinct(StringComparer.OrdinalIgnoreCase))
                     _mapReportPopupRequests.Add(new MapReportPopupRequest(report.DedupeKey, system, receivedAtUtc, IsKillmail: isZkillReport || report.Killmail is not null));
@@ -5415,6 +5443,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         await _settingsService.SetAsync(IntelLimitToCurrentRegionKey, LimitIntelReportsToCurrentRegion);
         await _settingsService.SetAsync(ZkillLimitToCurrentRegionKey, LimitZkillmailsToCurrentRegion);
         await _settingsService.SetAsync(ZkillHideOutsideKnownSpaceKey, HideZkillmailsOutsideKnownSpace);
+        await _settingsService.SetAsync(ZkillMinimumTotalValueKey, ZkillMinimumTotalValue);
         await _intelFeed.ApplySettingsAsync();
         PruneIntelStateForCurrentSettings();
         RebuildIntelPresenceForView();
@@ -7375,12 +7404,27 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private bool ShouldShowZkillmailReport(IntelChatReport report)
     {
+        return PassesZkillKnownSpaceFilter(report) && PassesZkillMinimumValue(report);
+    }
+
+    private bool PassesZkillKnownSpaceFilter(IntelChatReport report)
+    {
         if (!HideZkillmailsOutsideKnownSpace)
         {
             return true;
         }
 
         return IsKnownSpaceSystem(report.Systems.FirstOrDefault());
+    }
+
+    private bool PassesZkillMinimumValue(IntelChatReport report)
+    {
+        if (_zkillMinimumTotalValue <= 0)
+        {
+            return true;
+        }
+
+        return (report.Killmail?.TotalValue ?? 0m) >= _zkillMinimumTotalValue;
     }
 
     private bool IsKnownSpaceSystem(string? systemName)
