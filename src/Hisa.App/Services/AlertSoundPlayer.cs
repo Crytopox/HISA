@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Media;
+using Hisa.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Hisa.App.Services;
@@ -20,7 +21,36 @@ internal static class AlertSoundPlayer
         return names.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    public static void Play(string? configuredSound, double volume)
+    public static void Play(string? configuredSound, double volume) =>
+        _ = Task.Run(async () =>
+        {
+            if (await TryPlayAsync(configuredSound, volume).ConfigureAwait(false) || !OperatingSystem.IsWindows())
+                return;
+            try { Console.Beep(1100, 120); }
+            catch (Exception ex) { LogWarning(ex, "Default alert beep failed."); }
+        });
+
+    internal static async Task<bool> PlayCandidatesAsync(IReadOnlyList<XmppAlertSound> candidates,
+        Func<string, double, Task<bool>>? play = null)
+    {
+        play ??= TryPlayAsync;
+        foreach (var candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate.Sound)) continue;
+            try
+            {
+                if (await play(candidate.Sound, candidate.Volume).ConfigureAwait(false)) return true;
+            }
+            catch (Exception ex)
+            {
+                LogWarning(ex, "Alert sound playback failed for {ConfiguredSound}", candidate.Sound);
+            }
+        }
+        if (candidates.Count > 0) LogWarning("All alert sound candidates failed for this event.");
+        return false;
+    }
+
+    private static Task<bool> TryPlayAsync(string? configuredSound, double volume) => Task.Run(async () =>
     {
         try
         {
@@ -34,17 +64,12 @@ internal static class AlertSoundPlayer
                     var adjusted = TryApplyVolumeToWavPcm(waveBytes, clampedVolume) ?? waveBytes;
                     using var memory = new MemoryStream(adjusted, writable: false);
                     using var player = new SoundPlayer(memory);
-                    player.Play();
-                    return;
+                    player.Load();
+                    player.PlaySync();
+                    return true;
                 }
 
-                _ = Task.Run(() => PlayViaExternalPlayerAsync(resolvedPath, clampedVolume));
-                return;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                Console.Beep(1100, 120);
+                return await PlayViaExternalPlayerAsync(resolvedPath, clampedVolume).ConfigureAwait(false);
             }
 
             LogWarning("Alert sound file was not found for playback: {ConfiguredSound}", configuredSound ?? "<null>");
@@ -53,7 +78,8 @@ internal static class AlertSoundPlayer
         {
             LogWarning(ex, "Alert sound playback failed for {ConfiguredSound}", configuredSound ?? "<null>");
         }
-    }
+        return false;
+    });
 
     public static string? ResolveAlertSoundPath(string? configuredSound)
     {
@@ -109,7 +135,7 @@ internal static class AlertSoundPlayer
         }
     }
 
-    private static async Task PlayViaExternalPlayerAsync(string resolvedPath, double volume)
+    private static async Task<bool> PlayViaExternalPlayerAsync(string resolvedPath, double volume)
     {
         string? playbackPath = null;
         try
@@ -132,7 +158,7 @@ internal static class AlertSoundPlayer
                     await process.WaitForExitAsync();
                     if (process.ExitCode == 0)
                     {
-                        return;
+                        return true;
                     }
 
                     LogWarning(
@@ -169,6 +195,7 @@ internal static class AlertSoundPlayer
                 }
             }
         }
+        return false;
     }
 
     private static async Task<string> PreparePlaybackFileAsync(string resolvedPath, double volume)

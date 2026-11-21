@@ -72,7 +72,8 @@ public partial class MainWindow
     private void OnXmppAlert(XmppAlert alert) => Dispatcher.UIThread.Post(() =>
     {
         if (_isClosingApp) return;
-        if (alert.Sound is not null) AlertSoundPlayer.Play(alert.Sound, alert.Volume);
+        _ = AlertSoundPlayer.PlayCandidatesAsync(alert.SoundCandidates ??
+            (alert.Sound is { } sound ? [new XmppAlertSound(sound, alert.Volume)] : []));
         if (!alert.Popup || !_alertPopupSettings.Enabled) return;
         var message = alert.Message;
         var preview = message.Body.Length <= 240 ? message.Body : $"{message.Body[..240]}…";
@@ -80,6 +81,7 @@ public partial class MainWindow
             message.IsFleetPing ? "Fleet ping · Directorbot" :
             message.ShowInFleetFeed ? $"Alert · {message.Conversation.Jid}" : message.Conversation.Jid;
         var feedCard = XmppFeedCards.CreateMessageCard(message, _xmpp?.Account?.Jid);
+        if (feedCard.IsFleet) title = feedCard.Title;
         if (feedCard.IsFleet)
             _xmppPortraitLoader?.Ensure([feedCard]);
         ShowAlertPopupCard(new AlertPopupCard

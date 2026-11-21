@@ -86,7 +86,7 @@ public sealed class XmppWorkspaceTests
                 Assert.True(cards[0].IsUnreadStart);
                 Assert.False(cards[1].IsUnreadStart);
 
-                Assert.Contains(fleetCard.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Announcement");
+                Assert.Contains(fleetCard.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Fleet Ping");
                 var hurfText = Assert.Single(fleetCard.GetVisualDescendants().OfType<XmppLinkText>(), text => text.BodyText == hurf);
                 AssertLink(hurfText, "https://example.org/hurf");
                 var values = fleetCard.GetVisualDescendants().OfType<XmppLinkText>()
@@ -159,18 +159,23 @@ public sealed class XmppWorkspaceTests
     }
 
     [AvaloniaTheory]
-    [InlineData("all", "Announcement")]
-    [InlineData("locusts", "Locust Fleet")]
-    [InlineData("beehive", "Beehive Fleet")]
-    [InlineData("unknown-target", "Fleet ping")]
-    public void StructuredFeedTitlesMatchTheRecipientInBothWindows(string target, string expectedTitle)
+    [InlineData("all", "Fleet Ping", "Strategic", null)]
+    [InlineData("all", "Fleet Ping", "Peacetime", null)]
+    [InlineData("all", "Fleet Ping", "Strategic", "Announcement")]
+    [InlineData("all", "Fleet Ping", "Peacetime", "Announcement")]
+    [InlineData("all", "Custom title", "Strategic", "Custom title")]
+    [InlineData("locusts", "Locust Fleet", "Strategic", null)]
+    [InlineData("beehive", "Beehive Fleet", "Strategic", null)]
+    [InlineData("unknown-target", "Fleet ping", "Strategic", null)]
+    public void StructuredFeedTitlesMatchTheRecipientInBothWindows(string target, string expectedTitle,
+        string pap, string? savedTitle)
     {
         const string account = "pilot@example.org";
         var directorbot = XmppAddresses.Directorbot(account);
         var message = new XmppMessage(directorbot, directorbot.Jid,
-            "Form up now\nFC Name: Test Pilot\nPAP Type: Strategic\nFormup Location: Z-TEST1\n" +
+            $"Form up now\nFC Name: Test Pilot\nPAP Type: {pap}\nFormup Location: Z-TEST1\n" +
             $"~~~ This was a coord broadcast from bot to {target} at 2026-11-16 19:11:55 EVE ~~~",
-            DateTimeOffset.UtcNow, false, false, false, false, []);
+            DateTimeOffset.UtcNow, false, false, false, false, []) { FeedTitle = savedTitle };
         foreach (var window in new Window[] { new XmppWindow(), new XmppFeedOverlayWindow() })
         {
             try
@@ -178,6 +183,7 @@ public sealed class XmppWorkspaceTests
                 var card = Assert.Single(XmppFeedCards.BuildFromMessages([message], account));
                 Assert.True(card.IsFleet);
                 Assert.Equal(expectedTitle, card.Title);
+                Assert.Equal(pap, card.PapType);
                 var template = window.FindControl<ItemsControl>("FeedList")!.ItemTemplate!;
                 var view = template.Build(card)!;
                 view.DataContext = card;

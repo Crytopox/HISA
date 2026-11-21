@@ -1033,7 +1033,17 @@ public sealed partial class XmppClientService : BackgroundService
         if (message.Recovered || message.Outgoing) return;
 
         var now = DateTimeOffset.UtcNow;
-        var notificationRules = matched.Where(rule => rule.Popup || rule.Sound is not null).ToArray();
+        var notificationRules = matched
+            .Where(rule => rule.Popup || !string.IsNullOrWhiteSpace(rule.Sound))
+            .OrderByDescending(rule => rule.SourceScope == XmppAlertSourceScope.Conversation ? 2 :
+                rule.SourceScope == XmppAlertSourceScope.Anywhere ? 0 : 1)
+            .ThenByDescending(rule => !string.IsNullOrWhiteSpace(rule.Sender))
+            .ThenByDescending(rule => rule.Match switch
+            {
+                XmppAlertMatch.ContainsText or XmppAlertMatch.EqualsText or XmppAlertMatch.Regex => 2,
+                XmppAlertMatch.NicknameMention => 1,
+                _ => 0
+            }).ToArray();
         var alertable = notificationRules
             .Where(rule =>
             {
@@ -1042,18 +1052,24 @@ public sealed partial class XmppClientService : BackgroundService
                 _ruleCooldownUntil[rule.Id] = now.AddSeconds(rule.CooldownSeconds);
                 return true;
             }).ToArray();
-        var sound = alertable.FirstOrDefault(rule => rule.Sound is not null);
-        if (alertable.Any(rule => rule.Popup) || sound is not null)
-            AlertReceived?.Invoke(new(message, alertable.Any(rule => rule.Popup), sound?.Sound, sound?.Volume ?? 0.4));
-        else if (notificationRules.Length == 0 && !message.ShowInFleetFeed)
+        var primarySoundRule = notificationRules.FirstOrDefault(rule => !string.IsNullOrWhiteSpace(rule.Sound));
+        var soundOnCooldown = primarySoundRule is not null && !alertable.Contains(primarySoundRule);
+        var sounds = new List<XmppAlertSound>();
+        if (!soundOnCooldown && (notificationRules.Length == 0 || alertable.Length > 0))
         {
+            sounds.AddRange(alertable.Where(rule => !string.IsNullOrWhiteSpace(rule.Sound))
+                .Select(rule => new XmppAlertSound(rule.Sound!, rule.Volume)));
             var soft = AlertSoundPreferences;
-            if (message.Mention && soft.SoftPingMentions)
-                AlertReceived?.Invoke(new(message, false, soft.SoftPingMentionSound, soft.SoftPingMentionVolume));
-            else if (message.Conversation.Kind == XmppConversationKind.Direct &&
-                     soft.SoftPingDirectMessages)
-                AlertReceived?.Invoke(new(message, false, soft.SoftPingDirectSound, soft.SoftPingDirectVolume));
+            if (message.Mention && soft.SoftPingMentions && !string.IsNullOrWhiteSpace(soft.SoftPingMentionSound))
+                sounds.Add(new(soft.SoftPingMentionSound, soft.SoftPingMentionVolume));
+            if (message.Conversation.Kind == XmppConversationKind.Direct && soft.SoftPingDirectMessages &&
+                !string.IsNullOrWhiteSpace(soft.SoftPingDirectSound))
+                sounds.Add(new(soft.SoftPingDirectSound, soft.SoftPingDirectVolume));
         }
+        var popup = alertable.Any(rule => rule.Popup);
+        if (popup || sounds.Count > 0)
+            AlertReceived?.Invoke(new(message, popup, sounds.FirstOrDefault()?.Sound, sounds.FirstOrDefault()?.Volume ?? 0.4)
+                { SoundCandidates = sounds.ToArray() });
     }
 
     internal async Task<(DateTimeOffset Stamp, bool New)> BaselineAsync(string account, CancellationToken token)

@@ -105,6 +105,7 @@ public static partial class XmppFleetPingParsing
             "opt-krab" => "Opt-Krab",
             "locusts" => "Locust Fleet",
             "beehive" => "Beehive Fleet",
+            "all" when structured => "Fleet Ping",
             "all" => "Announcement",
             "opt-all" => "Opt-All",
             _ when structured => "Fleet ping",
