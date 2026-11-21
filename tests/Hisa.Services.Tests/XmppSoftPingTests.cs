@@ -80,7 +80,7 @@ public sealed class XmppSoftPingTests
             body, DateTimeOffset.UtcNow, false, false, false, true, [key]);
 
     [Fact]
-    public async Task DirectorbotUsesOnlyTheDefaultRuleSoundAndStaysSilentWhenTheRuleIsDisabled()
+    public async Task DirectorbotUsesTheDefaultRuleSoundAndFallsBackWhenTheRuleIsDisabled()
     {
         const string account = "pilot@goonfleet.com";
         await using var harness = await Harness.CreateAsync(account, useDefaultRules: true);
@@ -97,7 +97,8 @@ public sealed class XmppSoftPingTests
         var rule = Assert.Single(harness.Client.Rules, rule => rule.FleetPings);
         await harness.Client.SaveRuleAsync(rule with { Enabled = false });
         await harness.Client.RecordAsync(account, ping with { IdentityKeys = ["next-broadcast"] }, "pilot", harness.Token);
-        Assert.Single(alerts);
+        Assert.Equal(2, alerts.Count);
+        Assert.Equal("regular_notification.wav", alerts[1].Sound);
     }
 
     [Fact]
@@ -128,7 +129,7 @@ public sealed class XmppSoftPingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task PopupOnlyAndFeedOnlyRulesSuppressMentionSounds(bool popup)
+    public async Task PopupOnlyAndFeedOnlyRulesAllowMentionFallback(bool popup)
     {
         await using var harness = await Harness.CreateAsync();
         await harness.Client.SaveAlertSoundPreferencesAsync(new(SoftPingDirectMessages: true, SoftPingMentions: true));
@@ -137,17 +138,95 @@ public sealed class XmppSoftPingTests
         await harness.Client.SaveRuleAsync(new(Guid.NewGuid(), message.Conversation, XmppAlertMatch.AnyMessage,
             null, Popup: popup, Sound: null, ShowInFleetFeed: !popup));
         await harness.Client.RecordAsync(Harness.Account, message, "pilot", harness.Token);
-        if (popup)
-        {
-            var alert = Assert.Single(alerts);
-            Assert.True(alert.Popup);
-            Assert.Null(alert.Sound);
-        }
-        else
-        {
-            Assert.Empty(alerts);
-            Assert.Single(await harness.Client.ReadAsync(null, true));
-        }
+        var alert = Assert.Single(alerts);
+        Assert.Equal(popup, alert.Popup);
+        Assert.Equal("regular_notification.wav", alert.Sound);
+        if (!popup) Assert.Single(await harness.Client.ReadAsync(null, true));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DelveSpecificSoundWinsOverMentionAndBroadRulesRegardlessOfOrder(bool reverse)
+    {
+        await using var harness = await Harness.CreateAsync();
+        await harness.Client.SaveAlertSoundPreferencesAsync(new(SoftPingDirectMessages: true, SoftPingMentions: true));
+        var source = XmppAddresses.Delve911;
+        XmppAlertRule[] rules =
+        [
+            new(Guid.NewGuid(), source, XmppAlertMatch.NicknameMention, null, false, "broad.wav",
+                SourceScope: XmppAlertSourceScope.Anywhere),
+            new(Guid.NewGuid(), source, XmppAlertMatch.AnyMessage, null, false, "room.wav"),
+            new(Guid.NewGuid(), source, XmppAlertMatch.ContainsText, "!bping all", true, "delve.wav",
+                Volume: 0.7, CooldownSeconds: 60, ShowInFleetFeed: true)
+        ];
+        foreach (var rule in reverse ? rules.Reverse() : rules)
+            await harness.Client.SaveRuleAsync(rule);
+        var alerts = harness.CaptureAlerts();
+        var message = new XmppMessage(source, source.Jid + "/Scout", "!bping all pilot needs help",
+            DateTimeOffset.UtcNow, false, false, false, true, ["delve"]);
+        await harness.Client.RecordAsync(Harness.Account, message, "pilot", harness.Token);
+        var alert = Assert.Single(alerts);
+        Assert.True(alert.Popup);
+        Assert.True(alert.Message.Mention);
+        Assert.True(alert.Message.ShowInFleetFeed);
+        Assert.Equal("delve.wav", alert.Sound);
+        Assert.Equal(0.7, alert.Volume);
+        Assert.Equal(new[] { "delve.wav", "room.wav", "broad.wav", "regular_notification.wav" },
+            alert.SoundCandidates!.Select(sound => sound.Sound));
+        await harness.Client.RecordAsync(Harness.Account, message with { IdentityKeys = ["next"] }, "pilot", harness.Token);
+        Assert.Single(alerts);
+    }
+
+    [Fact]
+    public async Task SenderRestrictedRulesBeatOtherRulesInTheSameScope()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var message = Dm("hello pilot", "sender-priority");
+        await harness.Client.SaveRuleAsync(new(Guid.NewGuid(), message.Conversation,
+            XmppAlertMatch.ContainsText, "hello", false, "general.wav"));
+        await harness.Client.SaveRuleAsync(new(Guid.NewGuid(), message.Conversation,
+            XmppAlertMatch.AnyMessage, null, false, "sender.wav", Sender: message.Sender));
+        var alerts = harness.CaptureAlerts();
+        await harness.Client.RecordAsync(Harness.Account, message, "pilot", harness.Token);
+        Assert.Equal("sender.wav", Assert.Single(alerts).Sound);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AbsentCustomSoundUsesOnlyEnabledFallbacks(bool directEnabled)
+    {
+        await using var harness = await Harness.CreateAsync();
+        await harness.Client.SaveAlertSoundPreferencesAsync(new(SoftPingDirectMessages: directEnabled,
+            SoftPingMentions: false));
+        var message = Dm("hello pilot", "no-custom-sound");
+        await harness.Client.SaveRuleAsync(new(Guid.NewGuid(), message.Conversation,
+            XmppAlertMatch.AnyMessage, null, true, " "));
+        var alerts = harness.CaptureAlerts();
+        await harness.Client.RecordAsync(Harness.Account, message, "pilot", harness.Token);
+        var alert = Assert.Single(alerts);
+        Assert.True(alert.Popup);
+        Assert.Equal(directEnabled ? "pidgin_receive.wav" : null, alert.Sound);
+        Assert.Equal(directEnabled ? 1 : 0, alert.SoundCandidates!.Count);
+    }
+
+    [Theory]
+    [InlineData("Strategic")]
+    [InlineData("Peacetime")]
+    public async Task StructuredAllBroadcastUsesFleetTitleInHistoryAndAlert(string pap)
+    {
+        await using var harness = await Harness.CreateAsync();
+        var source = XmppAddresses.Directorbot(Harness.Account);
+        var alerts = harness.CaptureAlerts();
+        var message = new XmppMessage(source, source.Jid,
+            $"FC Name: Test Pilot\nPAP Type: {pap}\n~~~ This was a broadcast from bot to all ~~~",
+            DateTimeOffset.UtcNow, false, false, false, true, ["fleet-title"]);
+        await harness.Client.RecordAsync(Harness.Account, message, null, harness.Token);
+        Assert.Equal("Fleet Ping", Assert.Single(alerts).Message.FeedTitle);
+        var saved = Assert.Single(await harness.Client.ReadAsync(null, true));
+        Assert.Equal("Fleet Ping", saved.FeedTitle);
+        Assert.True(saved.IsFleetPing);
     }
 
     private sealed class Harness : IAsyncDisposable

@@ -184,7 +184,12 @@ public sealed record XmppAlertRule(
     string? FeedTitle = null,
     string? FeedSubtitle = null);
 
-public sealed record XmppAlert(XmppMessage Message, bool Popup, string? Sound, double Volume);
+public sealed record XmppAlertSound(string Sound, double Volume);
+
+public sealed record XmppAlert(XmppMessage Message, bool Popup, string? Sound, double Volume)
+{
+    public IReadOnlyList<XmppAlertSound>? SoundCandidates { get; init; }
+}
 
 public sealed record XmppMessageFilter(
     Guid Id,

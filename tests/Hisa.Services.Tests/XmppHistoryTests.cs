@@ -333,7 +333,9 @@ public sealed class XmppHistoryTests
             Assert.False(alerts[0].Message.IsFleetPing);
             Assert.Equal("Directorbot", alerts[0].Message.FeedTitle);
             Assert.True(alerts[0].Message.ShowInFleetFeed);
-            Assert.Equal("pidgin_receive.wav", alerts[0].Sound);
+            Assert.Equal("another.wav", alerts[0].Sound);
+            Assert.Equal(new[] { "another.wav", "pidgin_receive.wav", "pidgin_receive.wav" },
+                alerts[0].SoundCandidates!.Select(sound => sound.Sound));
             Assert.False(alerts[1].Popup);
             Assert.False(alerts[1].Message.IsFleetPing);
             Assert.Equal(2, (await client.CountsAsync())[live.Conversation]);
@@ -391,7 +393,9 @@ public sealed class XmppHistoryTests
             var alerts = new List<XmppAlert>();
             reopened.AlertReceived += alerts.Add;
             await reopened.RecordAsync("pilot@goonfleet.com", CreateGoonMessage("quiet", "muted"), null, stop.Token);
-            Assert.Empty(alerts);
+            var fallback = Assert.Single(alerts);
+            Assert.False(fallback.Popup);
+            Assert.Equal("pidgin_receive.wav", fallback.Sound);
         }
         finally { await reopened.StopAsync(stop.Token); }
     }

@@ -165,7 +165,8 @@ internal static class XmppFeedCards
             var peacetime = IsPeacetimePap(broadcast.PapType);
             var theme = StructuredTheme(target, peacetime);
             var lookup = XmppFleetPingParsing.NormalizeFcName(broadcast.FcName) ?? broadcast.FcName;
-            var title = string.IsNullOrWhiteSpace(message.FeedTitle)
+            var title = string.IsNullOrWhiteSpace(message.FeedTitle) ||
+                (target == "all" && message.FeedTitle.Equals("Announcement", StringComparison.OrdinalIgnoreCase))
                 ? XmppFleetPingParsing.FeedTitleForTarget(target, structured: true)
                 : message.FeedTitle!;
             return new(
