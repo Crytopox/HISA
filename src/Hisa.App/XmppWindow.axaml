@@ -288,14 +288,14 @@
               </StackPanel>
               <Button x:Name="JoinButton" Grid.Column="1" Classes="compact" Content="Join" Click="JoinCurrentRoom" />
               <Button x:Name="FloatFeedButton" Grid.Column="2" Classes="icon" IsVisible="False"
-                      Click="OpenFloatingFeed" ToolTip.Tip="Open floating Notification Feed"
-                      AutomationProperties.Name="Open floating Notification Feed">
+                      Click="OpenFloatingFeed" ToolTip.Tip="Open floating Notifications"
+                      AutomationProperties.Name="Open floating Notifications">
                 <PathIcon Data="{StaticResource IconOpenWindow}" Width="13" Height="13"
                           Foreground="{StaticResource XmppAccent}" />
               </Button>
               <Button x:Name="ClearFeedButton" Grid.Column="3" Classes="icon" IsVisible="False"
-                      Click="ClearNotificationFeed" ToolTip.Tip="Clear Notification Feed"
-                      AutomationProperties.Name="Clear Notification Feed">
+                      Click="ClearNotificationFeed" ToolTip.Tip="Clear Notifications"
+                      AutomationProperties.Name="Clear Notifications">
                 <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13"
                           Foreground="{StaticResource XmppTextSecondary}" />
               </Button>
