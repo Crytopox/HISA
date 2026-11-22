@@ -494,7 +494,7 @@ internal partial class XmppPreferencesWindow : Window
                 Rule.Popup ? "Popup" : null,
                 Rule.Sound,
                 Rule.Highlight ? "Highlight" : null,
-                Rule.ShowInFleetFeed ? "Notification feed" : null
+                Rule.ShowInFleetFeed ? "Notifications" : null
             }.OfType<string>();
             return $"{source} · {match} · {string.Join(" + ", actions)}";
         }

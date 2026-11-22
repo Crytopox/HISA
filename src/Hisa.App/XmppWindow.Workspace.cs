@@ -663,8 +663,8 @@ public partial class XmppWindow
 
         var ping = XmppAddresses.Directorbot(account.Jid);
         var rows = new List<XmppSidebarRow>();
-        if (Match("Notification Feed", ping.Jid) || Match("Fleet Pings", ping.Jid))
-            rows.Add(Item(ping, "Notification Feed", "Alerts and fleet pings", Active, fleet: true, OnlineDot));
+        if (Match("Notifications", ping.Jid) || Match("Fleet Pings", ping.Jid))
+            rows.Add(Item(ping, "Notifications", "Alerts and fleet pings", Active, fleet: true, OnlineDot));
 
         var rooms = _client.Rooms.ToList();
         if (_selected is { Kind: XmppConversationKind.Room } activeRoom &&
@@ -804,7 +804,7 @@ public partial class XmppWindow
             jid is not null
                 ? (room ? ShortName(jid) : contact?.Name ?? (_client.Account is { } account &&
                     jid == XmppAddresses.Directorbot(account.Jid).Jid ? "Directorbot" : ShortName(jid)))
-                : "Notification Feed";
+                : "Notifications";
         var detail = room
             ? status.Detail ?? (joined ? null : "Not joined")
             : contact?.SubscriptionRequested == true ? "Contact request" : null;
@@ -1016,7 +1016,7 @@ public partial class XmppWindow
         foreach (var tab in _tabs)
         {
             EnsureHeaderOnStrip(tab);
-            var label = tab.Conversation is { } conversation ? TabName(conversation) : "Notification Feed";
+            var label = tab.Conversation is { } conversation ? TabName(conversation) : "Notifications";
             var count = CountLabel(UnreadCount(tab));
             var unread = count.Length > 0;
             tab.Caption!.Text = label;
@@ -1095,7 +1095,7 @@ public partial class XmppWindow
         {
             Content = content, Padding = new(8, 4), Background = Brushes.Transparent, BorderThickness = new(0)
         };
-        ToolTip.SetTip(select, tab.Conversation?.Jid ?? "Notification Feed");
+        ToolTip.SetTip(select, tab.Conversation?.Jid ?? "Notifications");
         select.Click += (_, _) =>
         {
             if (_suppressTabClick)
@@ -1612,7 +1612,7 @@ public partial class XmppWindow
         var menu = new MenuFlyout();
         foreach (var tab in hidden)
         {
-            var label = tab.Conversation is { } conversation ? TabName(conversation) : "Notification Feed";
+            var label = tab.Conversation is { } conversation ? TabName(conversation) : "Notifications";
             var count = CountLabel(UnreadCount(tab));
             var item = new MenuItem { Header = count.Length > 0 ? $"{label} ({count})" : label };
             item.Click += (_, _) =>

@@ -185,7 +185,7 @@
 
                   <StackPanel x:Name="RulesPanel" Spacing="8" IsVisible="False">
                     <TextBlock Classes="section" Text="Alert rules" />
-                    <TextBlock Classes="hint" Text="Popup, sound, highlight, and Notification Feed actions for matching messages." />
+                    <TextBlock Classes="hint" Text="Popup, sound, highlight, and Notifications actions for matching messages." />
                     <ListBox x:Name="RulesList" Height="260" />
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Button Classes="compact" Content="Add" Click="AddRule" />
@@ -204,7 +204,7 @@
                     <TextBlock Text="Keep chat and room messages (days)" Classes="hint" />
                     <TextBox x:Name="MessageHistoryDaysBox" />
                     <TextBlock Classes="hint" Text="0 keeps messages until you clear history. Maximum 365." />
-                    <TextBlock Text="Auto-clear Notification Feed after (days)" Classes="hint" Margin="0,8,0,0" />
+                    <TextBlock Text="Auto-clear Notifications after (days)" Classes="hint" Margin="0,8,0,0" />
                     <TextBox x:Name="FeedAutoClearDaysBox" />
                     <TextBlock Classes="hint"
                                Text="Only hides feed cards. 0 disables auto-clear (manual clear still works). Room and Directorbot history still follow the chat retention above." />

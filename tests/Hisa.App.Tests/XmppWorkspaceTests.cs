@@ -616,7 +616,7 @@ public sealed class XmppWorkspaceTests
 
                 var feedFocus = Stopwatch.StartNew();
                 window.Navigate(XmppAddresses.Directorbot(account), fleetPing: true);
-                await Until(() => title.Text == "Notification Feed");
+                await Until(() => title.Text == "Notifications");
                 Assert.False(window.FindControl<Grid>("ComposeArea")!.IsVisible);
 
                 var feedAlert = new XmppMessage(room, room.Jid + "/Scout", "Room alert in the feed",

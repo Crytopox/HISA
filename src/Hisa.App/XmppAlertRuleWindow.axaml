@@ -99,7 +99,7 @@
               <TextBlock Classes="section" Text="Actions" Margin="0,8,0,0" />
               <CheckBox x:Name="PopupBox" Content="Show popup" />
               <CheckBox x:Name="HighlightBox" Content="Highlight matching messages in chat" />
-              <CheckBox x:Name="FleetFeedBox" Content="Show in Notification Feed"
+              <CheckBox x:Name="FleetFeedBox" Content="Show in Notifications"
                         IsCheckedChanged="FeedChanged" />
               <StackPanel x:Name="FeedFields" Spacing="8">
                 <TextBlock Text="Feed title" Classes="hint" />
