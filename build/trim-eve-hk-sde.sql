@@ -15,9 +15,22 @@
 --   mapRegionJumps
 --   mapRegions
 --   mapSolarSystemJumps
---   mapSolarSystems
+--   mapSolarSystems (includes materialized hasNpcStation)
+
 
 PRAGMA foreign_keys = OFF;
+
+-- Materialize NPC-station presence onto solar systems before dropping station tables.
+-- Application only needs a boolean; full station rows are not retained.
+ALTER TABLE mapSolarSystems
+ADD COLUMN hasNpcStation INTEGER NOT NULL DEFAULT 0;
+
+UPDATE mapSolarSystems
+SET hasNpcStation = EXISTS (
+    SELECT 1
+    FROM staStations station
+    WHERE station.solarSystemID = mapSolarSystems.solarSystemID
+);
 
 DROP TABLE IF EXISTS _hki_import_metadata;
 DROP TABLE IF EXISTS _hki_sde_build;

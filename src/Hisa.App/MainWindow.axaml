@@ -483,6 +483,7 @@
                               AlwaysShowHubWormholes="{Binding AlwaysShowHubWormholes}"
                               AlwaysShowIncursions="{Binding AlwaysShowIncursions}"
                               AlwaysShowPharoluxCynoBeacons="{Binding AlwaysShowPharoluxCynoBeacons}"
+                              ShowNpcStationShapes="{Binding ShowNpcStationShapes}"
                               ShowUserSystemMarks="{Binding ShowUserSystemMarks}"
                               UserSystemMarksByNodeId="{Binding UserSystemMarksByNodeIdForView}"
                               HubWormholeMarkerMode="{Binding HubWormholeMarkerMode}"
@@ -631,6 +632,20 @@
                   <TextBlock Text="Map Legend"
                              Foreground="#D8E5F8"
                              FontWeight="SemiBold" />
+                  <StackPanel Spacing="4" IsVisible="{Binding ShowNpcStationShapes}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Ellipse Width="12" Height="12" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" VerticalAlignment="Center" />
+                      <TextBlock Text="System"
+                                 Foreground="#C7D6EA"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Border Width="12" Height="12" Background="#93A8C0" BorderBrush="#1A2536" BorderThickness="1" VerticalAlignment="Center" />
+                      <TextBlock Text="NPC station present"
+                                 Foreground="#C7D6EA"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                  </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Border Width="18" Height="2" Background="#4D6FA2" VerticalAlignment="Center" />
                     <TextBlock Text="Link: same constellation"
