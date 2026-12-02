@@ -314,6 +314,8 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowIncursions), false);
     public static readonly StyledProperty<bool> AlwaysShowPharoluxCynoBeaconsProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowPharoluxCynoBeacons), false);
+    public static readonly StyledProperty<bool> ShowNpcStationShapesProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(ShowNpcStationShapes), true);
     public static readonly StyledProperty<bool> ShowUserSystemMarksProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowUserSystemMarks), true);
     public static readonly StyledProperty<IReadOnlyDictionary<long, UserSystemMarkDisplay>?> UserSystemMarksByNodeIdProperty =
@@ -915,6 +917,12 @@ public sealed partial class MapControl : Control
         set => SetValue(AlwaysShowPharoluxCynoBeaconsProperty, value);
     }
 
+    public bool ShowNpcStationShapes
+    {
+        get => GetValue(ShowNpcStationShapesProperty);
+        set => SetValue(ShowNpcStationShapesProperty, value);
+    }
+
     public bool ShowUserSystemMarks
     {
         get => GetValue(ShowUserSystemMarksProperty);
@@ -1184,6 +1192,7 @@ public sealed partial class MapControl : Control
             AlwaysShowHubWormholesProperty,
             AlwaysShowIncursionsProperty,
             AlwaysShowPharoluxCynoBeaconsProperty,
+            ShowNpcStationShapesProperty,
             ShowUserSystemMarksProperty,
             UserSystemMarksByNodeIdProperty,
             HubWormholeMarkerModeProperty,
@@ -2641,7 +2650,7 @@ public sealed partial class MapControl : Control
             if (!_universeOverlayOnly || isSelected || isHovered ||
                 isSearchHighlighted || isInActiveRegion || isSelectedRegionNode)
             {
-                context.DrawEllipse(brush, NodeOutlinePen, p, radius, radius);
+                DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
             }
 
             var hostileScoreForNode = 0;
@@ -3032,8 +3041,13 @@ public sealed partial class MapControl : Control
             var point = TileLocalPoint(node, plot, viewCenterX, viewCenterY, originX, originY);
             if (IsPointVisible(point, clearRect, 24))
             {
-                context.DrawEllipse(GetCachedBrush(GetNodeBaseColor(node, NodeColorMode)),
-                    NodeOutlinePen, point, nodeRadius, nodeRadius);
+                DrawMapNodeBody(
+                    context,
+                    GetCachedBrush(GetNodeBaseColor(node, NodeColorMode)),
+                    NodeOutlinePen,
+                    point,
+                    nodeRadius,
+                    node);
             }
         }
     }
@@ -3615,6 +3629,25 @@ public sealed partial class MapControl : Control
                (isSelected || isHovered || isSearchHighlighted)
             ? Math.Max(5.0, radius)
             : radius;
+    }
+
+    private void DrawMapNodeBody(
+        DrawingContext context,
+        IBrush brush,
+        IPen? outlinePen,
+        Point center,
+        double radius,
+        MapNode node)
+    {
+        if (ShowNpcStationShapes && node.HasNpcStation)
+        {
+            var side = radius * 2.0;
+            var rect = new Rect(center.X - radius, center.Y - radius, side, side);
+            context.DrawRectangle(brush, outlinePen, rect);
+            return;
+        }
+
+        context.DrawEllipse(brush, outlinePen, center, radius, radius);
     }
 
     private double GetVoronoiZoomThreshold()

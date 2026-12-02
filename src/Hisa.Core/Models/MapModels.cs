@@ -76,6 +76,7 @@ public sealed class MapNode
     public string? StarTypeName { get; init; }
     public string? SpectralClass { get; init; }
     public bool HasJoveObservatory { get; init; }
+    public bool HasNpcStation { get; init; }
     public int IceFieldCount { get; init; }
     public IReadOnlyList<int> PlanetTypeIds { get; init; } = [];
     public int? RegionId { get; init; }

@@ -523,6 +523,7 @@ public sealed class SqliteMapLayoutEditorService : IMapLayoutEditorService
                 StarTypeName = null,
                 SpectralClass = null,
                 HasJoveObservatory = false,
+                HasNpcStation = false,
                 IceFieldCount = 0,
                 RegionId = rawNode.RegionId,
                 RegionName = rawNode.RegionName,
@@ -617,6 +618,7 @@ public sealed class SqliteMapLayoutEditorService : IMapLayoutEditorService
                     StarTypeName = null,
                     SpectralClass = null,
                     HasJoveObservatory = false,
+                    HasNpcStation = false,
                     IceFieldCount = 0,
                     RegionId = null,
                     RegionName = null,
@@ -657,6 +659,7 @@ public sealed class SqliteMapLayoutEditorService : IMapLayoutEditorService
                         StarTypeName = node.StarTypeName,
                         SpectralClass = node.SpectralClass,
                         HasJoveObservatory = node.HasJoveObservatory,
+                        HasNpcStation = meta.HasNpcStation,
                         IceFieldCount = node.IceFieldCount,
                         RegionId = meta.RegionId,
                         RegionName = meta.RegionName,
@@ -695,7 +698,7 @@ public sealed class SqliteMapLayoutEditorService : IMapLayoutEditorService
         return new MapGraph { Nodes = nodes, Links = links };
     }
 
-    private async Task<Dictionary<int, (int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName, double? Security)>> LoadSdeNodeMetadataByIdAsync(
+    private async Task<Dictionary<int, (int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName, double? Security, bool HasNpcStation)>> LoadSdeNodeMetadataByIdAsync(
         IReadOnlyCollection<int> systemIds,
         CancellationToken cancellationToken)
     {
@@ -718,14 +721,14 @@ public sealed class SqliteMapLayoutEditorService : IMapLayoutEditorService
         }
 
         command.CommandText = $"""
-            SELECT s.solarSystemID, s.regionID, r.regionName, s.constellationID, c.constellationName, s.security
+            SELECT s.solarSystemID, s.regionID, r.regionName, s.constellationID, c.constellationName, s.security, s.hasNpcStation
             FROM mapSolarSystems s
             LEFT JOIN mapRegions r ON r.regionID = s.regionID
             LEFT JOIN mapConstellations c ON c.constellationID = s.constellationID
             WHERE s.solarSystemID IN ({string.Join(", ", parameters)});
             """;
 
-        var result = new Dictionary<int, (int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName, double? Security)>(idList.Count);
+        var result = new Dictionary<int, (int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName, double? Security, bool HasNpcStation)>(idList.Count);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
@@ -735,7 +738,8 @@ public sealed class SqliteMapLayoutEditorService : IMapLayoutEditorService
             var constellationId = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
             var constellationName = reader.IsDBNull(4) ? null : reader.GetString(4);
             var security = reader.IsDBNull(5) ? (double?)null : reader.GetDouble(5);
-            result[systemId] = (regionId, regionName, constellationId, constellationName, security);
+            var hasNpcStation = !reader.IsDBNull(6) && reader.GetInt64(6) != 0;
+            result[systemId] = (regionId, regionName, constellationId, constellationName, security, hasNpcStation);
         }
 
         return result;

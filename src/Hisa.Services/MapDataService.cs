@@ -298,6 +298,7 @@ public sealed class MapDataService : IMapDataService
                 StarTypeName = m.StarTypeName,
                 SpectralClass = m.SpectralClass,
                 HasJoveObservatory = staticData?.HasJoveObservatory ?? false,
+                HasNpcStation = m.HasNpcStation,
                 IceFieldCount = staticData?.IceFieldCount ?? 0,
                 PlanetTypeIds = PlanetTypeIdsFor((int)n.Id),
                 RegionId = m.RegionId,
@@ -325,14 +326,14 @@ public sealed class MapDataService : IMapDataService
         return new MapGraph { Nodes = nodes, Links = layoutGraph.Links };
     }
 
-    private async Task<Dictionary<int, (double? PositionX, double? PositionY, double? PositionZ, double? Security, int? SunTypeId, string? StarTypeName, string? SpectralClass, int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName)>> LoadSdeNodeMetadataBySystemIdAsync(
+    private async Task<Dictionary<int, (double? PositionX, double? PositionY, double? PositionZ, double? Security, int? SunTypeId, string? StarTypeName, string? SpectralClass, int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName, bool HasNpcStation)>> LoadSdeNodeMetadataBySystemIdAsync(
         IReadOnlyList<int> systemIds,
         CancellationToken cancellationToken)
     {
         await using var connection = _sdeDatabase.CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
-        var result = new Dictionary<int, (double? PositionX, double? PositionY, double? PositionZ, double? Security, int? SunTypeId, string? StarTypeName, string? SpectralClass, int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName)>(systemIds.Count);
+        var result = new Dictionary<int, (double? PositionX, double? PositionY, double? PositionZ, double? Security, int? SunTypeId, string? StarTypeName, string? SpectralClass, int? RegionId, string? RegionName, int? ConstellationId, string? ConstellationName, bool HasNpcStation)>(systemIds.Count);
         const int chunkSize = 500;
         for (var i = 0; i < systemIds.Count; i += chunkSize)
         {
@@ -352,7 +353,7 @@ public sealed class MapDataService : IMapDataService
             }
 
             command.CommandText = $"""
-                SELECT s.solarSystemID, s.x, s.y, s.z, s.security, star.typeID, st.typeName, cs.spectralClass, s.regionID, r.regionName, s.constellationID, c.constellationName
+                SELECT s.solarSystemID, s.x, s.y, s.z, s.security, star.typeID, st.typeName, cs.spectralClass, s.regionID, r.regionName, s.constellationID, c.constellationName, s.hasNpcStation
                 FROM mapSolarSystems s
                 LEFT JOIN mapDenormalize star ON star.solarSystemID = s.solarSystemID AND star.groupID = 6
                 LEFT JOIN mapCelestialStatistics cs ON cs.celestialID = star.itemID
@@ -377,7 +378,8 @@ public sealed class MapDataService : IMapDataService
                     reader.IsDBNull(8) ? null : reader.GetInt32(8),
                     reader.IsDBNull(9) ? null : reader.GetString(9),
                     reader.IsDBNull(10) ? null : reader.GetInt32(10),
-                    reader.IsDBNull(11) ? null : reader.GetString(11));
+                    reader.IsDBNull(11) ? null : reader.GetString(11),
+                    !reader.IsDBNull(12) && reader.GetInt64(12) != 0);
             }
         }
 
@@ -406,6 +408,7 @@ public sealed class MapDataService : IMapDataService
                 StarTypeName = n.StarTypeName,
                 SpectralClass = n.SpectralClass,
                 HasJoveObservatory = n.HasJoveObservatory,
+                HasNpcStation = n.HasNpcStation,
                 IceFieldCount = n.IceFieldCount,
                 PlanetTypeIds = n.PlanetTypeIds,
                 RegionId = n.RegionId,
@@ -665,6 +668,7 @@ public sealed class MapDataService : IMapDataService
                      , s.constellationID
                      , c.constellationName
                      , s.x, s.y, s.z
+                     , s.hasNpcStation
               FROM mapSolarSystems s
               LEFT JOIN mapDenormalize star ON star.solarSystemID = s.solarSystemID AND star.groupID = 6
               LEFT JOIN mapCelestialStatistics cs ON cs.celestialID = star.itemID
@@ -677,6 +681,7 @@ public sealed class MapDataService : IMapDataService
                      , s.constellationID
                      , c.constellationName
                      , s.x, s.y, s.z
+                     , s.hasNpcStation
               FROM mapSolarSystems s
               LEFT JOIN mapDenormalize star ON star.solarSystemID = s.solarSystemID AND star.groupID = 6
               LEFT JOIN mapCelestialStatistics cs ON cs.celestialID = star.itemID
@@ -728,6 +733,7 @@ public sealed class MapDataService : IMapDataService
                 StarTypeName = reader.IsDBNull(6) ? null : reader.GetString(6),
                 SpectralClass = reader.IsDBNull(7) ? null : reader.GetString(7),
                 HasJoveObservatory = staticData?.HasJoveObservatory ?? false,
+                HasNpcStation = !reader.IsDBNull(15) && reader.GetInt64(15) != 0,
                 IceFieldCount = staticData?.IceFieldCount ?? 0,
                 PlanetTypeIds = PlanetTypeIdsFor(solarSystemId),
                 RegionId = reader.IsDBNull(8) ? null : reader.GetInt32(8),
@@ -875,6 +881,7 @@ public sealed class MapDataService : IMapDataService
                 StarTypeName = n.StarTypeName,
                 SpectralClass = n.SpectralClass,
                 HasJoveObservatory = n.HasJoveObservatory,
+                HasNpcStation = n.HasNpcStation,
                 IceFieldCount = n.IceFieldCount,
                 PlanetTypeIds = n.PlanetTypeIds,
                 RegionId = n.RegionId,
