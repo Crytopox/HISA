@@ -5569,11 +5569,6 @@ public sealed partial class MapControl : Control
 
     private Color GetActivityHeatColor(MapNodeColorMode mode, int value)
     {
-        if (mode == MapNodeColorMode.NpcKills)
-        {
-            return GetNpcKillsBandColor(value);
-        }
-
         EnsureActivityRanges();
         if (!_activityRangesByMode.TryGetValue(mode, out var range))
         {
@@ -5587,57 +5582,26 @@ public sealed partial class MapControl : Control
             max = min + 1;
         }
 
-        var t = Math.Clamp((value - min) / (double)(max - min), 0.0, 1.0);
-        return GetFourBandRampColor(t);
+        var logMin = Math.Log(1.0 + min);
+        var logMax = Math.Log(1.0 + max);
+        var logValue = Math.Log(1.0 + Math.Max(value, 0));
+        var t = Math.Clamp((logValue - logMin) / (logMax - logMin), 0.0, 1.0);
+        return GetHeatRampColor(t);
     }
 
-    private Color GetNpcKillsBandColor(int value)
-    {
-        if (value <= 10)
-        {
-            return Color.Parse("#98A6B8");
-        }
-
-        if (value <= 500)
-        {
-            var t = Math.Clamp((value - 11) / (double)(500 - 11), 0.0, 1.0);
-            return BlendColors(Color.Parse("#DDF6E6"), Color.Parse("#3DBB67"), t);
-        }
-
-        if (value <= 1000)
-        {
-            var t = Math.Clamp((value - 501) / (double)(1000 - 501), 0.0, 1.0);
-            return BlendColors(Color.Parse("#FFF6BF"), Color.Parse("#F3E66E"), t);
-        }
-
-        if (value <= 1900)
-        {
-            var t = Math.Clamp((value - 1001) / (double)(1900 - 1001), 0.0, 1.0);
-            return BlendColors(Color.Parse("#FFD5A8"), Color.Parse("#F29B38"), t);
-        }
-
-        if (value <= 2400)
-        {
-            var t = Math.Clamp((value - 1901) / (double)(2400 - 1901), 0.0, 1.0);
-            return BlendColors(Color.Parse("#FF8A8A"), Color.Parse("#FF2D2D"), t);
-        }
-
-        var maxUpper = 3000;
-        var tRed = Math.Clamp((value - 2401) / (double)(maxUpper - 2401), 0.0, 1.0);
-        return BlendColors(Color.Parse("#963b73"), Color.Parse("#860053"), tRed);
-    }
-
-    private static Color GetFourBandRampColor(double t)
+    private static Color GetHeatRampColor(double t)
     {
         var c0 = Color.Parse("#DDF6E6");
-        var c1 = Color.Parse("#F3E66E");
-        var c2 = Color.Parse("#F29B38");
-        var c3 = Color.Parse("#FF2D2D");
+        var c1 = Color.Parse("#A8E6A0");
+        var c2 = Color.Parse("#F3E66E");
+        var c3 = Color.Parse("#F29B38");
+        var c4 = Color.Parse("#FF2D2D");
         return t switch
         {
-            <= 1.0 / 3.0 => BlendColors(c0, c1, t * 3.0),
-            <= 2.0 / 3.0 => BlendColors(c1, c2, (t - (1.0 / 3.0)) * 3.0),
-            _ => BlendColors(c2, c3, (t - (2.0 / 3.0)) * 3.0)
+            <= 0.25 => BlendColors(c0, c1, t * 4.0),
+            <= 0.5 => BlendColors(c1, c2, (t - 0.25) * 4.0),
+            <= 0.75 => BlendColors(c2, c3, (t - 0.5) * 4.0),
+            _ => BlendColors(c3, c4, (t - 0.75) * 4.0)
         };
     }
 
@@ -5661,6 +5625,7 @@ public sealed partial class MapControl : Control
         BuildActivityRange(currentGraph.Nodes, MapNodeColorMode.SystemJumps, static n => n.SystemJumps);
         BuildActivityRange(currentGraph.Nodes, MapNodeColorMode.ShipKills, static n => n.ShipKills);
         BuildActivityRange(currentGraph.Nodes, MapNodeColorMode.PodKills, static n => n.PodKills);
+        BuildActivityRange(currentGraph.Nodes, MapNodeColorMode.NpcKills, static n => n.NpcKills);
     }
 
     private void BuildActivityRange(IReadOnlyList<MapNode> nodes, MapNodeColorMode mode, Func<MapNode, int> selector)
