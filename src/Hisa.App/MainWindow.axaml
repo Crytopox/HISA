@@ -482,7 +482,6 @@
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
                               AlwaysShowHubWormholes="{Binding AlwaysShowHubWormholes}"
                               AlwaysShowIncursions="{Binding AlwaysShowIncursions}"
-                              AlwaysShowPharoluxCynoBeacons="{Binding AlwaysShowPharoluxCynoBeacons}"
                               ShowNpcStationShapes="{Binding ShowNpcStationShapes}"
                               ShowUserSystemMarks="{Binding ShowUserSystemMarks}"
                               UserSystemMarksByNodeId="{Binding UserSystemMarksByNodeIdForView}"
@@ -1539,9 +1538,30 @@
             <CheckBox IsChecked="{Binding ShowIndicatorRegion}" Content="Region" />
             <CheckBox IsChecked="{Binding ShowIndicatorConstellation}" Content="Constellation" />
             <CheckBox IsChecked="{Binding ShowIndicatorStarClass}" Content="Star Class" />
-            <CheckBox IsChecked="{Binding ShowIndicatorA0StarIcon}" Content="A0 Stars" />
-            <CheckBox IsChecked="{Binding ShowIndicatorJoveObservatoryIcon}" Content="Jove Observatory" />
-            <CheckBox IsChecked="{Binding ShowIndicatorIceBeltsIcon}" Content="Ice Belts" />
+            <CheckBox IsChecked="{Binding ShowIndicatorA0StarIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/a0-star.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="A0 Stars" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorJoveObservatoryIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/jove_observatory.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Jove Observatory" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorPharoluxCynoBeacon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/Pharolux_Cyno_Beacon.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Pharolux Cyno Beacon" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorIceBeltsIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/iceField.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Ice Belts" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
             <StackPanel Orientation="Horizontal" Spacing="6">
               <CheckBox IsChecked="{Binding ShowIndicatorPlanets}" Content="Planets" />
               <Button Width="24" Height="24" Padding="0">
@@ -1577,16 +1597,55 @@
                 </Button.Flyout>
               </Button>
             </StackPanel>
-            <CheckBox IsChecked="{Binding ShowIndicatorStormIcon}" Content="Metaliminal Storms" />
-            <CheckBox IsChecked="{Binding ShowIndicatorWormholeIcon}" Content="Thera/Turnur Wormholes" />
-            <CheckBox IsChecked="{Binding ShowIndicatorIncursionIcon}" Content="Incursions" />
-            <CheckBox IsChecked="{Binding ShowIndicatorPharoluxCynoBeacon}" Content="Pharolux Cyno Beacon" />
-            <CheckBox IsChecked="{Binding ShowIndicatorSystemJumps}" Content="System Jumps" />
-            <CheckBox IsChecked="{Binding ShowIndicatorShipKills}" Content="Ship Kills" />
-            <CheckBox IsChecked="{Binding ShowIndicatorPodKills}" Content="Pod Kills" />
-            <CheckBox IsChecked="{Binding ShowIndicatorNpcKills}" Content="NPC Kills" />
+            <CheckBox IsChecked="{Binding ShowIndicatorStormIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/storm_unknown.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Metaliminal Storms" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorWormholeIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/wormhole.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Thera/Turnur Wormholes" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorIncursionIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/incursion.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Incursions" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorSystemJumps}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/jumps.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="System Jumps" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorShipKills}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/kills.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Ship Kills" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorPodKills}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/pod.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Pod Kills" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding ShowIndicatorNpcKills}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/npc_kills.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="NPC Kills" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
             <CheckBox IsChecked="{Binding ShowIndicatorCharacterPresence}" Content="Characters" />
-            <CheckBox IsChecked="{Binding ShowIndicatorJumpRangeLy}" Content="Jump Range LY" />
+            <CheckBox IsChecked="{Binding ShowIndicatorJumpRangeLy}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/jumpRange_onRange.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Jump Range LY" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
             <CheckBox IsChecked="{Binding ShowIndicatorAnsiblexZone}" Content="Ansiblex Zone" />
             <CheckBox IsChecked="{Binding ShowUserSystemMarks}" Content="System Labels" />
             <CheckBox IsChecked="{Binding ShowAnsiblexNetwork}" Content="Ansiblex Network" />
@@ -1633,9 +1692,30 @@
             <CheckBox IsChecked="{Binding InfoBoxShowRegion}" Content="Region" />
             <CheckBox IsChecked="{Binding InfoBoxShowConstellation}" Content="Constellation" />
             <CheckBox IsChecked="{Binding InfoBoxShowStarClass}" Content="Star Class" />
-            <CheckBox IsChecked="{Binding InfoBoxShowA0StarIcon}" Content="A0 Stars" />
-            <CheckBox IsChecked="{Binding InfoBoxShowJoveObservatoryIcon}" Content="Jove Observatory" />
-            <CheckBox IsChecked="{Binding InfoBoxShowIceBeltsIcon}" Content="Ice Belts" />
+            <CheckBox IsChecked="{Binding InfoBoxShowA0StarIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/a0-star.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="A0 Stars" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowJoveObservatoryIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/jove_observatory.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Jove Observatory" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowPharoluxCynoBeacon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/Pharolux_Cyno_Beacon.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Pharolux Cyno Beacon" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowIceBeltsIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/iceField.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Ice Belts" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
             <StackPanel Orientation="Horizontal" Spacing="6">
               <CheckBox IsChecked="{Binding InfoBoxShowPlanets}" Content="Planets" />
               <Button Width="24" Height="24" Padding="0">
@@ -1671,14 +1751,48 @@
                 </Button.Flyout>
               </Button>
             </StackPanel>
-            <CheckBox IsChecked="{Binding InfoBoxShowStormIcon}" Content="Metaliminal Storms" />
-            <CheckBox IsChecked="{Binding InfoBoxShowWormholeIcon}" Content="Thera/Turnur Wormholes" />
-            <CheckBox IsChecked="{Binding InfoBoxShowIncursionIcon}" Content="Incursions" />
-            <CheckBox IsChecked="{Binding InfoBoxShowPharoluxCynoBeacon}" Content="Pharolux Cyno Beacon" />
-            <CheckBox IsChecked="{Binding InfoBoxShowSystemJumps}" Content="System Jumps" />
-            <CheckBox IsChecked="{Binding InfoBoxShowShipKills}" Content="Ship Kills" />
-            <CheckBox IsChecked="{Binding InfoBoxShowPodKills}" Content="Pod Kills" />
-            <CheckBox IsChecked="{Binding InfoBoxShowNpcKills}" Content="NPC Kills" />
+            <CheckBox IsChecked="{Binding InfoBoxShowStormIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/storm_unknown.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Metaliminal Storms" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowWormholeIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/wormhole.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Thera/Turnur Wormholes" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowIncursionIcon}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/incursion.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Incursions" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowSystemJumps}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/jumps.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="System Jumps" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowShipKills}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/kills.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Ship Kills" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowPodKills}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/pod.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Pod Kills" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox IsChecked="{Binding InfoBoxShowNpcKills}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/npc_kills.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="NPC Kills" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <CheckBox IsChecked="{Binding ShowInfoBoxCharacterPresence}" Content="Characters" VerticalAlignment="Center" />
               <TextBlock Text="Max" VerticalAlignment="Center" />
@@ -1690,7 +1804,12 @@
                 <x:Int32>12</x:Int32>
               </ComboBox>
             </StackPanel>
-            <CheckBox IsChecked="{Binding InfoBoxShowJumpRangeLy}" Content="Jump Range LY" />
+            <CheckBox IsChecked="{Binding InfoBoxShowJumpRangeLy}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Image Source="avares://HISA/Assets/Icons/jumpRange_onRange.png" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="Jump Range LY" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
             <CheckBox IsChecked="{Binding InfoBoxShowAnsiblexZone}" Content="Ansiblex Zone" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <CheckBox IsChecked="{Binding InfoBoxShowSovUpgradeIcon}" Content="SOV Upgrades" />
