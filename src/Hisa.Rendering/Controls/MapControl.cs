@@ -3152,9 +3152,20 @@ public sealed partial class MapControl : Control
 
     private IBrush GetVoronoiFill(MapNode node)
     {
-        return NodeBackgroundColorMode == MapNodeColorMode.Storms && node.StormEffects.Count > 1
-            ? CreateStormBackgroundBands(node)
-            : GetCachedBrush(BrightenForBackground(GetNodeBaseColor(node, NodeBackgroundColorMode)), 0.40);
+        if (NodeBackgroundColorMode == MapNodeColorMode.Storms && node.StormEffects.Count > 0)
+        {
+            if (node.StormEffects.Count > 1)
+            {
+                return CreateStormBackgroundBands(node);
+            }
+
+            var effect = GetOrderedStormEffects(node).First();
+            return GetCachedBrush(
+                BrightenForBackground(GetStormEffectColor(effect)),
+                GetStormBackgroundAlpha(effect.Strength));
+        }
+
+        return GetCachedBrush(BrightenForBackground(GetNodeBaseColor(node, NodeBackgroundColorMode)), 0.40);
     }
 
     private void EnsureUniverseHighlightOverlay()
@@ -5832,11 +5843,34 @@ public sealed partial class MapControl : Control
         var baseColor = GetStormBaseColor(effect.Type);
         return effect.Strength switch
         {
-            StormStrength.Center => baseColor,
-            StormStrength.Strong => LerpColor(baseColor, Color.FromRgb(210, 210, 210), 0.25),
+            // Center: denser / more saturated than the type base so it reads first.
+            StormStrength.Center => IntensifyStormColor(baseColor),
+            // Strong: clear mid-step between weak and center (was too close to weak).
+            StormStrength.Strong => LerpColor(baseColor, Color.FromRgb(210, 210, 210), 0.12),
+            // Weak: keep the current washed look.
             _ => LerpColor(baseColor, Color.FromRgb(210, 210, 210), 0.50)
         };
     }
+
+    private static Color IntensifyStormColor(Color color)
+    {
+        static byte Punch(byte channel)
+        {
+            // Push away from mid-gray for chroma, then lift slightly for a stronger fill.
+            var contrasted = 128.0 + ((channel - 128.0) * 1.32);
+            var lifted = contrasted + ((255.0 - Math.Clamp(contrasted, 0.0, 255.0)) * 0.08);
+            return (byte)Math.Clamp(Math.Round(lifted), 0, 255);
+        }
+
+        return Color.FromRgb(Punch(color.R), Punch(color.G), Punch(color.B));
+    }
+
+    private static double GetStormBackgroundAlpha(StormStrength strength) => strength switch
+    {
+        StormStrength.Center => 0.58,
+        StormStrength.Strong => 0.48,
+        _ => 0.40
+    };
 
     private static Color GetStormBaseColor(StormType type)
     {
@@ -5865,7 +5899,9 @@ public sealed partial class MapControl : Control
         var index = 0;
         foreach (var effect in GetOrderedStormEffects(node))
         {
-            var color = WithAlpha(BrightenForBackground(GetStormEffectColor(effect)), 0.40);
+            var color = WithAlpha(
+                BrightenForBackground(GetStormEffectColor(effect)),
+                GetStormBackgroundAlpha(effect.Strength));
             stops.Add(new GradientStop(color, (double)index / node.StormEffects.Count));
             index++;
             stops.Add(new GradientStop(color, (double)index / node.StormEffects.Count));

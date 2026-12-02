@@ -89,7 +89,7 @@ public sealed class MapStormRenderingTests
         Assert.True(blue.Blue > blue.Red + 30, $"Expected the electrical band, got {blue}.");
         Assert.True(red.Red > red.Blue + 10, $"Expected the plasma band, got {red}.");
         Assert.Equal(new SKColor(0x0D, 0x13, 0x1D), background);
-        Assert.Equal(new SKColor(0x4A, 0xA8, 0xFF), Pixel(bands, .4, .5));
+        Assert.Equal(new SKColor(0x49, 0xBB, 0xFF), Pixel(bands, .4, .5)); // intensified Center Electrical
 
         var single = Node(1, .4, center);
         map.Graph = Graph(single, neighbor);
