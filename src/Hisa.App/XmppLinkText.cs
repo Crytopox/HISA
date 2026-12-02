@@ -73,6 +73,18 @@ public sealed partial class XmppLinkText : SelectableTextBlock
     private ActionSpan[] _actions = [];
     private MessageSpan[] _messages = [];
     private DateSpan[] _dates = [];
+    private bool _hideUnreadDivider;
+
+    internal bool HideUnreadDivider
+    {
+        get => _hideUnreadDivider;
+        set
+        {
+            if (_hideUnreadDivider == value) return;
+            _hideUnreadDivider = value;
+            InvalidateVisual();
+        }
+    }
 
     public double LayoutFontSize { get; set; }
 
@@ -461,13 +473,14 @@ public sealed partial class XmppLinkText : SelectableTextBlock
         var width = Math.Max(0, Bounds.Width);
         foreach (var (message, top, bottom) in MessageBands())
         {
-            if (message.Fill is null && message.Bar is null && !message.Divider && !message.UnreadDivider) continue;
+            var showUnreadDivider = message.UnreadDivider && !HideUnreadDivider;
+            if (message.Fill is null && message.Bar is null && !message.Divider && !showUnreadDivider) continue;
             var band = new Rect(0, origin.Y + top, width, bottom - top);
             if (message.Fill is not null)
                 context.FillRectangle(message.Fill, band);
             if (message.Bar is not null)
                 context.FillRectangle(message.Bar, new Rect(0, band.Y, 3, band.Height));
-            if (message.UnreadDivider)
+            if (showUnreadDivider)
                 context.FillRectangle(UnreadDividerBrush, new Rect(0, band.Y, band.Width, 2));
             else if (message.Divider)
                 context.FillRectangle(DividerBrush, new Rect(0, band.Y, band.Width, 1));
