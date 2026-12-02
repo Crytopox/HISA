@@ -325,7 +325,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private bool _infoBoxShowAnsiblexZone = true;
     private bool _alwaysShowHubWormholes = true;
     private bool _alwaysShowIncursions = true;
-    private bool _alwaysShowPharoluxCynoBeacons = true;
     private bool _showNpcStationShapes = true;
     private bool _showMissingConnectionMarkers = true;
     private bool _isHubWormholesOverlayOpen;
@@ -555,7 +554,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     ];
     private const string AlwaysShowHubWormholesKey = "Map.AlwaysShowHubWormholes";
     private const string AlwaysShowIncursionsKey = "Map.AlwaysShowIncursions";
-    private const string AlwaysShowPharoluxCynoBeaconsKey = "Map.AlwaysShowPharoluxCynoBeacons";
     private const string ShowNpcStationShapesKey = "Map.ShowNpcStationShapes";
     private const string UserSystemMarksKey = "Map.UserSystemMarks";
     private const string ShowUserSystemMarksKey = "Map.ShowUserSystemMarks";
@@ -1969,18 +1967,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool AlwaysShowPharoluxCynoBeacons
-    {
-        get => _alwaysShowPharoluxCynoBeacons;
-        set
-        {
-            if (SetProperty(ref _alwaysShowPharoluxCynoBeacons, value) && !_isInitializing)
-            {
-                _ = _settingsService.SetAsync(AlwaysShowPharoluxCynoBeaconsKey, value);
-            }
-        }
-    }
-
     public bool ShowNpcStationShapes
     {
         get => _showNpcStationShapes;
@@ -3031,7 +3017,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         await InitializePlanetTypeFiltersAsync();
         AlwaysShowHubWormholes = await _settingsService.GetAsync<bool?>(AlwaysShowHubWormholesKey) ?? true;
         AlwaysShowIncursions = await _settingsService.GetAsync<bool?>(AlwaysShowIncursionsKey) ?? true;
-        AlwaysShowPharoluxCynoBeacons = await _settingsService.GetAsync<bool?>(AlwaysShowPharoluxCynoBeaconsKey) ?? true;
         ShowNpcStationShapes = await _settingsService.GetAsync<bool?>(ShowNpcStationShapesKey) ?? true;
         ShowUserSystemMarks = await _settingsService.GetAsync<bool?>(ShowUserSystemMarksKey) ?? true;
         LimitSystemMarksToCurrentRegion = await _settingsService.GetAsync<bool?>(SystemMarksLimitToCurrentRegionKey) ?? false;

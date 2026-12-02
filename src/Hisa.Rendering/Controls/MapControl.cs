@@ -173,6 +173,7 @@ public sealed partial class MapControl : Control
     private static readonly Lazy<Bitmap?> StormUnknownIcon = new(() => LoadIcon("storm_unknown.png"));
     private static readonly Lazy<Bitmap?> WormholeIcon = new(() => LoadIcon("wormhole.png"));
     private static readonly Lazy<Bitmap?> IncursionIcon = new(() => LoadIcon("incursion.png"));
+    private static readonly Lazy<Bitmap?> PharoluxCynoBeaconIcon = new(() => LoadIcon("Pharolux_Cyno_Beacon.png"));
     private static readonly Lazy<Bitmap?> SystemJumpsIcon = new(() => LoadIcon("jumps.png"));
     private static readonly Lazy<Bitmap?> ShipKillsIcon = new(() => LoadIcon("kills.png"));
     private static readonly Lazy<Bitmap?> PodKillsIcon = new(() => LoadIcon("pod.png"));
@@ -312,8 +313,6 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowHubWormholes), false);
     public static readonly StyledProperty<bool> AlwaysShowIncursionsProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowIncursions), false);
-    public static readonly StyledProperty<bool> AlwaysShowPharoluxCynoBeaconsProperty =
-        AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowPharoluxCynoBeacons), false);
     public static readonly StyledProperty<bool> ShowNpcStationShapesProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowNpcStationShapes), true);
     public static readonly StyledProperty<bool> ShowUserSystemMarksProperty =
@@ -911,12 +910,6 @@ public sealed partial class MapControl : Control
         set => SetValue(AlwaysShowIncursionsProperty, value);
     }
 
-    public bool AlwaysShowPharoluxCynoBeacons
-    {
-        get => GetValue(AlwaysShowPharoluxCynoBeaconsProperty);
-        set => SetValue(AlwaysShowPharoluxCynoBeaconsProperty, value);
-    }
-
     public bool ShowNpcStationShapes
     {
         get => GetValue(ShowNpcStationShapesProperty);
@@ -1191,7 +1184,6 @@ public sealed partial class MapControl : Control
             OverlayPlanetFilterTypeIdsProperty,
             AlwaysShowHubWormholesProperty,
             AlwaysShowIncursionsProperty,
-            AlwaysShowPharoluxCynoBeaconsProperty,
             ShowNpcStationShapesProperty,
             ShowUserSystemMarksProperty,
             UserSystemMarksByNodeIdProperty,
@@ -1401,7 +1393,8 @@ public sealed partial class MapControl : Control
          (NodeColorMode == MapNodeColorMode.SovUpgrades || NodeBackgroundColorMode == MapNodeColorMode.SovUpgrades)) ||
         (property == AnsiblexZonesByNodeIdProperty &&
          (NodeColorMode == MapNodeColorMode.AnsiblexZone || NodeBackgroundColorMode == MapNodeColorMode.AnsiblexZone)) ||
-        property == AnsiblexLinkOpacityPercentProperty;
+        property == AnsiblexLinkOpacityPercentProperty ||
+        property == ShowNpcStationShapesProperty;
 
     private void DisposeStaticLayer()
     {
@@ -2792,10 +2785,6 @@ public sealed partial class MapControl : Control
 
                 DrawIncursionBeacon(context, new Point(incursionX, badgeY));
             }
-            if (AlwaysShowPharoluxCynoBeacons && node.HasPharoluxCynoBeacon)
-            {
-                DrawPharoluxCynoBeaconMarker(context, new Point(p.X, p.Y - radius - 5));
-            }
             if (ShowIndicatorCharacterPresence &&
                 CharacterPresenceCountsByNodeId is not null &&
                 CharacterPresenceCountsByNodeId.TryGetValue(node.Id, out var localCharacterCount) &&
@@ -3338,41 +3327,40 @@ public sealed partial class MapControl : Control
             }
         }
 
-        if (!EnableIntelRingAnimations || !shouldShowInlineLabels || IntelHostileScoresByNodeId is null)
+        if (EnableIntelRingAnimations && shouldShowInlineLabels && IntelHostileScoresByNodeId is not null)
         {
-            return;
+            for (var i = 0; i < Graph.Nodes.Count; i++)
+            {
+                var node = Graph.Nodes[i];
+                var p = _screenPositions[i];
+                if (!IsPointVisible(p, bounds, 24))
+                {
+                    continue;
+                }
+
+                if (!IntelHostileScoresByNodeId.TryGetValue(node.Id, out var hostileScore) || hostileScore <= 0)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<string> intelRingIcons = ["crosshair"];
+                if (IntelIconKeysByNodeId is not null &&
+                    IntelIconKeysByNodeId.TryGetValue(node.Id, out var configuredIcons) &&
+                    configuredIcons.Count > 0)
+                {
+                    intelRingIcons = configuredIcons;
+                }
+
+                var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
+                var isHovered = _hoveredNodeId == node.Id;
+                var isSearchHighlighted = _searchHighlightedNodeId == node.Id ||
+                                          (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId.Value) ||
+                                          (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId.Value);
+                var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
+                DrawIntelOrbitIcons(context, p, radius, intelRingIcons);
+            }
         }
 
-        for (var i = 0; i < Graph.Nodes.Count; i++)
-        {
-            var node = Graph.Nodes[i];
-            var p = _screenPositions[i];
-            if (!IsPointVisible(p, bounds, 24))
-            {
-                continue;
-            }
-
-            if (!IntelHostileScoresByNodeId.TryGetValue(node.Id, out var hostileScore) || hostileScore <= 0)
-            {
-                continue;
-            }
-
-            IReadOnlyList<string> intelRingIcons = ["crosshair"];
-            if (IntelIconKeysByNodeId is not null &&
-                IntelIconKeysByNodeId.TryGetValue(node.Id, out var configuredIcons) &&
-                configuredIcons.Count > 0)
-            {
-                intelRingIcons = configuredIcons;
-            }
-
-            var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
-            var isHovered = _hoveredNodeId == node.Id;
-            var isSearchHighlighted = _searchHighlightedNodeId == node.Id ||
-                                      (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId.Value) ||
-                                      (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId.Value);
-            var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
-            DrawIntelOrbitIcons(context, p, radius, intelRingIcons);
-        }
     }
 
     private double GetLabelZoomThreshold()
@@ -3519,11 +3507,11 @@ public sealed partial class MapControl : Control
         var iconCount = 0;
         if (ShowIndicatorA0StarIcon && IsA0BlueSmall(node)) iconCount++;
         if (ShowIndicatorJoveObservatoryIcon && node.HasJoveObservatory) iconCount++;
+        if (ShowIndicatorPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) iconCount++;
         if (ShowIndicatorIceBeltsIcon && node.IceFieldCount > 0) iconCount++;
         if (ShowIndicatorStormIcon) iconCount += node.StormEffects.Count;
         if (ShowIndicatorWormholeIcon && node.HubWormholeConnections.Count > 0) iconCount++;
         if (ShowIndicatorIncursionIcon && node.HasActiveIncursion) iconCount++;
-        if (ShowIndicatorPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) iconCount++;
         var iconRowWidth = iconCount * (IndicatorIconSize + IndicatorIconSlotGap);
         foreach (var count in new[]
                  {
@@ -6191,6 +6179,11 @@ public sealed partial class MapControl : Control
             DrawJoveObservatoryIcon(context, new Point(indicatorIconCursorX, rect.Bottom), IndicatorIconSize);
             indicatorIconCursorX += IndicatorIconSize + IndicatorIconSlotGap;
         }
+        if (ShowIndicatorPharoluxCynoBeacon && node.HasPharoluxCynoBeacon)
+        {
+            DrawPharoluxCynoBeaconIcon(context, new Point(indicatorIconCursorX, rect.Bottom), IndicatorIconSize);
+            indicatorIconCursorX += IndicatorIconSize + IndicatorIconSlotGap;
+        }
         if (ShowIndicatorIceBeltsIcon && node.IceFieldCount > 0)
         {
             DrawIceFieldIcon(context, new Point(indicatorIconCursorX, rect.Bottom), IndicatorIconSize);
@@ -6212,11 +6205,6 @@ public sealed partial class MapControl : Control
         if (ShowIndicatorIncursionIcon && node.HasActiveIncursion)
         {
             DrawIncursionIcon(context, new Point(indicatorIconCursorX, rect.Bottom), IndicatorIconSize);
-            indicatorIconCursorX += IndicatorIconSize + IndicatorIconSlotGap;
-        }
-        if (ShowIndicatorPharoluxCynoBeacon && node.HasPharoluxCynoBeacon)
-        {
-            DrawPharoluxCynoBeaconIcon(context, new Point(indicatorIconCursorX, rect.Bottom), IndicatorIconSize);
             indicatorIconCursorX += IndicatorIconSize + IndicatorIconSlotGap;
         }
         if (ShowIndicatorSystemJumps && node.SystemJumps > 0)
@@ -7199,41 +7187,17 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private static readonly StreamGeometry PharoluxBeaconGeometry = CreatePharoluxBeaconGeometry();
-    private static readonly IBrush PharoluxBeaconFill = new ImmutableSolidColorBrush(Color.Parse("#3EE0FF"));
-    private static readonly IBrush PharoluxBeaconCore = new ImmutableSolidColorBrush(Color.Parse("#F7FEFF"));
-    private static readonly IBrush PharoluxBeaconBacking = new ImmutableSolidColorBrush(Color.FromArgb(220, 8, 16, 24));
-
-    private static StreamGeometry CreatePharoluxBeaconGeometry()
-    {
-        var geometry = new StreamGeometry();
-        using (var ctx = geometry.Open())
-        {
-            ctx.BeginFigure(new Point(8, 0.8), true);
-            ctx.LineTo(new Point(14.6, 8));
-            ctx.LineTo(new Point(8, 15.2));
-            ctx.LineTo(new Point(1.4, 8));
-            ctx.EndFigure(true);
-        }
-
-        return geometry;
-    }
-
     private static void DrawPharoluxCynoBeaconIcon(DrawingContext context, Point topLeft, double size)
     {
-        var scale = size / 16.0;
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(topLeft.X, topLeft.Y)))
+        var icon = PharoluxCynoBeaconIcon.Value;
+        if (icon is null)
         {
-            context.DrawGeometry(PharoluxBeaconFill, null, PharoluxBeaconGeometry);
-            context.DrawEllipse(PharoluxBeaconCore, null, new Point(8, 8), 2.1, 2.1);
+            return;
         }
-    }
 
-    private static void DrawPharoluxCynoBeaconMarker(DrawingContext context, Point center)
-    {
-        const double size = 9;
-        context.DrawEllipse(PharoluxBeaconBacking, null, center, 5.2, 5.2);
-        DrawPharoluxCynoBeaconIcon(context, new Point(center.X - (size / 2), center.Y - (size / 2)), size);
+        var src = new Rect(0, 0, icon.Size.Width, icon.Size.Height);
+        var dst = new Rect(topLeft.X, topLeft.Y, size, size);
+        context.DrawImage(icon, src, dst);
     }
 
     private static void DrawIncursionBeacon(DrawingContext context, Point topLeft)

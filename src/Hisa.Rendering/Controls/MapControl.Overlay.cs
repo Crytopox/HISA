@@ -254,6 +254,7 @@ public sealed partial class MapControl
             var footer = new List<OverlayIcon>();
             if (InfoBoxShowA0StarIcon && IsA0BlueSmall(node)) footer.Add(new((c, r) => DrawA0Icon(c, r.TopLeft, iconSize), Tooltip: "A0 star"));
             if (InfoBoxShowJoveObservatoryIcon && node.HasJoveObservatory) footer.Add(new((c, r) => DrawJoveObservatoryIcon(c, r.TopLeft, iconSize), Tooltip: "Jove Observatory"));
+            if (InfoBoxShowPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) footer.Add(new((c, r) => DrawPharoluxCynoBeaconIcon(c, r.TopLeft, iconSize), Tooltip: "Pharolux Cyno Beacon"));
             if (InfoBoxShowIceBeltsIcon && node.IceFieldCount > 0) footer.Add(new((c, r) => DrawIceFieldIcon(c, r.TopLeft, iconSize), Tooltip: "Ice fields"));
             if (InfoBoxShowStormIcon)
             {
@@ -264,7 +265,6 @@ public sealed partial class MapControl
                 }
             }
             if (InfoBoxShowWormholeIcon && node.HubWormholeConnections.Count > 0) footer.Add(new((c, r) => DrawHubWormholeIcon(c, node, r.TopLeft, iconSize), Tooltip: "Wormholes"));
-            if (InfoBoxShowPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) footer.Add(new((c, r) => DrawPharoluxCynoBeaconIcon(c, r.TopLeft, iconSize), Tooltip: "Pharolux Cyno Beacon"));
             // Incursion and activity counts appear once; the count icons retain the full values.
             void CountIcon(bool enabled, int value, Func<Avalonia.Media.Imaging.Bitmap?> bitmap, string label)
             {
