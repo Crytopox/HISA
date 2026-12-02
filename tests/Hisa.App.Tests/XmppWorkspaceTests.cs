@@ -1022,13 +1022,16 @@ public sealed class XmppWorkspaceTests
                 var splitTranscript = window.FindControl<XmppLinkText>("SplitTranscriptText")!;
                 await Until(() => splitTranscript.Document?.Any(run => run.UnreadDivider) == true);
                 Assert.Single(splitTranscript.Document!, run => run.UnreadDivider);
+                Assert.False(splitTranscript.HideUnreadDivider);
 
                 var splitFocus = Stopwatch.StartNew();
                 PressTab(splitStrip.Children[0]);
                 window.Activate();
+                await Until(() => splitTranscript.HideUnreadDivider);
                 await Task.Delay(250, token);
                 Assert.Single(splitTranscript.Document!, run => run.UnreadDivider);
                 PressTab(tabStrip.Children[1]);
+                Assert.False(splitTranscript.HideUnreadDivider);
                 var later = new XmppMessage(direct, direct.Jid, "Arrived after leaving the split pane",
                     DateTimeOffset.UtcNow, false, false, false, true, ["split-later"]);
                 await history.InsertAsync(account, later, token);

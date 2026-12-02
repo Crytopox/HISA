@@ -189,7 +189,7 @@ public partial class XmppWindow
             });
         };
         Activated += (_, _) => UpdateReadFocus();
-        Deactivated += (_, _) => _readFocus.Update(null);
+        Deactivated += (_, _) => UpdateReadFocus();
         SizeChanged += (_, _) =>
         {
             ApplySidebar();
@@ -610,7 +610,10 @@ public partial class XmppWindow
     private void UpdateReadFocus()
     {
         var focused = !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized;
-        _visibleChanged |= _readFocus.Update(focused ? (ReadingSplit ? _splitTab : _active) : null);
+        var readingSplit = ReadingSplit;
+        TranscriptText.HideUnreadDivider = focused && !readingSplit;
+        SplitTranscriptText.HideUnreadDivider = focused && readingSplit;
+        _visibleChanged |= _readFocus.Update(focused ? (readingSplit ? _splitTab : _active) : null);
         if (focused && _visibleChanged) ObserveVisibleRows();
     }
 
