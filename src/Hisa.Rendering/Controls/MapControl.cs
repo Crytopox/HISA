@@ -3781,18 +3781,40 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        if (e.ClickCount >= 2 &&
-            ViewMode == MapViewMode.UniverseRegions &&
-            props.IsLeftButtonPressed &&
-            TrySelectNodeAt(point) &&
-            SelectedNodeId is long selectedId)
-        {
-            UniverseRegionNodeDoubleClicked?.Invoke(this, (int)selectedId);
-            return;
-        }
-
         if (props.IsLeftButtonPressed)
         {
+            // Triple-click: select system + highlight its region.
+            if (e.ClickCount >= 3 &&
+                (ViewMode == MapViewMode.Universe || ViewMode == MapViewMode.Region) &&
+                TrySelectNodeAndHighlightRegionAt(point))
+            {
+                InvalidateMap();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.ClickCount >= 2)
+            {
+                // UniverseRegions overview: double-click opens the region map.
+                if (ViewMode == MapViewMode.UniverseRegions &&
+                    TrySelectNodeAt(point) &&
+                    SelectedNodeId is long selectedId)
+                {
+                    UniverseRegionNodeDoubleClicked?.Invoke(this, (int)selectedId);
+                    e.Handled = true;
+                    return;
+                }
+
+                // Double-click: select system + highlight its constellation.
+                if ((ViewMode == MapViewMode.Universe || ViewMode == MapViewMode.Region) &&
+                    TrySelectNodeAndHighlightConstellationAt(point))
+                {
+                    InvalidateMap();
+                    e.Handled = true;
+                    return;
+                }
+            }
+
             if (TryToggleRegionSelectionFromLabel(point))
             {
                 SelectedNodeId = null;
@@ -3944,6 +3966,48 @@ public sealed partial class MapControl : Control
         }
 
         SelectedNodeId = closestId.Value;
+        return true;
+    }
+
+    private bool TrySelectNodeAndHighlightConstellationAt(Point point)
+    {
+        var closestId = FindClosestNodeAt(point, 8.0);
+        if (closestId is null || !_nodeById.TryGetValue(closestId.Value, out var node))
+        {
+            return false;
+        }
+
+        SelectedNodeId = node.Id;
+        _selectedRegionId = null;
+        ClearSearchHighlight();
+        if (node.ConstellationId is int constellationId)
+        {
+            _searchHighlightedConstellationId = constellationId;
+        }
+
+        return true;
+    }
+
+    private bool TrySelectNodeAndHighlightRegionAt(Point point)
+    {
+        var closestId = FindClosestNodeAt(point, 8.0);
+        if (closestId is null || !_nodeById.TryGetValue(closestId.Value, out var node))
+        {
+            return false;
+        }
+
+        SelectedNodeId = node.Id;
+        ClearSearchHighlight();
+        if (node.RegionId is int regionId)
+        {
+            _searchHighlightedRegionId = regionId;
+            _selectedRegionId = ViewMode == MapViewMode.Universe ? regionId : null;
+        }
+        else
+        {
+            _selectedRegionId = null;
+        }
+
         return true;
     }
 
