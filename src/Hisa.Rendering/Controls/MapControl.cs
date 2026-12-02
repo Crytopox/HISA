@@ -2640,8 +2640,15 @@ public sealed partial class MapControl : Control
                                         ? EditorCrossRegionConnectorBrush
                                         : GetCachedBrush(GetNodeBaseColor(node, NodeColorMode));
 
+            // Universe overlay skips most bodies (already in tiles), but ansiblex is drawn in this
+            // overlay pass — redraw every visible node so bodies stay above those links.
+            var ansiblexDrawnInOverlay = _universeOverlayOnly &&
+                                         ShowAnsiblexNetwork &&
+                                         ViewMode != MapViewMode.UniverseRegions &&
+                                         AnsiblexLinks is not null;
             if (!_universeOverlayOnly || isSelected || isHovered ||
-                isSearchHighlighted || isInActiveRegion || isSelectedRegionNode)
+                isSearchHighlighted || isInActiveRegion || isSelectedRegionNode ||
+                ansiblexDrawnInOverlay)
             {
                 DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
             }
@@ -3325,6 +3332,9 @@ public sealed partial class MapControl : Control
                     }
                 }
             }
+
+            // Animated link passes draw after the static scene; put node bodies back on top.
+            DrawVisibleMapNodeBodiesAboveLinks(context, bounds);
         }
 
         if (EnableIntelRingAnimations && shouldShowInlineLabels && IntelHostileScoresByNodeId is not null)
@@ -3617,6 +3627,48 @@ public sealed partial class MapControl : Control
                (isSelected || isHovered || isSearchHighlighted)
             ? Math.Max(5.0, radius)
             : radius;
+    }
+
+    private void DrawVisibleMapNodeBodiesAboveLinks(DrawingContext context, Rect bounds)
+    {
+        if (Graph is null || ViewMode == MapViewMode.UniverseRegions)
+        {
+            return;
+        }
+
+        for (var i = 0; i < Graph.Nodes.Count; i++)
+        {
+            var node = Graph.Nodes[i];
+            var p = _screenPositions[i];
+            if (!IsPointVisible(p, bounds, 24))
+            {
+                continue;
+            }
+
+            var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
+            var isHovered = _hoveredNodeId == node.Id;
+            var isSearchHighlighted = _searchHighlightedNodeId == node.Id ||
+                                      (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId.Value) ||
+                                      (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId.Value);
+            var activeRegionId = _selectedRegionId ?? _hoveredRegionId;
+            var isInActiveRegion = activeRegionId is not null && node.RegionId == activeRegionId.Value;
+            var isSelectedRegionNode = _selectedRegionId is not null && node.RegionId == _selectedRegionId.Value;
+            var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
+            var brush = isSelected
+                ? SelectedBrush
+                : isHovered
+                    ? HoveredBrush
+                    : isSearchHighlighted
+                        ? SelectedBrush
+                        : isSelectedRegionNode
+                            ? SelectedBrush
+                            : isInActiveRegion
+                                ? RegionSelectedBrush
+                                : ShowEditorGrid && _crossRegionConnectorSet.Contains(node.Id)
+                                    ? EditorCrossRegionConnectorBrush
+                                    : GetCachedBrush(GetNodeBaseColor(node, NodeColorMode));
+            DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
+        }
     }
 
     private void DrawMapNodeBody(
