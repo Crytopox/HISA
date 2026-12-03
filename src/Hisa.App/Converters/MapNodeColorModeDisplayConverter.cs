@@ -32,6 +32,7 @@ public sealed class MapNodeColorModeDisplayConverter : IValueConverter
             MapNodeColorMode.NpcKills => "NPC Kills",
             MapNodeColorMode.AnsiblexZone => "Ansiblex Zone",
             MapNodeColorMode.PharoluxCynoBeacon => "Pharolux Cyno Beacon",
+            MapNodeColorMode.SovCampaigns => "SOV Campaigns",
             _ => mode.ToString()
         };
     }

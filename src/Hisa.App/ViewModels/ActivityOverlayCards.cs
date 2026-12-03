@@ -1,4 +1,4 @@
-namespace Hisa.App;
+﻿namespace Hisa.App;
 
 public sealed class IntelOverlayHostileCard : System.ComponentModel.INotifyPropertyChanged
 {
@@ -359,4 +359,29 @@ public sealed class SystemMarkOverlayCard
     public Hisa.Core.Models.SystemMarkIconKind? IconKind { get; init; }
     public bool HasIcon => IconGeometry is not null;
     public bool HasLabel => !string.IsNullOrWhiteSpace(Label);
+}
+
+public sealed class SovCampaignOverlayCard
+{
+    public required long CampaignId { get; init; }
+    public required long SolarSystemId { get; init; }
+    public required string SystemName { get; init; }
+    public required string ConstellationName { get; init; }
+    public required string RegionName { get; init; }
+    public required string EventTypeLabel { get; init; }
+    public required string EventTypeColorHex { get; init; }
+    public required string DefenderLabel { get; init; }
+    public required string DefenderScoreLabel { get; init; }
+    public required string AttackersScoreLabel { get; init; }
+    public required double DefenderScorePercent { get; init; }
+    public required double AttackersScorePercent { get; init; }
+    public required string TimingLabel { get; init; }
+    public required string TimingColorHex { get; init; }
+    public required string VulnerabilityLabel { get; init; }
+    public required string AdmLabel { get; init; }
+    public required string ParticipantsLabel { get; init; }
+    public required bool IsFocused { get; init; }
+    public string FocusButtonLabel => IsFocused ? "Clear focus" : "Focus";
+    public required string AccentHex { get; init; }
+    public long? DefenderAllianceId { get; init; }
 }

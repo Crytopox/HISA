@@ -431,7 +431,7 @@ public sealed class IntelHistoryTests
             Vm = new(Stub<IMapDataService>(), Settings, Stub<IStormStateService>(), Stub<IHubWormholeStateService>(),
                 Stub<ISovUpgradeStateService>(), Stub<IMiningSiteTrackerService>(), Stub<IAnsiblexNetworkStateService>(),
                 Stub<IPharoluxCynoBeaconStateService>(),
-                Stub<IIncursionStateService>(), Stub<ISystemActivityStateService>(), Stub<ILocalCharacterLocationFeed>(),
+                Stub<IIncursionStateService>(), Stub<ISovCampaignStateService>(), Stub<ISystemActivityStateService>(), Stub<ILocalCharacterLocationFeed>(),
                 Feed, Stub<IMiningSessionFeed>(), new AlertRuleEngine(new DijkstraRouteDistanceService()));
             typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.CurrentGraph))!.SetValue(Vm,
                 new MapGraph { Nodes = [new() { Id = 1, Name = "E-JCUS", X = 0, Y = 0 }], Links = [] });
@@ -470,6 +470,8 @@ public sealed class IntelHistoryTests
         {
             "GetRegionsAsync" => new TaskCompletionSource<IReadOnlyList<RegionOption>>().Task,
             "get_CurrentLinks" => Array.Empty<AnsiblexLinkEntry>(),
+            "get_Current" when method.ReturnType == typeof(SovCampaignSnapshot) => SovCampaignSnapshot.Empty,
+            "get_Current" when method.ReturnType == typeof(IncursionSnapshot) => IncursionSnapshot.Empty,
             _ when method.ReturnType == typeof(Task) => Task.CompletedTask,
             _ => null
         };

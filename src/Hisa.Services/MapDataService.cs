@@ -20,6 +20,7 @@ public sealed class MapDataService : IMapDataService
     private readonly ISovUpgradeStateService _sovUpgradeStateService;
     private readonly IMiningSiteTrackerService _miningSiteTrackerService;
     private readonly IIncursionStateService _incursionStateService;
+    private readonly ISovCampaignStateService _sovCampaignStateService;
     private readonly IPharoluxCynoBeaconStateService _pharoluxCynoBeaconStateService;
     private readonly ISystemActivityStateService _systemActivityStateService;
 
@@ -47,6 +48,7 @@ public sealed class MapDataService : IMapDataService
         ISovUpgradeStateService sovUpgradeStateService,
         IMiningSiteTrackerService miningSiteTrackerService,
         IIncursionStateService incursionStateService,
+        ISovCampaignStateService sovCampaignStateService,
         ISystemActivityStateService systemActivityStateService,
         IPharoluxCynoBeaconStateService pharoluxCynoBeaconStateService)
     {
@@ -57,6 +59,7 @@ public sealed class MapDataService : IMapDataService
         _sovUpgradeStateService = sovUpgradeStateService;
         _miningSiteTrackerService = miningSiteTrackerService;
         _incursionStateService = incursionStateService;
+        _sovCampaignStateService = sovCampaignStateService;
         _systemActivityStateService = systemActivityStateService;
         _pharoluxCynoBeaconStateService = pharoluxCynoBeaconStateService;
         _planetTypeIdsBySolarSystemId = new(LoadPlanetTypeIdsBySolarSystemId);
@@ -273,6 +276,7 @@ public sealed class MapDataService : IMapDataService
         }
 
         var sdeBySystemId = await LoadSdeNodeMetadataBySystemIdAsync(systemIds, cancellationToken);
+        var sovereignty = _sovCampaignStateService.Current;
         var nodes = layoutGraph.Nodes.Select(n =>
         {
             if (n.Id <= 0 || !sdeBySystemId.TryGetValue((int)n.Id, out var m))
@@ -315,6 +319,10 @@ public sealed class MapDataService : IMapDataService
                     ? DecorateMiningSites((int)n.Id, upgrades)
                     : [],
                 HasActiveIncursion = _incursionStateService.Current.ActiveSystemIds.Contains((int)n.Id),
+                HasActiveSovCampaign = sovereignty.ActiveSystemIds.Contains((int)n.Id),
+                SovCampaignScoreBias = sovereignty.ScoreBiasBySystemId.GetValueOrDefault((int)n.Id),
+                SovCampaignDefenderAllianceId = sovereignty.DefenderAllianceIdBySystemId.TryGetValue((int)n.Id, out var layoutDefender) ? layoutDefender : null,
+                SovCampaignStartTimeUtc = sovereignty.StartTimeBySystemId.TryGetValue((int)n.Id, out var layoutSovStart) ? layoutSovStart : null,
                 HasPharoluxCynoBeacon = _pharoluxCynoBeaconStateService.CurrentSystemIds.Contains((int)n.Id),
                 SystemJumps = _systemActivityStateService.Current.JumpsBySystemId.TryGetValue((int)n.Id, out var layoutJumps) ? layoutJumps.ShipJumps : 0,
                 ShipKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue((int)n.Id, out var layoutKills) ? layoutKills.ShipKills : 0,
@@ -419,6 +427,10 @@ public sealed class MapDataService : IMapDataService
                 HubWormholeConnections = n.HubWormholeConnections,
                 SovUpgrades = n.SovUpgrades,
                 HasActiveIncursion = n.HasActiveIncursion,
+                HasActiveSovCampaign = n.HasActiveSovCampaign,
+                SovCampaignScoreBias = n.SovCampaignScoreBias,
+                SovCampaignDefenderAllianceId = n.SovCampaignDefenderAllianceId,
+                SovCampaignStartTimeUtc = n.SovCampaignStartTimeUtc,
                 HasPharoluxCynoBeacon = n.HasPharoluxCynoBeacon,
                 SystemJumps = n.SystemJumps,
                 ShipKills = n.ShipKills,
@@ -701,6 +713,7 @@ public sealed class MapDataService : IMapDataService
         var connectedSystemIds = regionId is null
             ? await LoadConnectedSystemIdsAsync(cancellationToken)
             : null;
+        var sovereignty = _sovCampaignStateService.Current;
 
         while (await reader.ReadAsync(cancellationToken))
         {
@@ -750,6 +763,10 @@ public sealed class MapDataService : IMapDataService
                     ? DecorateMiningSites(solarSystemId, upgrades)
                     : [],
                 HasActiveIncursion = _incursionStateService.Current.ActiveSystemIds.Contains(solarSystemId),
+                HasActiveSovCampaign = sovereignty.ActiveSystemIds.Contains(solarSystemId),
+                SovCampaignScoreBias = sovereignty.ScoreBiasBySystemId.GetValueOrDefault(solarSystemId),
+                SovCampaignDefenderAllianceId = sovereignty.DefenderAllianceIdBySystemId.TryGetValue(solarSystemId, out var sovDefender) ? sovDefender : null,
+                SovCampaignStartTimeUtc = sovereignty.StartTimeBySystemId.TryGetValue(solarSystemId, out var sovStart) ? sovStart : null,
                 HasPharoluxCynoBeacon = _pharoluxCynoBeaconStateService.CurrentSystemIds.Contains(solarSystemId),
                 SystemJumps = _systemActivityStateService.Current.JumpsBySystemId.TryGetValue(solarSystemId, out var jumps) ? jumps.ShipJumps : 0,
                 ShipKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue(solarSystemId, out var kills) ? kills.ShipKills : 0,
@@ -892,6 +909,10 @@ public sealed class MapDataService : IMapDataService
                 HubWormholeConnections = n.HubWormholeConnections,
                 SovUpgrades = n.SovUpgrades,
                 HasActiveIncursion = n.HasActiveIncursion,
+                HasActiveSovCampaign = n.HasActiveSovCampaign,
+                SovCampaignScoreBias = n.SovCampaignScoreBias,
+                SovCampaignDefenderAllianceId = n.SovCampaignDefenderAllianceId,
+                SovCampaignStartTimeUtc = n.SovCampaignStartTimeUtc,
                 HasPharoluxCynoBeacon = n.HasPharoluxCynoBeacon,
                 SystemJumps = n.SystemJumps,
                 ShipKills = n.ShipKills,

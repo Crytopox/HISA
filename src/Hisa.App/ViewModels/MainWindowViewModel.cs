@@ -249,6 +249,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private readonly IAnsiblexNetworkStateService _ansiblexNetworkStateService;
     private readonly IPharoluxCynoBeaconStateService _pharoluxCynoBeaconStateService;
     private readonly IIncursionStateService _incursionStateService;
+    private readonly ISovCampaignStateService _sovCampaignStateService;
     private readonly ISystemActivityStateService _systemActivityStateService;
     private readonly ILocalCharacterLocationFeed _localCharacterLocationFeed;
     private readonly IIntelFeed _intelFeed;
@@ -325,11 +326,15 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private bool _infoBoxShowAnsiblexZone = true;
     private bool _alwaysShowHubWormholes = true;
     private bool _alwaysShowIncursions = true;
+    private bool _sovCampaignsEnabled = true;
+    private bool _sovCampaignsVisible = true;
     private bool _showNpcStationShapes = true;
     private bool _showMissingConnectionMarkers = true;
     private bool _isHubWormholesOverlayOpen;
     private bool _isIncursionsOverlayOpen;
+    private bool _isSovCampaignsOverlayOpen;
     private bool _isStormsOverlayOpen;
+    private long? _focusedSovCampaignId;
     private bool _isIntelOverlayOpen;
     private bool _isZkillmailsOverlayOpen;
     private bool _isSystemMarksOverlayOpen;
@@ -348,6 +353,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private List<long> _jumpRouteSkippedNodeIdsForView = [];
     private IReadOnlyList<WormholeOverlayCard> _hubWormholeCardsForView = [];
     private IReadOnlyList<IncursionOverlayCard> _incursionCardsForView = [];
+    private IReadOnlyList<SovCampaignOverlayCard> _sovCampaignCardsForView = [];
     private IReadOnlyList<StormOverlayCard> _stormCardsForView = [];
     private IReadOnlyList<IntelOverlayCard> _intelCardsForView = [];
     private IReadOnlyList<ZkillmailOverlayCard> _zkillmailCardsForView = [];
@@ -428,6 +434,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private IReadOnlyDictionary<long, int> _intelHostileScoresByNodeId = new Dictionary<long, int>();
     private bool _limitHubWormholesToCurrentRegion;
     private bool _limitIncursionsToCurrentRegion;
+    private bool _limitSovCampaignsToCurrentRegion;
     private bool _limitStormsToCurrentRegion;
     private bool _limitIntelReportsToCurrentRegion;
     private bool _limitZkillmailsToCurrentRegion;
@@ -554,6 +561,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     ];
     private const string AlwaysShowHubWormholesKey = "Map.AlwaysShowHubWormholes";
     private const string AlwaysShowIncursionsKey = "Map.AlwaysShowIncursions";
+    private const string SovCampaignsEnabledKey = "Map.SovCampaigns.Enabled";
+    private const string SovCampaignsVisibleKey = "Map.SovCampaigns.Visible";
     private const string ShowNpcStationShapesKey = "Map.ShowNpcStationShapes";
     private const string UserSystemMarksKey = "Map.UserSystemMarks";
     private const string ShowUserSystemMarksKey = "Map.ShowUserSystemMarks";
@@ -581,6 +590,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const string IntelIncludeChannelsKey = "Intel.Channels.Include";
     private const string HubWormholeLimitToCurrentRegionKey = "Intel.HubWormholes.Overlay.LimitToCurrentRegion";
     private const string IncursionLimitToCurrentRegionKey = "Intel.Incursions.Overlay.LimitToCurrentRegion";
+    private const string SovCampaignLimitToCurrentRegionKey = "Intel.SovCampaigns.Overlay.LimitToCurrentRegion";
     private const string StormLimitToCurrentRegionKey = "Intel.Storms.Overlay.LimitToCurrentRegion";
     private const string IntelLimitToCurrentRegionKey = "Intel.Overlay.LimitToCurrentRegion";
     private const string ZkillLimitToCurrentRegionKey = "Intel.Zkill.Overlay.LimitToCurrentRegion";
@@ -614,6 +624,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         IAnsiblexNetworkStateService ansiblexNetworkStateService,
         IPharoluxCynoBeaconStateService pharoluxCynoBeaconStateService,
         IIncursionStateService incursionStateService,
+        ISovCampaignStateService sovCampaignStateService,
         ISystemActivityStateService systemActivityStateService,
         ILocalCharacterLocationFeed localCharacterLocationFeed,
         IIntelFeed intelFeed,
@@ -629,6 +640,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _ansiblexNetworkStateService = ansiblexNetworkStateService;
         _pharoluxCynoBeaconStateService = pharoluxCynoBeaconStateService;
         _incursionStateService = incursionStateService;
+        _sovCampaignStateService = sovCampaignStateService;
         _systemActivityStateService = systemActivityStateService;
         _localCharacterLocationFeed = localCharacterLocationFeed;
         _intelFeed = intelFeed;
@@ -652,6 +664,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _ansiblexNetworkStateService.SnapshotUpdated += OnAnsiblexNetworkSnapshotUpdated;
         _pharoluxCynoBeaconStateService.SnapshotUpdated += OnPharoluxCynoBeaconsSnapshotUpdated;
         _incursionStateService.IncursionSnapshotUpdated += OnIncursionSnapshotUpdated;
+        _sovCampaignStateService.SovCampaignSnapshotUpdated += OnSovCampaignSnapshotUpdated;
         _systemActivityStateService.SystemActivitySnapshotUpdated += OnSystemActivitySnapshotUpdated;
         _localCharacterLocationFeed.SystemChanged += OnLocalCharacterSystemChanged;
         _intelFeed.ChannelMessageReceived += OnIntelChannelMessageReceived;
@@ -746,6 +759,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         AnsiblexZones.GetShipClassOrDefault(_ansiblexNetworkStateService.SelectedShipClassName).BaseCostTj;
     public IReadOnlyList<WormholeOverlayCard> HubWormholeCardsForView => _hubWormholeCardsForView;
     public IReadOnlyList<IncursionOverlayCard> IncursionCardsForView => _incursionCardsForView;
+    public IReadOnlyList<SovCampaignOverlayCard> SovCampaignCardsForView => _sovCampaignCardsForView;
     public IReadOnlyList<StormOverlayCard> StormCardsForView => _stormCardsForView;
     public IReadOnlyList<IntelOverlayCard> IntelCardsForView => _intelCardsForView;
     public IReadOnlyList<ZkillmailOverlayCard> ZkillmailCardsForView => _zkillmailCardsForView;
@@ -796,6 +810,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public event EventHandler<LocalCharacterSystemChange>? CharacterSystemChanged;
     public string HubWormholeOverlayTitle => $"Thera/Turnur Wormholes ({_hubWormholeCardsForView.Count})";
     public string IncursionOverlayTitle => $"Incursions ({_incursionCardsForView.Count})";
+    public string SovCampaignOverlayTitle => $"SOV Campaigns ({_sovCampaignCardsForView.Count})";
     public string StormOverlayTitle => $"Metaliminal Storms ({_stormCardsForView.Count})";
     public string IntelOverlayTitle => $"Intel Reports ({_intelCardsForView.Count})";
     public string ZkillmailOverlayTitle => $"zKillmails ({_zkillmailCardsForView.Count})";
@@ -826,6 +841,21 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             _ = _settingsService.SetAsync(IncursionLimitToCurrentRegionKey, value);
+            ScheduleActivityCardsRebuild();
+        }
+    }
+
+    public bool LimitSovCampaignsToCurrentRegion
+    {
+        get => _limitSovCampaignsToCurrentRegion;
+        set
+        {
+            if (!SetProperty(ref _limitSovCampaignsToCurrentRegion, value))
+            {
+                return;
+            }
+
+            _ = _settingsService.SetAsync(SovCampaignLimitToCurrentRegionKey, value);
             ScheduleActivityCardsRebuild();
         }
     }
@@ -1967,6 +1997,86 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool SovCampaignsEnabled
+    {
+        get => _sovCampaignsEnabled;
+        set
+        {
+            if (!SetProperty(ref _sovCampaignsEnabled, value))
+            {
+                return;
+            }
+
+            if (!_isInitializing)
+            {
+                _ = _settingsService.SetAsync(SovCampaignsEnabledKey, value);
+            }
+
+            if (!value)
+            {
+                ClearFocusedSovCampaign();
+                if (_isSovCampaignsOverlayOpen)
+                {
+                    IsSovCampaignsOverlayOpen = false;
+                }
+            }
+
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowSovCampaignsOnMap)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSovCampaignQuickToggleVisible)));
+            ScheduleActivityCardsRebuild();
+        }
+    }
+
+    public bool SovCampaignsVisible
+    {
+        get => _sovCampaignsVisible;
+        set
+        {
+            if (!SetProperty(ref _sovCampaignsVisible, value))
+            {
+                return;
+            }
+
+            if (!_isInitializing)
+            {
+                _ = _settingsService.SetAsync(SovCampaignsVisibleKey, value);
+            }
+
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowSovCampaignsOnMap)));
+        }
+    }
+
+    public bool ShowSovCampaignsOnMap => SovCampaignsEnabled && SovCampaignsVisible;
+    public bool IsSovCampaignQuickToggleVisible => SovCampaignsEnabled;
+
+    public long? FocusedSovCampaignId => _focusedSovCampaignId;
+
+    public IEnumerable<SovCampaignInfo> GetSovCampaignsForSystem(long systemId) =>
+        SovCampaignsEnabled
+            ? _sovCampaignStateService.Current.Campaigns.Where(c => c.SolarSystemId == systemId)
+            : [];
+
+    public int? FocusedSovCampaignConstellationId =>
+        _focusedSovCampaignId is { } focusedId
+            ? _sovCampaignStateService.Current.Campaigns.FirstOrDefault(c => c.CampaignId == focusedId)?.ConstellationId
+            : null;
+
+    public IReadOnlySet<long> FocusedSovCampaignSystemIds
+    {
+        get
+        {
+            if (_focusedSovCampaignId is not { } focusedId)
+            {
+                return new HashSet<long>();
+            }
+
+            var campaign = _sovCampaignStateService.Current.Campaigns.FirstOrDefault(c => c.CampaignId == focusedId);
+            return campaign is null
+                ? new HashSet<long>()
+                : new HashSet<long> { campaign.SolarSystemId };
+        }
+    }
+
     public bool ShowNpcStationShapes
     {
         get => _showNpcStationShapes;
@@ -2132,12 +2242,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public bool HasJumpRangeOverlay => _jumpRangeOriginsLyByNodeId.Count > 0;
     public bool HasHubWormholeOverlayData => _hubWormholeCardsForView.Count > 0;
     public bool HasIncursionOverlayData => _incursionCardsForView.Count > 0;
+    public bool HasSovCampaignOverlayData => _sovCampaignCardsForView.Count > 0;
     public bool HasStormOverlayData => _stormCardsForView.Count > 0;
     public bool HasIntelOverlayData => _intelCardsForView.Count > 0;
     public bool HasZkillmailOverlayData => _zkillmailCardsForView.Count > 0;
     public bool HasSystemMarkOverlayData => _systemMarkCardsForView.Count > 0;
     public bool HasNoHubWormholeOverlayData => _hubWormholeCardsForView.Count == 0;
     public bool HasNoIncursionOverlayData => _incursionCardsForView.Count == 0;
+    public bool HasNoSovCampaignOverlayData => _sovCampaignCardsForView.Count == 0;
     public bool HasNoStormOverlayData => _stormCardsForView.Count == 0;
     public bool HasNoIntelOverlayData => _intelCardsForView.Count == 0;
     public bool HasNoZkillmailOverlayData => _zkillmailCardsForView.Count == 0;
@@ -2169,6 +2281,20 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             CloseOtherActivityOverlays(nameof(IsIncursionsOverlayOpen));
+        }
+    }
+
+    public bool IsSovCampaignsOverlayOpen
+    {
+        get => _isSovCampaignsOverlayOpen;
+        set
+        {
+            if (!SetProperty(ref _isSovCampaignsOverlayOpen, value) || !value)
+            {
+                return;
+            }
+
+            CloseOtherActivityOverlays(nameof(IsSovCampaignsOverlayOpen));
         }
     }
 
@@ -2274,6 +2400,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     {
         CloseActivityOverlayIfOpen(ref _isHubWormholesOverlayOpen, nameof(IsHubWormholesOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isIncursionsOverlayOpen, nameof(IsIncursionsOverlayOpen), keepPropertyName);
+        CloseActivityOverlayIfOpen(ref _isSovCampaignsOverlayOpen, nameof(IsSovCampaignsOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isStormsOverlayOpen, nameof(IsStormsOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isIntelOverlayOpen, nameof(IsIntelOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isZkillmailsOverlayOpen, nameof(IsZkillmailsOverlayOpen), keepPropertyName);
@@ -2969,6 +3096,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             await _settingsService.GetAsync<AlertPopupSettings>(AlertPopupSettingsKey) ?? new AlertPopupSettings());
         LimitHubWormholesToCurrentRegion = await _settingsService.GetAsync<bool?>(HubWormholeLimitToCurrentRegionKey) ?? false;
         LimitIncursionsToCurrentRegion = await _settingsService.GetAsync<bool?>(IncursionLimitToCurrentRegionKey) ?? false;
+        LimitSovCampaignsToCurrentRegion = await _settingsService.GetAsync<bool?>(SovCampaignLimitToCurrentRegionKey) ?? false;
         LimitStormsToCurrentRegion = await _settingsService.GetAsync<bool?>(StormLimitToCurrentRegionKey) ?? false;
         LimitIntelReportsToCurrentRegion = await _settingsService.GetAsync<bool?>(IntelLimitToCurrentRegionKey) ?? false;
         LimitZkillmailsToCurrentRegion = await _settingsService.GetAsync<bool?>(ZkillLimitToCurrentRegionKey) ?? true;
@@ -3017,6 +3145,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         await InitializePlanetTypeFiltersAsync();
         AlwaysShowHubWormholes = await _settingsService.GetAsync<bool?>(AlwaysShowHubWormholesKey) ?? true;
         AlwaysShowIncursions = await _settingsService.GetAsync<bool?>(AlwaysShowIncursionsKey) ?? true;
+        SovCampaignsEnabled = await _settingsService.GetAsync<bool?>(SovCampaignsEnabledKey) ?? true;
+        SovCampaignsVisible = await _settingsService.GetAsync<bool?>(SovCampaignsVisibleKey) ?? true;
         ShowNpcStationShapes = await _settingsService.GetAsync<bool?>(ShowNpcStationShapesKey) ?? true;
         ShowUserSystemMarks = await _settingsService.GetAsync<bool?>(ShowUserSystemMarksKey) ?? true;
         LimitSystemMarksToCurrentRegion = await _settingsService.GetAsync<bool?>(SystemMarksLimitToCurrentRegionKey) ?? false;
@@ -3539,6 +3669,59 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             await ReloadGraphAsync(resetSelection: false);
         });
+    }
+
+    private void OnSovCampaignSnapshotUpdated(object? sender, SovCampaignSnapshot snapshot)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (_focusedSovCampaignId is { } focusedId &&
+                _sovCampaignStateService.Current.Campaigns.All(c => c.CampaignId != focusedId))
+            {
+                ClearFocusedSovCampaign();
+            }
+
+            NotifyFocusedSovCampaignBindings();
+            await ReloadGraphAsync(resetSelection: false);
+        });
+    }
+
+    public bool FocusSovCampaign(long campaignId)
+    {
+        if (!SovCampaignsEnabled || _sovCampaignStateService.Current.Campaigns.All(c => c.CampaignId != campaignId))
+        {
+            return false;
+        }
+
+        SovCampaignsVisible = true;
+        _focusedSovCampaignId = campaignId;
+        NotifyFocusedSovCampaignBindings();
+        ScheduleActivityCardsRebuild();
+        return true;
+    }
+
+    public void ClearFocusedSovCampaign()
+    {
+        if (_focusedSovCampaignId is null)
+        {
+            return;
+        }
+
+        _focusedSovCampaignId = null;
+        NotifyFocusedSovCampaignBindings();
+        ScheduleActivityCardsRebuild();
+    }
+
+    private void NotifyFocusedSovCampaignBindings()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FocusedSovCampaignId)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FocusedSovCampaignConstellationId)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FocusedSovCampaignSystemIds)));
     }
 
     private void OnSystemActivitySnapshotUpdated(object? sender, SystemActivitySnapshot snapshot)
@@ -6547,6 +6730,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         cancellationToken.ThrowIfCancellationRequested();
         var wormholeBySystem = _hubWormholeStateService.Current.ConnectionsBySystemId;
         var incursions = _incursionStateService.Current.Incursions;
+        var sovCampaigns = SovCampaignsEnabled ? _sovCampaignStateService.Current.Campaigns : [];
         var storms = _stormStateService.Current;
         var allSystemIds = new HashSet<long>(wormholeBySystem.Keys);
         foreach (var inc in incursions)
@@ -6556,6 +6740,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             {
                 allSystemIds.Add(id);
             }
+        }
+        foreach (var campaign in sovCampaigns)
+        {
+            allSystemIds.Add(campaign.SolarSystemId);
         }
         foreach (var center in storms.Centers)
         {
@@ -6582,25 +6770,30 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             _hubWormholeCardsForView = [];
             _incursionCardsForView = [];
+            _sovCampaignCardsForView = [];
             _stormCardsForView = [];
             _intelCardsForView = [];
             _zkillmailCardsForView = [];
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HubWormholeCardsForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IncursionCardsForView)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SovCampaignCardsForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StormCardsForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelCardsForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillmailCardsForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HubWormholeOverlayTitle)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IncursionOverlayTitle)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SovCampaignOverlayTitle)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StormOverlayTitle)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelOverlayTitle)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillmailOverlayTitle)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasHubWormholeOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasIncursionOverlayData)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasSovCampaignOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasStormOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasIntelOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoHubWormholeOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoIncursionOverlayData)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoSovCampaignOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoStormOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoIntelOverlayData)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasZkillmailOverlayData)));
@@ -6705,6 +6898,73 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 };
             })
             .OrderBy(c => c.StagingSystemName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _sovCampaignCardsForView = OrderSovCampaigns(
+                sovCampaigns.Where(c => !LimitSovCampaignsToCurrentRegion || visibleNodeIds.Contains(c.SolarSystemId)), now)
+            .Select(c =>
+            {
+                metadataById.TryGetValue(c.SolarSystemId, out var meta);
+                var defenderScore = Math.Clamp(c.DefenderScore ?? 0, 0, 1);
+                var attackersScore = Math.Clamp(c.AttackersScore ?? Math.Max(0, 1 - defenderScore), 0, 1);
+                if (c.Participants.Count > 0 && c.DefenderScore is null)
+                {
+                    attackersScore = Math.Clamp(c.Participants.Sum(p => p.Score), 0, 1);
+                    defenderScore = Math.Clamp(1 - attackersScore, 0, 1);
+                }
+
+                var defenderPct = defenderScore * 100.0;
+                var attackerPct = attackersScore * 100.0;
+                var eventLabel = FormatSovCampaignEventType(c.EventType);
+                var eventColor = c.EventType.Contains("freeport", StringComparison.OrdinalIgnoreCase)
+                    ? "#FFB36B"
+                    : c.EventType.Contains("station", StringComparison.OrdinalIgnoreCase)
+                        ? "#72D3FF"
+                        : "#4C8DFF";
+                var timing = BuildSovCampaignTimingLabel(c.StartTimeUtc, now);
+                var claim = c.SystemClaim;
+                var vulnLabel = claim?.VulnerabilityStartUtc is { } vulnStart && claim.VulnerabilityEndUtc is { } vulnEnd
+                    ? $"Vuln {vulnStart:HH:mm}-{vulnEnd:HH:mm} UTC"
+                    : "Vuln window: n/a";
+                var admLabel = claim?.ActivityDefenseMultiplier is { } adm
+                    ? $"ADM {adm:0.#} (M{claim.MilitaryLevel ?? 0}/I{claim.IndustrialLevel ?? 0}/S{claim.StrategicLevel ?? 0})"
+                    : "ADM: n/a";
+                var participantsLabel = c.Participants.Count > 0
+                    ? string.Join(" · ", c.Participants
+                        .OrderByDescending(p => p.Score)
+                        .Take(4)
+                        .Select(p => $"{p.AllianceName ?? p.AllianceId.ToString()} {p.Score:P0}"))
+                    : string.Empty;
+                var defenderLabel = c.DefenderId is { } defenderId
+                    ? (string.IsNullOrWhiteSpace(c.DefenderName) ? $"Alliance {defenderId}" : c.DefenderName)
+                    : c.Participants.Count > 0
+                        ? "Freeport contest"
+                        : "Unknown defender";
+                var accent = defenderPct >= attackerPct ? "#4C8DFF" : "#E04545";
+                return new SovCampaignOverlayCard
+                {
+                    CampaignId = c.CampaignId,
+                    SolarSystemId = c.SolarSystemId,
+                    SystemName = meta?.SolarSystemName ?? $"System {c.SolarSystemId}",
+                    ConstellationName = meta?.ConstellationName ?? $"Constellation {c.ConstellationId}",
+                    RegionName = meta?.RegionName ?? "Unknown Region",
+                    EventTypeLabel = eventLabel,
+                    EventTypeColorHex = eventColor,
+                    DefenderLabel = defenderLabel,
+                    DefenderScoreLabel = $"Def {defenderPct:0}%",
+                    AttackersScoreLabel = $"Atk {attackerPct:0}%",
+                    DefenderScorePercent = defenderPct,
+                    AttackersScorePercent = attackerPct,
+                    TimingLabel = timing.Label,
+                    TimingColorHex = timing.ColorHex,
+                    VulnerabilityLabel = vulnLabel,
+                    AdmLabel = admLabel,
+                    ParticipantsLabel = participantsLabel,
+                    IsFocused = _focusedSovCampaignId == c.CampaignId,
+                    AccentHex = accent,
+                    DefenderAllianceId = c.DefenderId
+                };
+            })
             .ToList();
 
         _stormCardsForView = storms.Centers
@@ -6868,20 +7128,24 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HubWormholeCardsForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IncursionCardsForView)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SovCampaignCardsForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StormCardsForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelCardsForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillmailCardsForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HubWormholeOverlayTitle)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IncursionOverlayTitle)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SovCampaignOverlayTitle)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StormOverlayTitle)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelOverlayTitle)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillmailOverlayTitle)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasHubWormholeOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasIncursionOverlayData)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasSovCampaignOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasStormOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasIntelOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoHubWormholeOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoIncursionOverlayData)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoSovCampaignOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoStormOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoIntelOverlayData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasZkillmailOverlayData)));
@@ -6892,6 +7156,40 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _ = EnsureShipImagesForIntelCardsAsync();
         _ = EnsureIntelIdentityAssetsAsync();
         _ = EnsureZkillIdentityAssetsAsync();
+    }
+
+    internal static IEnumerable<SovCampaignInfo> OrderSovCampaigns(IEnumerable<SovCampaignInfo> campaigns, DateTimeOffset now) =>
+        campaigns.OrderBy(c => c.StartTimeUtc > now)
+            .ThenByDescending(c => c.StartTimeUtc <= now ? c.StartTimeUtc : DateTimeOffset.MinValue)
+            .ThenBy(c => c.StartTimeUtc)
+            .ThenBy(c => c.CampaignId);
+
+    internal static string FormatSovCampaignEventType(string eventType)
+    {
+        if (string.IsNullOrWhiteSpace(eventType))
+        {
+            return "Campaign";
+        }
+
+        return eventType.Replace('_', ' ');
+    }
+
+    private static (string Label, string ColorHex) BuildSovCampaignTimingLabel(DateTimeOffset startTimeUtc, DateTimeOffset now)
+    {
+        var delta = startTimeUtc - now;
+        if (delta > TimeSpan.Zero)
+        {
+            var label = delta.TotalHours >= 1
+                ? $"Starts in {delta.TotalHours:0.#}h"
+                : $"Starts in {Math.Max(1, (int)Math.Ceiling(delta.TotalMinutes))}m";
+            return (label, "#7CC2FF");
+        }
+
+        var elapsed = now - startTimeUtc;
+        var liveLabel = elapsed.TotalHours >= 1
+            ? $"Live {elapsed.TotalHours:0.#}h"
+            : $"Live {Math.Max(1, (int)Math.Ceiling(elapsed.TotalMinutes))}m";
+        return (liveLabel, "#FF8F6A");
     }
 
     private async Task EnsureIntelIdentityAssetsAsync()

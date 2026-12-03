@@ -172,22 +172,7 @@ public partial class MainWindow : Window
         _mapNodeContextMenu = new ContextMenu
         {
             MinWidth = 0,
-            FontSize = subMenufontSize,
-            ItemsSource = new object[]
-            {
-                _copySystemNameMenuItem,
-                _openInViewMenuItem,
-                _jumpRangeMenuItem,
-                _markSystemMenuItem,
-                _markSystemPresetsMenuItem,
-                _editMarkMenuItem,
-                _removeMarkMenuItem,
-                _manageMiningSitesMenuItem,
-                new Separator(),
-                _openInDotlanMenuItem,
-                _openInKillmailAppMenuItem,
-                _openInZkillboardMenuItem
-            }
+            FontSize = subMenufontSize
         };
         _mapNodeContextMenu.Classes.Add("map-node-menu");
         _miningSiteContextMenu = new ContextMenu
@@ -1397,6 +1382,7 @@ public partial class MainWindow : Window
             _markSystemPresetsMenuItem.IsVisible = !isMarked;
             _editMarkMenuItem.IsVisible = isMarked;
             _removeMarkMenuItem.IsVisible = isMarked;
+            UpdateSovCampaignMenu(vm, node.Id);
             ConfigureMapNodeMenuPlacement(point);
             _mapNodeContextMenu.Open(MainMapControl);
             e.Handled = true;
@@ -1557,20 +1543,97 @@ public partial class MainWindow : Window
             return;
         }
 
-        var systemId = sender switch
+        long systemId = 0;
+        switch (sender)
         {
-            Control { DataContext: WormholeOverlayCard wormholeCard } => wormholeCard.SolarSystemId,
-            Control { DataContext: IncursionOverlayCard incursionCard } => incursionCard.SolarSystemId,
-            Control { DataContext: StormOverlayCard stormCard } => stormCard.SolarSystemId,
-            Control { DataContext: SystemMarkOverlayCard markCard } => markCard.SolarSystemId,
-            _ => 0
-        };
+            case Control { DataContext: WormholeOverlayCard wormholeCard }:
+                systemId = wormholeCard.SolarSystemId;
+                break;
+            case Control { DataContext: IncursionOverlayCard incursionCard }:
+                systemId = incursionCard.SolarSystemId;
+                break;
+            case Control { DataContext: SovCampaignOverlayCard sovCard }:
+                systemId = sovCard.SolarSystemId;
+                break;
+            case Control { DataContext: StormOverlayCard stormCard }:
+                systemId = stormCard.SolarSystemId;
+                break;
+            case Control { DataContext: SystemMarkOverlayCard markCard }:
+                systemId = markCard.SolarSystemId;
+                break;
+        }
+
         if (systemId <= 0)
         {
             return;
         }
 
         await NavigateAndCenterSystemFromReportAsync(vm, systemId);
+    }
+
+    private void UpdateSovCampaignMenu(MainWindowViewModel vm, long systemId)
+    {
+        object[] items =
+        [
+            _copySystemNameMenuItem,
+            _openInViewMenuItem,
+            _jumpRangeMenuItem,
+            _markSystemMenuItem,
+            _markSystemPresetsMenuItem,
+            _editMarkMenuItem,
+            _removeMarkMenuItem,
+            _manageMiningSitesMenuItem,
+            .. CreateSovCampaignMenuItems(vm, systemId),
+            new Separator(),
+            _openInDotlanMenuItem,
+            _openInKillmailAppMenuItem,
+            _openInZkillboardMenuItem
+        ];
+        _mapNodeContextMenu.ItemsSource = items;
+    }
+
+    private static IEnumerable<MenuItem> CreateSovCampaignMenuItems(MainWindowViewModel vm, long systemId)
+    {
+        if (vm.FocusedSovCampaignId is not null)
+        {
+            yield return CreateSovCampaignMenuItem("Clear SOV campaign focus", vm.ClearFocusedSovCampaign);
+            yield break;
+        }
+
+        var campaigns = vm.GetSovCampaignsForSystem(systemId).OrderBy(c => c.StartTimeUtc).ThenBy(c => c.CampaignId).ToArray();
+        foreach (var campaign in campaigns)
+        {
+            var label = campaigns.Length == 1
+                ? "Highlight SOV campaign"
+                : $"Highlight SOV campaign ({MainWindowViewModel.FormatSovCampaignEventType(campaign.EventType)} #{campaign.CampaignId})";
+            yield return CreateSovCampaignMenuItem(label, () => vm.FocusSovCampaign(campaign.CampaignId));
+        }
+    }
+
+    private static MenuItem CreateSovCampaignMenuItem(string header, Action execute)
+    {
+        var item = new MenuItem { Header = header, Padding = new Thickness(8, 3) };
+        item.Classes.Add("map-node-menu-item");
+        item.Click += (_, _) => execute();
+        return item;
+    }
+
+    private async void OnSovCampaignFocusClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm ||
+            sender is not Control { DataContext: SovCampaignOverlayCard card })
+        {
+            return;
+        }
+
+        if (vm.FocusedSovCampaignId == card.CampaignId)
+        {
+            vm.ClearFocusedSovCampaign();
+        }
+        else if (vm.FocusSovCampaign(card.CampaignId))
+        {
+            await NavigateAndCenterSystemFromReportAsync(vm, card.SolarSystemId);
+        }
     }
 
     private async void OnZkillmailCardSystemClicked(object? sender, RoutedEventArgs e)

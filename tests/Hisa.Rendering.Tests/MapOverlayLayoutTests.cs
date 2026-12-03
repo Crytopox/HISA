@@ -11,6 +11,31 @@ namespace Hisa.Rendering.Tests;
 public sealed partial class MapOverlayLayoutTests
 {
     [AvaloniaTheory]
+    [InlineData(-65, "Starts in 1h 05m")]
+    [InlineData(12, "Live for 12m")]
+    public void SovCampaignTimingAppearsBelowScore(int minutesFromStart, string expectedTiming)
+    {
+        var start = new DateTimeOffset(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);
+        var map = new MapControl
+        {
+            ShowSovCampaigns = true,
+            ReportOverlayUtcNow = () => start.UtcDateTime.AddMinutes(minutesFromStart)
+        };
+        var node = new MapNode
+        {
+            Id = 1, Name = "Test System", X = 0, Y = 0,
+            HasActiveSovCampaign = true, SovCampaignScoreBias = 0.2, SovCampaignStartTimeUtc = start
+        };
+
+        var layout = map.BuildNodeOverlay(node, 360);
+        var score = Assert.Single(layout.Elements, e => e.Text == "SOV Campaign: Def 60% / Atk 40%");
+        var date = Assert.Single(layout.Elements, e => e.Text == "Start: 2026-12-02 20:00 UTC");
+        var timer = Assert.Single(layout.Elements, e => e.Text == expectedTiming);
+        Assert.True(score.Bounds.Bottom < date.Bounds.Top);
+        Assert.True(date.Bounds.Bottom < timer.Bounds.Top);
+    }
+
+    [AvaloniaTheory]
     [InlineData(180)]
     [InlineData(240)]
     [InlineData(360)]
