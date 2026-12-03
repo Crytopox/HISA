@@ -8,8 +8,30 @@
         x:DataType="vm:MainWindowViewModel"
         Title="zKillmails"
         Background="#0D131D">
+  <Window.Styles>
+    <!-- Plain cards: the list only virtualizes, it has no selection or hover look. -->
+    <Style Selector="ListBox#ZkillmailList ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#ZkillmailList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#ZkillmailList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#ZkillmailList ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#ZkillmailList ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </Window.Styles>
   <Border Margin="10" Padding="10" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
-    <StackPanel Spacing="8">
+    <Grid RowDefinitions="Auto,*" RowSpacing="8">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <TextBlock Grid.Column="0" Text="{Binding ZkillmailOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
         <CheckBox Grid.Column="1"
@@ -18,9 +40,11 @@
                   Foreground="#BFD2EC"
                   VerticalAlignment="Center" />
       </Grid>
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <ItemsControl ItemsSource="{Binding ZkillmailCardsForView}">
-          <ItemsControl.ItemTemplate>
+      <ListBox Grid.Row="1" x:Name="ZkillmailList" ItemsSource="{Binding ZkillmailCardsForView}"
+               Background="Transparent" BorderThickness="0" Padding="0" SelectionMode="Single"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
             <DataTemplate>
               <Border Margin="0,0,0,8" Padding="8" Background="#182434" BorderBrush="#364D6D" BorderThickness="1" CornerRadius="6">
                 <StackPanel Spacing="5">
@@ -120,9 +144,8 @@
                 </StackPanel>
               </Border>
             </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </StackPanel>
+          </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
   </Border>
 </Window>

@@ -21,12 +21,14 @@ internal static class AppHostBuilder
 
         builder.Configuration
             .SetBasePath(Directory.GetCurrentDirectory())
-            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
+            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
             .AddEnvironmentVariables(prefix: "HISA_");
 
         builder.Logging.ClearProviders();
         builder.Logging.SetMinimumLevel(ResolveMinimumLogLevel(builder.Configuration));
-        builder.Logging.AddConsole();
+        // WinExe: there is no console to write to. HttpClient and framework chatter stay out of the stores.
+        builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+        builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
         var appLogStore = new AppLogStore();
         builder.Logging.AddProvider(new InMemoryLoggerProvider(appLogStore));
 

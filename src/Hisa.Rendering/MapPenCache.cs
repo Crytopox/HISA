@@ -5,6 +5,7 @@ namespace Hisa.Rendering;
 
 internal sealed class MapPenCache
 {
+    private const int MaxEntries = 2048;
     private readonly Dictionary<long, Pen> _pens = [];
 
     public Pen Get(Color color, double width)
@@ -13,6 +14,13 @@ internal sealed class MapPenCache
         if (_pens.TryGetValue(key, out var pen))
         {
             return pen;
+        }
+
+        // Widths that scale with zoom produce a new key for nearly every frame while zooming;
+        // cap the cache so it cannot grow without bound over a long session.
+        if (_pens.Count >= MaxEntries)
+        {
+            _pens.Clear();
         }
 
         pen = new Pen(new ImmutableSolidColorBrush(color), width);

@@ -3,10 +3,9 @@
         x:Class="Hisa.App.XmppMessageFilterWindow"
         Title="Message filter"
         Width="440" Height="420" MinWidth="380" MinHeight="360"
-        Background="Transparent" FontFamily="Inter"
+        Background="#0E1520" FontFamily="Inter"
         SystemDecorations="None" CanResize="True"
-        WindowStartupLocation="CenterOwner"
-        TransparencyLevelHint="Transparent">
+        WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
     <SolidColorBrush x:Key="PanelBg">#101823</SolidColorBrush>
@@ -62,7 +61,7 @@
     </Style>
   </Window.Styles>
 
-  <Border Background="{StaticResource WinBg}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6"
+  <Border Background="{StaticResource WinBg}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="0"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4">
       <Grid ColumnDefinitions="*,Auto" Background="Transparent" Cursor="SizeAll"

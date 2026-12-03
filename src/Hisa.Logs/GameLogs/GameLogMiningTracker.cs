@@ -13,6 +13,7 @@ public sealed class GameLogMiningTracker : IDisposable
     private readonly TimeSpan _scanInterval = TimeSpan.FromSeconds(15);
     private TimeSpan _initialScanLookback = TimeSpan.FromHours(24);
     private HashSet<string> _startupSeedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _wake = new(0, 1);
 
     private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _cts;
@@ -92,7 +93,13 @@ public sealed class GameLogMiningTracker : IDisposable
                 }
 
                 await FlushDirtyFilesAsync(cancellationToken).ConfigureAwait(false);
-                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+
+                // Sleep until the watcher reports a change or the periodic rescan is due.
+                var untilScan = nextScanAtUtc - DateTime.UtcNow;
+                if (untilScan > TimeSpan.Zero && _dirtyFiles.IsEmpty)
+                {
+                    await _wake.WaitAsync(untilScan, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -192,52 +199,39 @@ public sealed class GameLogMiningTracker : IDisposable
     private void InitializeTrackedFile(TrackedGameLogFile tracked)
     {
         using var stream = OpenForRead(tracked.FilePath);
-        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+        tracked.Encoding = LogFileText.TryDetectEncoding(stream);
 
-        string? line;
-        var inHeader = false;
-        while ((line = reader.ReadLine()) is not null)
+        // One pass: the header names the listener, the body replays the session so far.
+        var headerState = 0; // 0 = before header, 1 = in header, 2 = done
+        tracked.ReadOffset = LogFileText.ReadCompleteLines(stream, 0, tracked.Encoding ?? LogFileEncoding.Utf8NoBom, line =>
         {
-            var normalized = NormalizeLine(line);
-            if (normalized.Length == 0)
+            if (headerState < 2)
             {
-                continue;
-            }
-
-            if (normalized.StartsWith("------------------------------------------------------------", StringComparison.Ordinal))
-            {
-                inHeader = !inHeader;
-                if (!inHeader)
+                var normalized = NormalizeLine(line);
+                if (normalized.StartsWith("------------------------------------------------------------", StringComparison.Ordinal))
                 {
-                    break;
+                    headerState++;
+                    return;
                 }
 
-                continue;
+                if (headerState == 1)
+                {
+                    var listener = GameLogMiningParser.TryParseListener(normalized);
+                    if (!string.IsNullOrWhiteSpace(listener))
+                    {
+                        tracked.CharacterName = listener;
+                    }
+
+                    return;
+                }
             }
 
-            if (!inHeader)
-            {
-                continue;
-            }
-
-            var listener = GameLogMiningParser.TryParseListener(normalized);
-            if (!string.IsNullOrWhiteSpace(listener))
-            {
-                tracked.CharacterName = listener;
-            }
-        }
-
-        stream.Position = 0;
-        using var replayReader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        while ((line = replayReader.ReadLine()) is not null)
-        {
             if (GameLogMiningParser.TryParseMiningEvent(line, out var miningEvent))
             {
                 ApplyEvent(tracked, miningEvent);
             }
-        }
+        });
 
-        tracked.ReadOffset = stream.Position;
         PublishTrackedSnapshot(tracked);
     }
 
@@ -247,24 +241,27 @@ public sealed class GameLogMiningTracker : IDisposable
         if (tracked.ReadOffset > stream.Length)
         {
             tracked.ReadOffset = 0;
+            tracked.Encoding = null;
         }
 
-        stream.Position = tracked.ReadOffset;
-        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        string? line;
+        tracked.Encoding ??= LogFileText.TryDetectEncoding(stream);
+        if (tracked.Encoding is null)
+        {
+            return;
+        }
+
         var changed = false;
-        while ((line = reader.ReadLine()) is not null)
+        tracked.ReadOffset = LogFileText.ReadCompleteLines(stream, tracked.ReadOffset, tracked.Encoding, line =>
         {
             if (!GameLogMiningParser.TryParseMiningEvent(line, out var miningEvent))
             {
-                continue;
+                return;
             }
 
             ApplyEvent(tracked, miningEvent);
             changed = true;
-        }
+        });
 
-        tracked.ReadOffset = stream.Position;
         if (changed)
         {
             PublishTrackedSnapshot(tracked);
@@ -388,7 +385,7 @@ public sealed class GameLogMiningTracker : IDisposable
     {
         if (!string.IsNullOrWhiteSpace(e.FullPath))
         {
-            _dirtyFiles[e.FullPath] = 1;
+            MarkDirty(e.FullPath);
         }
     }
 
@@ -396,12 +393,12 @@ public sealed class GameLogMiningTracker : IDisposable
     {
         if (!string.IsNullOrWhiteSpace(e.OldFullPath))
         {
-            _dirtyFiles[e.OldFullPath] = 1;
+            MarkDirty(e.OldFullPath);
         }
 
         if (!string.IsNullOrWhiteSpace(e.FullPath))
         {
-            _dirtyFiles[e.FullPath] = 1;
+            MarkDirty(e.FullPath);
         }
     }
 
@@ -410,6 +407,7 @@ public sealed class GameLogMiningTracker : IDisposable
         if (_gameLogsDirectory is not null)
         {
             EnqueueAllKnownFiles(_gameLogsDirectory, treatNewestPerCharacterAsStartupSeed: false);
+            WakeWorker();
         }
     }
 
@@ -480,6 +478,29 @@ public sealed class GameLogMiningTracker : IDisposable
 
     private static string NormalizeLine(string line) => line.TrimStart('\uFEFF').Trim();
 
+    private void MarkDirty(string path)
+    {
+        _dirtyFiles[path] = 1;
+        WakeWorker();
+    }
+
+    private void WakeWorker()
+    {
+        if (_wake.CurrentCount > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _wake.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // Another event already woke the worker.
+        }
+    }
+
     private void StopInternal()
     {
         _cts?.Cancel();
@@ -515,6 +536,7 @@ public sealed class GameLogMiningTracker : IDisposable
     private sealed record TrackedGameLogFile(int CharacterId, DateTime SessionStartedUtc, string FilePath)
     {
         public long ReadOffset { get; set; }
+        public LogFileEncoding? Encoding { get; set; }
         public string? CharacterName { get; set; }
         public string? LastRegularOreName { get; set; }
         public DateTime FirstActivityUtc { get; set; }

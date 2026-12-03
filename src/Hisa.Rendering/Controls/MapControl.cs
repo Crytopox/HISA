@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -58,6 +59,7 @@ public sealed partial class MapControl : Control
     private const double RegionFullNodeSizeZoom = 2.4;
     private const double UniverseTileSize = 512.0;
     private const double UniverseTileGutter = 4.0;
+    private const long UniverseTileBudget = 128L * 1024 * 1024;
     private const double IconSize = 18.0;
     private const double IndicatorIconSize = 16.0;
     private const double SovIconSize = 21.0;
@@ -96,47 +98,47 @@ public sealed partial class MapControl : Control
     private static readonly IBrush RegionSelectedBrush = new ImmutableSolidColorBrush(Color.Parse("#6BC1B5"));
     private static readonly IBrush EditorMissingConnectionBrush = new ImmutableSolidColorBrush(Color.Parse("#FF6B6B"));
     private static readonly Pen MissingConnectionRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#C567D6")),
+        ParsedColors.Brush("#C567D6"),
         1.8,
         dashStyle: new DashStyle([1.2, 2.4], 0));
     private static readonly Pen JumpRangeInRangeRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#6FD7F7")),
+        ParsedColors.Brush("#6FD7F7"),
         1.9,
         dashStyle: new DashStyle([2.2, 2.6], 0));
     private static readonly Pen JumpRangeOriginRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#ffffff")),
+        ParsedColors.Brush("#ffffff"),
         2.5,
         dashStyle: new DashStyle([3.2, 2.0], 0));
     private static readonly Pen LyCoverageCoveredRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#59D38C")),
+        ParsedColors.Brush("#59D38C"),
         2.0,
         dashStyle: new DashStyle([2.0, 2.2], 0));
     private static readonly Pen LyCoverageUncoveredRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#FF6A6A")),
+        ParsedColors.Brush("#FF6A6A"),
         2.0,
         dashStyle: new DashStyle([1.6, 1.6], 0));
     private static readonly Pen JumpRoutePathPen = new(new ImmutableSolidColorBrush(Color.Parse("#63D3FF")), 2.2);
     private static readonly Pen JumpRouteStopRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#63D3FF")),
+        ParsedColors.Brush("#63D3FF"),
         1.8,
         dashStyle: new DashStyle([2.0, 2.0], 0));
     private static readonly Pen JumpRouteSkippedRingPen = new(new ImmutableSolidColorBrush(Color.Parse("#FF6A6A")), 2.1);
     private static readonly Pen IntelRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#FFB347")),
+        ParsedColors.Brush("#FFB347"),
         2.2,
         dashStyle: new DashStyle([2.2, 1.8], 0));
     private static readonly Pen AnsiblexLinkPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#e0bd3c")),
+        ParsedColors.Brush("#e0bd3c"),
         2.2,
         dashStyle: new DashStyle([4.2, 2.8], 0));
     private static readonly Pen AnsiblexHighlightedLinkPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#fcdc73")),
+        ParsedColors.Brush("#fcdc73"),
         3.1,
         dashStyle: new DashStyle([4.2, 2.8], 0));
     private static readonly Pen[] AnsiblexZonePens = CreateAnsiblexZonePens(2.2, 0);
     private static readonly Pen[] AnsiblexZoneHighlightPens = CreateAnsiblexZonePens(3.1, 0.35);
     private static readonly Pen AnsiblexCapitalRingPen = new(
-        new ImmutableSolidColorBrush(Color.Parse("#F4F7FF")),
+        ParsedColors.Brush("#F4F7FF"),
         1.8,
         dashStyle: new DashStyle([2.0, 1.6], 0));
     private static readonly Color AnimatedSameConstellationColor = Color.Parse("#A9CBFF");
@@ -415,13 +417,13 @@ public sealed partial class MapControl : Control
     private int? _searchHighlightedRegionId;
     private MapGraph? _lastGraphForCaches;
     private readonly Dictionary<string, FormattedText> _nodeLabelCache = [];
+    private readonly Dictionary<long, Size> _universeIndicatorLabelSizes = [];
     private readonly Dictionary<int, FormattedText> _regionLabelCache = [];
     private readonly Dictionary<string, FormattedText> _nodeSecondaryLabelCache = [];
     private readonly Dictionary<long, IReadOnlyList<(double X, double Y)>> _voronoiWorldPolygonsByNodeId = [];
     private MapGraph? _lastGraphForVoronoi;
     private Task<Dictionary<long, IReadOnlyList<(double X, double Y)>>>? _voronoiBuildTask;
     private CancellationTokenSource? _voronoiBuildCts;
-    private string? _voronoiBuildKey;
     private string? _lastVoronoiCacheKey;
     private readonly Dictionary<long, MapNode> _nodeById = [];
     private readonly Dictionary<long, int> _nodeIndexById = [];
@@ -467,6 +469,7 @@ public sealed partial class MapControl : Control
     private Point _screenCameraPan;
     private double _screenCameraZoom = double.NaN;
     private Size _screenCameraViewport;
+    private bool _screenCameraStretchToWindow;
     private double _graphMinX;
     private double _graphMaxX;
     private double _graphMinY;
@@ -479,37 +482,39 @@ public sealed partial class MapControl : Control
     private readonly DispatcherTimer _linkAnimationTimer;
     private readonly DispatcherTimer _sovCampaignClock = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _universeIdleBakeTimer;
+    private readonly DispatcherTimer _universeWheelSettleTimer;
     private bool _isAttachedToVisualTree;
     private double _linkAnimationPhase;
     private bool _staticLayerDirty = true;
     private RenderTargetBitmap? _staticLayer;
-    private bool _universeOverlayOnly;
-    private double _bakedZoom = double.NaN;
     private Size _bakedViewport;
     private double _bakedScaling = double.NaN;
-    private readonly Dictionary<(int X, int Y), UniverseMapTile> _universeTiles = [];
+    private UniverseTileGeneration? _universeTiles;
+    private UniverseTileGeneration? _pendingUniverseTiles;
     private long _universeTileUse;
     private long _universeSceneRevision;
     private long _universeTileBuildCount;
     private long _universeBaseFallbackCount;
     private bool _universeTileBuildFailed;
-    internal int UniverseCachedTileCount => _universeTiles.Count;
+    internal int UniverseCachedTileCount => _universeTiles?.Tiles.Count ?? 0;
+    internal int UniversePendingTileCount => _pendingUniverseTiles?.Tiles.Count ?? 0;
     internal long UniverseSceneRevision => _universeSceneRevision;
     internal long UniverseTileBuildCount => _universeTileBuildCount;
     internal long UniverseBaseFallbackCount => _universeBaseFallbackCount;
-    internal long UniverseCachedBitmapBytes => _universeTiles.Values.Sum(tile => tile.Bitmap is null
-        ? 0
-        : (long)tile.Bitmap.PixelSize.Width * tile.Bitmap.PixelSize.Height * 4);
-    internal double UniverseBakedZoom => _bakedZoom;
+    internal long UniverseCachedBitmapBytes => (_universeTiles?.Bytes ?? 0) + (_pendingUniverseTiles?.Bytes ?? 0);
+    internal double UniverseBakedZoom => _universeTiles?.Zoom ?? double.NaN;
     internal bool UniverseBakeTimerActive => _universeIdleBakeTimer.IsEnabled;
+    internal bool UniverseWheelActive => _universeWheelSettleTimer.IsEnabled;
+    internal bool HasVoronoiGeometry => _voronoiWorldGeometriesByNodeId.Count > 0;
     internal double? UniverseRenderScalingOverride { get; set; }
     private DateTime _universeBakeNotBefore = DateTime.MinValue;
-    private DateTime _universeWheelIdleUntil = DateTime.MinValue;
     private MapGraph? _universeSpatialGraph;
     private STRtree<int>? _universeNodeIndex;
     private STRtree<int>? _universeLinkIndex;
+    private readonly List<UniverseBaseLink> _universeBaseLinks = [];
+    private UniverseLinkDrawing? _universeLinkDrawing;
     private STRtree<long>? _universeVoronoiIndex;
-    private int _universeIndexedPolygonCount = -1;
+    private STRtree<UniverseSecurityChunk>? _universeSecurityIndex;
     private MapGraph? _regionCentroidGraph;
     private List<UniverseRegionCentroid> _regionCentroids = [];
     private readonly List<(StreamGeometry Geometry, Pen Pen)> _highlightLinkBatches = [];
@@ -527,6 +532,7 @@ public sealed partial class MapControl : Control
     private readonly MapOverlapCache _overlayOverlapCache = new();
     private readonly MapPenCache _penCache = new();
     private readonly ScreenPointGrid _hitTestGrid = new();
+    private IReadOnlyList<int>? _universeVisibleNodeIndexes;
     private readonly List<int> _visibleVoronoiNodeIndexes = [];
     private readonly HashSet<long> _additionalSelectedSet = [];
     private readonly HashSet<long> _missingConnectionSet = [];
@@ -1267,25 +1273,36 @@ public sealed partial class MapControl : Control
             CharacterPresenceHoverMaxNamesProperty,
             EnableIntelRingAnimationsProperty);
         ClipToBounds = true;
-        _linkAnimationTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Render, (_, _) =>
+        _linkAnimationTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(AnimationFrameMilliseconds), DispatcherPriority.Render, (_, _) =>
         {
             if (SuspendAnimations || (!ShouldAnimateAnyLink() && !HasAnimatedIntelRings()))
             {
                 _linkAnimationTimer?.Stop();
+                DisposeUniverseFrameLayer();
+                InvalidateFrame();
                 return;
             }
 
-            _linkAnimationPhase += 0.012;
+            AdvanceAnimationPhase();
             InvalidateVisual();
         });
         _universeIdleBakeTimer = new DispatcherTimer(
             TimeSpan.FromMilliseconds(150),
             DispatcherPriority.Background,
             (_, _) => OnUniverseIdleBakeTick());
+        _universeWheelSettleTimer = new DispatcherTimer(DispatcherPriority.Input)
+        {
+            Interval = TimeSpan.FromMilliseconds(100)
+        };
+        _universeWheelSettleTimer.Tick += (_, _) =>
+        {
+            _universeWheelSettleTimer.Stop();
+            InvalidateFrame();
+        };
         _sovCampaignClock.Tick += (_, _) =>
         {
             _staticLayerDirty = true;
-            InvalidateVisual();
+            InvalidateFrame();
         };
         InitializeReportOverlays();
     }
@@ -1311,7 +1328,9 @@ public sealed partial class MapControl : Control
         _raisedPopupSystem = null;
         _lastPointerPosition = new Point(-1, -1);
         _universeIdleBakeTimer.Stop();
+        _universeWheelSettleTimer.Stop();
         DisposeStaticLayer();
+        DisposeUniverseFrameLayer();
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -1327,7 +1346,13 @@ public sealed partial class MapControl : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        _universeFrameRevision++;
         OnReportOverlayPropertyChanged(change.Property);
+        if (AffectsIndicatorLabelSize(change.Property))
+        {
+            _universeIndicatorLabelSizes.Clear();
+        }
+
         if (change.Property == GraphProperty || change.Property == ShowSovCampaignsProperty ||
             change.Property == ViewModeProperty)
         {
@@ -1335,24 +1360,28 @@ public sealed partial class MapControl : Control
         }
 
         if (change.Property == SelectedNodeIdProperty) InvalidateInteractive();
+        // Inherited Control/Visual properties (IsPointerOver, IsFocused, Bounds...) do not change the
+        // map scene; re-baking the static layer for them was pure waste.
         if (change.Property != SuspendAnimationsProperty &&
-            change.Property != SelectedNodeIdProperty)
+            change.Property != SelectedNodeIdProperty &&
+            change.Property.OwnerType == typeof(MapControl))
         {
             _staticLayerDirty = true;
-            var baseChanged = AffectsUniverseBase(change.Property);
+            var baseChanged = AffectsUniverseBase(change.Property) && !IsOverlayOnlyGraphChange(change);
             if (baseChanged)
             {
                 _universeSceneRevision++;
                 DisposeUniverseTiles();
             }
-            if (UseUniverseFastPath() && (baseChanged || NeedsUniverseRebake()))
+            if (UseUniverseFastPath() && (baseChanged || !_universeIdleBakeTimer.IsEnabled && NeedsUniverseRebake()))
             {
-                ScheduleUniverseIdleBake(resetDeadline: true);
+                ScheduleUniverseIdleBake(resetDeadline: baseChanged);
             }
         }
 
         if (change.Property == ViewModeProperty && ViewMode != MapViewMode.Universe)
         {
+            _universeWheelSettleTimer.Stop();
             DisposeStaticLayer();
         }
 
@@ -1377,11 +1406,44 @@ public sealed partial class MapControl : Control
             (!ShouldAnimateAnyLink() && !HasAnimatedIntelRings()))
         {
             _linkAnimationTimer?.Stop();
+            DisposeUniverseFrameLayer();
             return;
+        }
+
+        if (_linkAnimationTimer is { IsEnabled: false })
+        {
+            _lastAnimationTick = _animationClock.Elapsed;
         }
 
         _linkAnimationTimer?.Start();
     }
+
+    // ~16 fps; the phase advances by elapsed time so animation speed matches the old 25 fps timer.
+    private const double AnimationFrameMilliseconds = 60;
+    private const double AnimationPhasePerMillisecond = 0.012 / 40.0;
+    private readonly Stopwatch _animationClock = Stopwatch.StartNew();
+    private TimeSpan _lastAnimationTick;
+
+    private void AdvanceAnimationPhase()
+    {
+        var now = _animationClock.Elapsed;
+        var elapsedMs = Math.Clamp((now - _lastAnimationTick).TotalMilliseconds, 0, 250);
+        _lastAnimationTick = now;
+        _linkAnimationPhase = (_linkAnimationPhase + (elapsedMs * AnimationPhasePerMillisecond)) % 1000.0;
+    }
+
+    /// <summary>
+    /// Repaint because scene content may have changed (anything except animation phase or the
+    /// report overlays drawn on top). Invalidates the cached universe animation frame.
+    /// </summary>
+    private void InvalidateFrame()
+    {
+        _universeFrameRevision++;
+        InvalidateVisual();
+    }
+
+    /// <summary>Repaint only what is drawn above the cached scene (report overlays, popups, marquees).</summary>
+    private void InvalidateOverlays() => InvalidateVisual();
 
     private void UpdateSovCampaignClock()
     {
@@ -1401,31 +1463,31 @@ public sealed partial class MapControl : Control
         _staticLayerDirty = true;
         if (UseUniverseFastPath())
         {
-            if (NeedsUniverseRebake())
-            {
-                ScheduleUniverseIdleBake(resetDeadline: true);
-            }
-            else
+            if (!NeedsUniverseRebake())
             {
                 _universeIdleBakeTimer.Stop();
             }
-            InvalidateVisual();
-            return;
+            else if (!_universeIdleBakeTimer.IsEnabled)
+            {
+                ScheduleUniverseIdleBake(resetDeadline: false);
+            }
         }
 
-        InvalidateVisual();
+        InvalidateFrame();
     }
 
     private void InvalidateCamera(bool zoomChanged = false)
     {
         if (UseUniverseFastPath())
         {
-            if (zoomChanged || _universeTiles.Count == 0)
+            _universeTileBuildFailed = false;
+            if (zoomChanged)
             {
+                DiscardPendingUniverseTiles();
                 ScheduleUniverseIdleBake(resetDeadline: true);
             }
 
-            InvalidateVisual();
+            InvalidateFrame();
             return;
         }
 
@@ -1436,7 +1498,7 @@ public sealed partial class MapControl : Control
     {
         if (UseUniverseFastPath())
         {
-            InvalidateVisual();
+            InvalidateFrame();
             return;
         }
 
@@ -1453,25 +1515,46 @@ public sealed partial class MapControl : Control
                Bounds.Height > 2;
     }
 
+    /// <summary>
+    /// A new graph with the same layout (only live overlay data changed) does not change baked
+    /// universe tiles when the background colour mode depends only on static system data.
+    /// </summary>
+    private bool IsOverlayOnlyGraphChange(AvaloniaPropertyChangedEventArgs change) =>
+        change.Property == GraphProperty &&
+        change.OldValue is MapGraph { LayoutKey: { } oldLayout } &&
+        change.NewValue is MapGraph { LayoutKey: { } newLayout } &&
+        ReferenceEquals(oldLayout, newLayout) &&
+        IsLayoutOnlyColorMode(NodeBackgroundColorMode);
+
     private bool AffectsUniverseBase(AvaloniaProperty property) =>
         property == GraphProperty ||
         property == ViewModeProperty ||
         property == StretchToWindowProperty ||
-        property == NodeColorModeProperty ||
         property == NodeBackgroundColorModeProperty ||
         ((property == IntelHostileScoresByNodeIdProperty || property == HostileColorSettingsProperty) &&
-         (NodeColorMode == MapNodeColorMode.Hostiles || NodeBackgroundColorMode == MapNodeColorMode.Hostiles)) ||
+         NodeBackgroundColorMode == MapNodeColorMode.Hostiles) ||
         (property == IndicatorSovUpgradeFilterKeysProperty &&
-         (NodeColorMode == MapNodeColorMode.SovUpgrades || NodeBackgroundColorMode == MapNodeColorMode.SovUpgrades)) ||
+         NodeBackgroundColorMode == MapNodeColorMode.SovUpgrades) ||
         (property == AnsiblexZonesByNodeIdProperty &&
-         (NodeColorMode == MapNodeColorMode.AnsiblexZone || NodeBackgroundColorMode == MapNodeColorMode.AnsiblexZone)) ||
+         NodeBackgroundColorMode == MapNodeColorMode.AnsiblexZone) ||
         ((property == ShowSovCampaignsProperty ||
           property == FocusedSovCampaignIdProperty ||
           property == FocusedSovCampaignConstellationIdProperty ||
           property == FocusedSovCampaignSystemIdsProperty) &&
-         (NodeColorMode == MapNodeColorMode.SovCampaigns || NodeBackgroundColorMode == MapNodeColorMode.SovCampaigns)) ||
-        property == AnsiblexLinkOpacityPercentProperty ||
-        property == ShowNpcStationShapesProperty;
+         NodeBackgroundColorMode == MapNodeColorMode.SovCampaigns);
+
+    private static bool AffectsIndicatorLabelSize(AvaloniaProperty property) =>
+        property.Name.StartsWith("ShowIndicator", StringComparison.Ordinal) ||
+        property == GraphProperty ||
+        property == ViewModeProperty ||
+        property == ShowEditorGridProperty ||
+        property == ShowEditorRegionLabelProperty ||
+        property == IndicatorPlanetFilterTypeIdsProperty ||
+        property == IndicatorSovUpgradeFilterKeysProperty ||
+        property == JumpRangeDistancesByNodeIdProperty ||
+        property == AnsiblexZonesByNodeIdProperty ||
+        property == AnsiblexLinksProperty ||
+        property == AnsiblexCapitalSystemIdProperty;
 
     private void DisposeStaticLayer()
     {
@@ -1483,14 +1566,16 @@ public sealed partial class MapControl : Control
 
     private void DisposeUniverseTiles()
     {
-        foreach (var tile in _universeTiles.Values)
-        {
-            tile.Dispose();
-        }
-
-        _universeTiles.Clear();
-        _bakedZoom = double.NaN;
+        _universeTiles?.Dispose();
+        _universeTiles = null;
+        DiscardPendingUniverseTiles();
         _universeTileBuildFailed = false;
+    }
+
+    private void DiscardPendingUniverseTiles()
+    {
+        _pendingUniverseTiles?.Dispose();
+        _pendingUniverseTiles = null;
     }
 
     public void FitToView()
@@ -1531,13 +1616,14 @@ public sealed partial class MapControl : Control
             }
         }
 
+        var previousZoom = _zoom;
         _zoom = AllowFitBeyondMinZoom
             ? Math.Min(low, maxZoom)
             : Math.Clamp(low, GetMinZoom(), maxZoom);
         _panOffset = ComputePanForWorldCenter(plot, worldCenterX, worldCenterY, _zoom);
 
         UpdateAnimationTimerState();
-        InvalidateMap();
+        InvalidateCamera(Math.Abs(_zoom - previousZoom) > 1e-6);
     }
 
     private static double GetEditorFitPadding(double graphWidth, double graphHeight)
@@ -1595,10 +1681,11 @@ public sealed partial class MapControl : Control
 
     public void SetViewportState(MapViewportState state)
     {
+        var previousZoom = _zoom;
         _zoom = Math.Clamp(state.Zoom, GetMinZoom(), GetMaxZoom());
         _panOffset = new Point(state.PanOffsetX, state.PanOffsetY);
         UpdateAnimationTimerState();
-        InvalidateMap();
+        InvalidateCamera(Math.Abs(_zoom - previousZoom) > 1e-6);
     }
 
 
@@ -1607,6 +1694,7 @@ public sealed partial class MapControl : Control
         _nodeById.Clear();
         _nodeIndexById.Clear();
         _screenPositions = [];
+        _universeVisibleNodeIndexes = null;
 
         if (Graph is null || Graph.Nodes.Count == 0)
         {
@@ -1656,6 +1744,7 @@ public sealed partial class MapControl : Control
 
     private void UpdateScreenPositions(PlotMetrics plot, double viewCenterX, double viewCenterY)
     {
+        _universeVisibleNodeIndexes = null;
         if (Graph is null)
         {
             return;
@@ -1672,12 +1761,14 @@ public sealed partial class MapControl : Control
         _screenCameraPan = _panOffset;
         _screenCameraZoom = _zoom;
         _screenCameraViewport = Bounds.Size;
+        _screenCameraStretchToWindow = StretchToWindow;
     }
 
     private bool ScreenCameraMatches()
     {
         return Graph is not null &&
                _screenPositions.Length == Graph.Nodes.Count &&
+               _screenCameraStretchToWindow == StretchToWindow &&
                Math.Abs(_screenCameraZoom - _zoom) < 1e-6 &&
                Math.Abs(_screenCameraPan.X - _panOffset.X) < 0.5 &&
                Math.Abs(_screenCameraPan.Y - _panOffset.Y) < 0.5 &&
@@ -1690,6 +1781,29 @@ public sealed partial class MapControl : Control
         if (Graph is null || Graph.Nodes.Count == 0)
         {
             return null;
+        }
+
+        if (UseUniverseFastPath())
+        {
+            RefreshGraphLocalCaches();
+            EnsureUniverseSpatialIndex();
+            var transform = GetWorldToScreenMatrix(GetPlotMetrics());
+            var bounds = GetUniverseWorldBounds(transform, new Rect(point, default(Size)), threshold);
+            var bestDistance = threshold * threshold;
+            var bestIndex = -1;
+            foreach (var candidate in _universeNodeIndex!.Query(bounds))
+            {
+                var node = Graph.Nodes[candidate];
+                var offset = transform.Transform(new Point(node.X, node.Y)) - point;
+                var distance = offset.X * offset.X + offset.Y * offset.Y;
+                if (distance < bestDistance || distance == bestDistance && candidate > bestIndex)
+                {
+                    bestDistance = distance;
+                    bestIndex = candidate;
+                }
+            }
+
+            return bestIndex >= 0 ? Graph.Nodes[bestIndex].Id : null;
         }
 
         if (ViewMode == MapViewMode.UniverseRegions)
@@ -1728,8 +1842,11 @@ public sealed partial class MapControl : Control
             return null;
         }
 
-        var plot = GetPlotMetrics();
-        UpdateScreenPositions(plot, Bounds.Width / 2.0, Bounds.Height / 2.0);
+        if (!UseUniverseFastPath())
+        {
+            var plot = GetPlotMetrics();
+            UpdateScreenPositions(plot, Bounds.Width / 2.0, Bounds.Height / 2.0);
+        }
         return FindClosestNodeAt(point, threshold);
     }
 
@@ -1802,13 +1919,6 @@ public sealed partial class MapControl : Control
     {
         _panOffset = new Point(_panOffset.X + dxPixels, _panOffset.Y + dyPixels);
         UpdateAnimationTimerState();
-        if (UseUniverseFastPath())
-        {
-            var plot = GetPlotMetrics();
-            UpdateScreenPositions(plot, Bounds.Width / 2.0, Bounds.Height / 2.0);
-            _hitTestGrid.Rebuild(_screenPositions, Graph!.Nodes.Count, Bounds.Size);
-        }
-
         InvalidateCamera();
     }
 
@@ -1890,9 +2000,16 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        if (ShouldAnimateAnyLink() || !TryBlitStaticLayer(context, bounds))
+        // The static layer is baked without the moving parts of link animation, so animation frames
+        // only blit it and draw the dots on top. Animated Ansiblex dashes still need a full redraw.
+        var animateLinks = ShouldAnimateAnyLink();
+        if ((animateLinks && AnchorHasAnimatedAnsiblexLink()) || !TryBlitStaticLayer(context, bounds))
         {
             DrawStaticScene(context, bounds);
+        }
+        else if (animateLinks)
+        {
+            DrawAnimatedLinks(context, bounds, AnimatedLinkPass.Dots);
         }
 
         DrawAnimatedIntelIcons(context, bounds);
@@ -1910,25 +2027,44 @@ public sealed partial class MapControl : Control
             return;
         }
 
+        var previousGraph = _lastGraphForCaches;
         _lastGraphForCaches = Graph;
+        if (previousGraph?.LayoutKey is { } previousLayout && Graph is { Nodes.Count: > 0 } sameLayoutGraph &&
+            ReferenceEquals(previousLayout, sameLayoutGraph.LayoutKey))
+        {
+            RefreshOverlayOnlyGraphCaches(sameLayoutGraph);
+            return;
+        }
+
         _nodeLabelCache.Clear();
+        _universeIndicatorLabelSizes.Clear();
         _nodeSecondaryLabelCache.Clear();
         _regionLabelCache.Clear();
-        _voronoiWorldPolygonsByNodeId.Clear();
-        _voronoiWorldGeometriesByNodeId.Clear();
-        _lastGraphForVoronoi = null;
-        _lastVoronoiCacheKey = null;
+        if (_lastVoronoiCacheKey is not null && Graph is { Nodes.Count: > 0 } graph &&
+            _lastVoronoiCacheKey == ComputeVoronoiCacheKey(graph))
+        {
+            _lastGraphForVoronoi = graph;
+            if (_universeSecurityIndex is not null &&
+                (previousGraph is null || !previousGraph.Nodes.Select(node => node.Security)
+                    .SequenceEqual(graph.Nodes.Select(node => node.Security))))
+            {
+                _universeSecurityIndex = null;
+            }
+        }
+        else
+        {
+            ResetVoronoiGeometry();
+        }
         _indicatorOverlapCache.Clear();
         _overlayOverlapCache.Clear();
         _cachedJumpRouteNodeIds = null;
         _cachedJumpRangeInRangeNodeIds = null;
-        CancelVoronoiBuild();
         RebuildGraphCaches();
         _universeSpatialGraph = null;
         _universeNodeIndex = null;
         _universeLinkIndex = null;
-        _universeVoronoiIndex = null;
-        _universeIndexedPolygonCount = -1;
+        _universeBaseLinks.Clear();
+        _universeLinkDrawing = null;
         _regionCentroidGraph = null;
         _screenCameraZoom = double.NaN;
         _highlightBuiltSelected = null;
@@ -1936,6 +2072,50 @@ public sealed partial class MapControl : Control
         _staticLayerDirty = true;
         DisposeUniverseTiles();
     }
+
+    /// <summary>
+    /// Same layout, new live data (storms, sov, activity...): keep every layout-derived cache
+    /// (spatial indexes, link geometry, Voronoi cells, labels) and only drop what reads node state.
+    /// </summary>
+    private void RefreshOverlayOnlyGraphCaches(MapGraph graph)
+    {
+        if (_lastGraphForVoronoi is not null)
+        {
+            _lastGraphForVoronoi = graph;
+        }
+
+        if (_universeSpatialGraph is not null)
+        {
+            _universeSpatialGraph = graph;
+        }
+
+        if (_regionCentroidGraph is not null)
+        {
+            _regionCentroidGraph = graph;
+        }
+
+        _universeIndicatorLabelSizes.Clear();
+        _indicatorOverlapCache.Clear();
+        _overlayOverlapCache.Clear();
+        _cachedJumpRouteNodeIds = null;
+        _cachedJumpRangeInRangeNodeIds = null;
+        RebuildGraphCaches();
+        _screenCameraZoom = double.NaN;
+
+        _highlightBuiltSelected = null;
+        _highlightBuiltGraph = null;
+        _staticLayerDirty = true;
+        if (!IsLayoutOnlyColorMode(NodeBackgroundColorMode))
+        {
+            DisposeUniverseTiles();
+        }
+    }
+
+    /// <summary>Background colour modes whose fill depends only on static system data (safe to keep baked tiles).</summary>
+    private static bool IsLayoutOnlyColorMode(MapNodeColorMode mode) => mode is
+        MapNodeColorMode.None or MapNodeColorMode.Security or MapNodeColorMode.Region or
+        MapNodeColorMode.Star or MapNodeColorMode.NullsecTrueSec or MapNodeColorMode.JoveObservatory or
+        MapNodeColorMode.IceBelts;
 
     private void PrepareVisibleState(Rect bounds)
     {
@@ -1963,7 +2143,7 @@ public sealed partial class MapControl : Control
 
         var plot = GetPlotMetrics();
         UpdateScreenPositions(plot, Bounds.Width / 2.0, Bounds.Height / 2.0);
-        if (_lastPanPoint is null || !UseUniverseFastPath())
+        if (!UseUniverseFastPath())
         {
             _hitTestGrid.Rebuild(_screenPositions, Graph.Nodes.Count, bounds.Size);
         }
@@ -2053,33 +2233,25 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private bool IsUniverseInteractionActive() =>
-        _lastPanPoint is not null || DateTime.UtcNow < _universeWheelIdleUntil;
+    private bool CanBakeUniverseTiles() =>
+        UseUniverseFastPath() && ShouldDrawVoronoiAt(_zoom) && HasVoronoiGeometry && !_universeTileBuildFailed;
 
     private void ScheduleUniverseIdleBake(bool resetDeadline)
     {
-        if (!UseUniverseFastPath() || _universeTileBuildFailed)
+        var now = DateTime.UtcNow;
+        if (resetDeadline)
+        {
+            _universeBakeNotBefore = now.AddMilliseconds(150);
+        }
+
+        if (!CanBakeUniverseTiles() || _lastPanPoint is not null && !HasExactUniverseTiles())
         {
             _universeIdleBakeTimer.Stop();
             return;
         }
 
-        var now = DateTime.UtcNow;
-        if (resetDeadline && _lastPanPoint is null)
-        {
-            _universeBakeNotBefore = now.AddMilliseconds(150);
-        }
-
-        var canPrefetchPan = _lastPanPoint is not null &&
-                             !double.IsNaN(_bakedZoom) &&
-                             Math.Abs(_zoom - _bakedZoom) < 1e-6;
-        var next = canPrefetchPan
-            ? now.AddMilliseconds(8)
-            : _universeBakeNotBefore > _universeWheelIdleUntil
-                ? _universeBakeNotBefore
-                : _universeWheelIdleUntil;
-        var delay = next > now ? next - now : TimeSpan.FromMilliseconds(8);
-        _universeIdleBakeTimer.Interval = delay;
+        var delay = _universeBakeNotBefore - now;
+        _universeIdleBakeTimer.Interval = delay > TimeSpan.Zero ? delay : TimeSpan.FromMilliseconds(8);
         _universeIdleBakeTimer.Start();
     }
 
@@ -2091,100 +2263,127 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        var prefetchingPan = _lastPanPoint is not null &&
-                             !double.IsNaN(_bakedZoom) &&
-                             Math.Abs(_zoom - _bakedZoom) < 1e-6;
-        if (!prefetchingPan && IsUniverseInteractionActive())
-        {
-            ScheduleUniverseIdleBake(resetDeadline: false);
-            return;
-        }
-
-        if (!prefetchingPan && DateTime.UtcNow < _universeBakeNotBefore)
-        {
-            ScheduleUniverseIdleBake(resetDeadline: false);
-            return;
-        }
-
         RefreshGraphLocalCaches();
-        EnsureUniverseTileCamera(Bounds);
-        if (!prefetchingPan && Math.Abs(_zoom - _bakedZoom) > 1e-6)
+        if (!CanBakeUniverseTiles())
         {
-            DisposeUniverseTiles();
-            EnsureUniverseTileCamera(Bounds);
+            return;
         }
 
-        var missingTiles = GetUniverseTileKeys(1)
-            .Where(key => !_universeTiles.ContainsKey(key))
-            .OrderBy(key => GetUniverseTilePriority(key))
-            .ToList();
-        if (missingTiles.Count == 0)
+        if (UniverseWheelActive || DateTime.UtcNow < _universeBakeNotBefore)
         {
+            ScheduleUniverseIdleBake(resetDeadline: false);
+            return;
+        }
+
+        EnsureUniverseTileSurface(Bounds);
+        var published = HasExactUniverseTiles();
+        if (!published && _lastPanPoint is not null)
+        {
+            return;
+        }
+
+        var generation = published ? _universeTiles! : _pendingUniverseTiles ??= new UniverseTileGeneration(_zoom);
+        var visible = GetUniverseTileKeys(generation.Zoom, 0);
+        var next = GetNextUniverseTile(generation, visible);
+        if (published)
+        {
+            next ??= GetNextUniverseTile(generation, GetUniverseTileKeys(generation.Zoom, 1));
+        }
+
+        if (next is not { } key)
+        {
+            if (!published)
+            {
+                PublishUniverseTiles(generation);
+                ScheduleUniverseIdleBake(resetDeadline: false);
+            }
             return;
         }
 
         try
         {
-            BakeUniverseTile(missingTiles[0]);
-            EvictUniverseTiles();
-            InvalidateVisual();
-            if (NeedsUniverseRebake())
-            {
-                ScheduleUniverseIdleBake(resetDeadline: false);
-            }
+            BakeUniverseTile(generation, key, visible);
         }
         catch
         {
-            // Keep the vector fallback visible and avoid a retry loop on allocation failure.
+            // Keep the live background available if the settled viewport cannot be cached.
+            DiscardPendingUniverseTiles();
             _universeTileBuildFailed = true;
+            return;
+        }
+
+        if (!published && visible.All(generation.Tiles.ContainsKey))
+        {
+            PublishUniverseTiles(generation);
+        }
+        else if (published && visible.Contains(key))
+        {
+            InvalidateFrame();
+        }
+
+        if (NeedsUniverseRebake())
+        {
+            ScheduleUniverseIdleBake(resetDeadline: false);
         }
     }
 
-    private void EnsureUniverseTileCamera(Rect bounds)
+    private void PublishUniverseTiles(UniverseTileGeneration generation)
+    {
+        _universeTiles?.Dispose();
+        _universeTiles = generation;
+        _pendingUniverseTiles = null;
+        InvalidateFrame();
+    }
+
+    private (int X, int Y)? GetNextUniverseTile(UniverseTileGeneration generation, List<(int X, int Y)> keys)
+    {
+        var center = new Rect(Bounds.Size).Center;
+        (int X, int Y)? bestKey = null;
+        var bestDistance = double.PositiveInfinity;
+        foreach (var key in keys)
+        {
+            if (generation.Tiles.ContainsKey(key))
+            {
+                continue;
+            }
+
+            var offset = GetUniverseTileDestination(key, generation.Zoom).Center - center;
+            var distance = offset.X * offset.X + offset.Y * offset.Y;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestKey = key;
+            }
+        }
+        return bestKey;
+    }
+
+    private void EnsureUniverseTileSurface(Rect bounds)
     {
         var scaling = UniverseRenderScalingOverride ?? TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
-        if (!double.IsNaN(_bakedZoom) &&
-            (Math.Abs(bounds.Width - _bakedViewport.Width) > 0.5 ||
-             Math.Abs(bounds.Height - _bakedViewport.Height) > 0.5 ||
-             Math.Abs(scaling - _bakedScaling) > 1e-6))
+        if (Math.Abs(bounds.Width - _bakedViewport.Width) > 0.5 ||
+            Math.Abs(bounds.Height - _bakedViewport.Height) > 0.5 ||
+            !double.IsFinite(_bakedScaling) || Math.Abs(scaling - _bakedScaling) > 1e-6)
         {
             _universeSceneRevision++;
             DisposeUniverseTiles();
-        }
-
-        if (double.IsNaN(_bakedZoom))
-        {
-            _bakedZoom = _zoom;
             _bakedViewport = bounds.Size;
             _bakedScaling = scaling;
-            _universeTileBuildFailed = false;
         }
     }
+
+    private bool HasExactUniverseTiles() =>
+        _universeTiles is { } tiles && Math.Abs(tiles.Zoom - _zoom) < 1e-6;
 
     private bool NeedsUniverseRebake()
     {
-        if (!UseUniverseFastPath() || _universeTileBuildFailed)
-        {
-            return false;
-        }
-
-        if (double.IsNaN(_bakedZoom) || Math.Abs(_zoom - _bakedZoom) > 1e-6)
-        {
-            return true;
-        }
-
-        return GetUniverseTileKeys(1).Any(key => !_universeTiles.ContainsKey(key));
+        return CanBakeUniverseTiles() && (!HasExactUniverseTiles() ||
+            GetUniverseTileKeys(_zoom, 1).Any(key => !_universeTiles!.Tiles.ContainsKey(key)));
     }
 
-    private List<(int X, int Y)> GetUniverseTileKeys(int ring)
+    private List<(int X, int Y)> GetUniverseTileKeys(double tileZoom, int ring)
     {
-        var result = new List<(int X, int Y)>();
-        if (double.IsNaN(_bakedZoom) || Bounds.Width <= 0 || Bounds.Height <= 0)
-        {
-            return result;
-        }
-
-        var ratio = _zoom / _bakedZoom;
+        var ratio = _zoom / tileZoom;
         var centerX = Bounds.Width * 0.5;
         var centerY = Bounds.Height * 0.5;
         var left = ((-centerX - _panOffset.X) / ratio) + centerX;
@@ -2195,6 +2394,7 @@ public sealed partial class MapControl : Control
         var maxX = (int)Math.Floor((right - 1e-6) / UniverseTileSize) + ring;
         var minY = (int)Math.Floor(top / UniverseTileSize) - ring;
         var maxY = (int)Math.Floor((bottom - 1e-6) / UniverseTileSize) + ring;
+        var result = new List<(int X, int Y)>();
         for (var y = minY; y <= maxY; y++)
         {
             for (var x = minX; x <= maxX; x++)
@@ -2202,21 +2402,12 @@ public sealed partial class MapControl : Control
                 result.Add((x, y));
             }
         }
-
         return result;
     }
 
-    private double GetUniverseTilePriority((int X, int Y) key)
+    private Rect GetUniverseTileDestination((int X, int Y) key, double tileZoom)
     {
-        var destination = GetUniverseTileDestination(key);
-        var dx = destination.Center.X - Bounds.Width * 0.5;
-        var dy = destination.Center.Y - Bounds.Height * 0.5;
-        return dx * dx + dy * dy;
-    }
-
-    private Rect GetUniverseTileDestination((int X, int Y) key)
-    {
-        var ratio = _zoom / _bakedZoom;
+        var ratio = _zoom / tileZoom;
         var centerX = Bounds.Width * 0.5;
         var centerY = Bounds.Height * 0.5;
         return new Rect(
@@ -2228,143 +2419,275 @@ public sealed partial class MapControl : Control
 
     private void RenderUniverseFast(DrawingContext context, Rect bounds)
     {
-        EnsureUniverseTileCamera(bounds);
-        var visibleTiles = GetUniverseTileKeys(0);
-        if (_universeTiles.Count == 0)
+        EnsureUniverseTileSurface(bounds);
+        var viewport = new Rect(bounds.Size);
+        var plot = GetPlotMetrics();
+        var worldToScreen = GetWorldToScreenMatrix(plot);
+        var visibleNodes = GetUniverseVisibleNodeIndexes(viewport, worldToScreen);
+
+        // While animating, the universe scene is drawn once into a frame layer and each animation
+        // frame only blits it and draws the moving parts, instead of redrawing thousands of
+        // links, nodes and labels 16+ times a second.
+        var animating = _linkAnimationTimer.IsEnabled;
+        var animateLinks = animating && ShouldAnimateAnyLink();
+        var cachedFrame = animating &&
+                          !(animateLinks && AnchorHasAnimatedAnsiblexLink()) &&
+                          TryBlitUniverseFrame(context, bounds, viewport, plot, worldToScreen, visibleNodes);
+        if (!cachedFrame)
         {
-            DrawStaticScene(context, bounds);
-            DrawAnimatedIntelIcons(context, bounds);
-            DrawReportOverlays(context);
-            if (NeedsUniverseRebake() && !_universeIdleBakeTimer.IsEnabled)
-            {
-                ScheduleUniverseIdleBake(resetDeadline: false);
-            }
-            return;
+            DisposeUniverseFrameLayer();
+            DrawUniverseScene(context, bounds, viewport, plot, worldToScreen, visibleNodes);
         }
 
-        var viewport = new Rect(bounds.Size);
-        context.FillRectangle(BackgroundBrush, viewport);
         using (context.PushClip(viewport))
         {
-            foreach (var key in visibleTiles)
+            if (cachedFrame && animateLinks)
             {
-                var destination = GetUniverseTileDestination(key);
-                if (_universeTiles.TryGetValue(key, out var tile) && tile.Revision == _universeSceneRevision)
-                {
-                    tile.LastUse = ++_universeTileUse;
-                    if (tile.Bitmap is not null)
-                    {
-                        var inset = UniverseTileGutter * _bakedScaling;
-                        context.DrawImage(tile.Bitmap,
-                            new Rect(inset, inset, UniverseTileSize * _bakedScaling, UniverseTileSize * _bakedScaling),
-                            destination);
-                    }
-                }
-                else
-                {
-                    DrawUniverseBaseFallback(context, destination.Intersect(viewport));
-                }
+                DrawAnimatedLinks(context, bounds, AnimatedLinkPass.Dots);
             }
 
-            _universeOverlayOnly = true;
-            try
-            {
-                DrawStaticScene(context, bounds);
-            }
-            finally
-            {
-                _universeOverlayOnly = false;
-            }
-            DrawAnimatedIntelIcons(context, bounds);
+            DrawAnimatedIntelIcons(context, bounds, visibleNodes);
             DrawReportOverlays(context);
         }
 
-        if (NeedsUniverseRebake() && !_universeIdleBakeTimer.IsEnabled)
+        if (!_universeIdleBakeTimer.IsEnabled && NeedsUniverseRebake())
         {
             ScheduleUniverseIdleBake(resetDeadline: false);
         }
     }
 
-    private void DrawUniverseBaseFallback(DrawingContext context, Rect screenRect)
+    private void DrawUniverseScene(
+        DrawingContext context, Rect bounds, Rect viewport, PlotMetrics plot, Matrix worldToScreen, IReadOnlyList<int> visibleNodes)
     {
-        if (screenRect.Width <= 0 || screenRect.Height <= 0)
+        context.FillRectangle(BackgroundBrush, viewport);
+        using (context.PushClip(viewport))
         {
-            return;
-        }
+            if (ShouldDrawVoronoiAt(_zoom))
+            {
+                EnsureVoronoiWorldPolygons();
+                if (HasVoronoiGeometry)
+                {
+                    DrawUniverseBackground(context, viewport, worldToScreen);
+                    DrawUniverseNodeCutouts(context, visibleNodes);
+                }
+            }
 
-        _universeBaseFallbackCount++;
-
-        var plot = GetPlotMetrics();
-        var centerX = Bounds.Width * 0.5;
-        var centerY = Bounds.Height * 0.5;
-        using (context.PushClip(screenRect))
-        using (context.PushTransform(Matrix.CreateTranslation(screenRect.X, screenRect.Y)))
-        {
-            DrawCachedUniverseScene(
-                context,
-                new Rect(0, 0, screenRect.Width, screenRect.Height),
-                WorldToTileMatrix(plot, centerX, centerY, _zoom,
-                    screenRect.X - _panOffset.X, screenRect.Y - _panOffset.Y),
-                screenRect.X - _panOffset.X,
-                screenRect.Y - _panOffset.Y,
-                centerX,
-                centerY);
+            DrawUniverseLinks(context, viewport, plot, worldToScreen);
+            DrawStaticScene(context, bounds, visibleNodes);
         }
     }
 
-    private void BakeUniverseTile((int X, int Y) key)
+    private RenderTargetBitmap? _universeFrameLayer;
+    private long _universeFrameLayerRenderCount;
+    internal long UniverseFrameLayerRenderCount => _universeFrameLayerRenderCount;
+    internal bool IsAnimationTimerRunning => _linkAnimationTimer.IsEnabled;
+    private int _universeFrameRevision;
+    private int _universeFrameLayerRevision = -1;
+
+    private bool TryBlitUniverseFrame(
+        DrawingContext context, Rect bounds, Rect viewport, PlotMetrics plot, Matrix worldToScreen, IReadOnlyList<int> visibleNodes)
     {
-        var scaling = _bakedScaling;
+        if (bounds.Width < 2 || bounds.Height < 2)
+        {
+            return false;
+        }
+
+        var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        var pixelSize = new PixelSize(
+            Math.Max(1, (int)Math.Ceiling(bounds.Width * scaling)),
+            Math.Max(1, (int)Math.Ceiling(bounds.Height * scaling)));
+        try
+        {
+            if (_universeFrameLayer is null || _universeFrameLayer.PixelSize != pixelSize)
+            {
+                _universeFrameLayer?.Dispose();
+                _universeFrameLayer = new RenderTargetBitmap(pixelSize, new Vector(96 * scaling, 96 * scaling));
+                _universeFrameLayerRevision = -1;
+            }
+
+            if (_universeFrameLayerRevision != _universeFrameRevision)
+            {
+                var revision = _universeFrameRevision;
+                using (var ctx = _universeFrameLayer.CreateDrawingContext(true))
+                {
+                    var previousPass = _sceneAnimatedLinkPass;
+                    _sceneAnimatedLinkPass = AnimatedLinkPass.Static;
+                    try
+                    {
+                        DrawUniverseScene(ctx, bounds, viewport, plot, worldToScreen, visibleNodes);
+                    }
+                    finally
+                    {
+                        _sceneAnimatedLinkPass = previousPass;
+                    }
+                }
+
+                _universeFrameLayerRevision = revision;
+                _universeFrameLayerRenderCount++;
+            }
+
+            DrawRenderTarget(context, _universeFrameLayer, viewport);
+            return true;
+        }
+        catch
+        {
+            DisposeUniverseFrameLayer();
+            return false;
+        }
+    }
+
+    private void DisposeUniverseFrameLayer()
+    {
+        _universeFrameLayer?.Dispose();
+        _universeFrameLayer = null;
+        _universeFrameLayerRevision = -1;
+    }
+
+    private void DrawStaticSceneWithoutAnimationPhase(DrawingContext context, Rect bounds)
+    {
+        var previousPass = _sceneAnimatedLinkPass;
+        _sceneAnimatedLinkPass = AnimatedLinkPass.Static;
+        try
+        {
+            DrawStaticScene(context, bounds);
+        }
+        finally
+        {
+            _sceneAnimatedLinkPass = previousPass;
+        }
+    }
+
+    private void DrawUniverseBackground(DrawingContext context, Rect viewport, Matrix worldToScreen)
+    {
+        var generation = _universeTiles;
+        var ratio = generation is null ? 0 : _zoom / generation.Zoom;
+        if (generation is null || ratio is < 0.5 or > 2 ||
+            ShouldBatchUniverseSecurity(_zoom) != ShouldBatchUniverseSecurity(generation.Zoom))
+        {
+            DrawUniverseBackgroundFallback(context, viewport, worldToScreen);
+            return;
+        }
+
+        var visible = GetUniverseTileKeys(generation.Zoom, 0);
+        if (!visible.Any(generation.Tiles.ContainsKey))
+        {
+            DrawUniverseBackgroundFallback(context, viewport, worldToScreen);
+            return;
+        }
+
+        // Include one device pixel at the edges so fractional clips leave no uncovered pixels.
+        var edgePadding = 1 / _bakedScaling;
+        if (BuildMissingUniverseTileClip(generation, visible, viewport, edgePadding) is { } missingArea)
+        {
+            using var clip = context.PushGeometryClip(missingArea);
+            DrawUniverseBackgroundFallback(context, missingArea.Bounds, worldToScreen);
+        }
+
+        var bitmapSide = (UniverseTileSize + 2 * UniverseTileGutter) * _bakedScaling;
+        foreach (var key in visible)
+        {
+            if (!generation.Tiles.TryGetValue(key, out var tile))
+            {
+                continue;
+            }
+
+            tile.LastUse = ++_universeTileUse;
+            if (tile.Bitmap is { } bitmap)
+            {
+                var destination = GetUniverseTileDestination(key, generation.Zoom);
+                using var clip = context.PushClip(destination.Inflate(edgePadding));
+                context.DrawImage(bitmap, new Rect(0, 0, bitmapSide, bitmapSide),
+                    destination.Inflate(UniverseTileGutter * ratio));
+            }
+        }
+    }
+
+    private StreamGeometry? BuildMissingUniverseTileClip(
+        UniverseTileGeneration generation, List<(int X, int Y)> visibleTiles, Rect viewport, double edgePadding)
+    {
+        if (visibleTiles.All(generation.Tiles.ContainsKey))
+        {
+            return null;
+        }
+
+        var geometry = new StreamGeometry();
+        using var path = geometry.Open();
+        path.SetFillRule(FillRule.NonZero);
+        foreach (var key in visibleTiles)
+        {
+            if (generation.Tiles.ContainsKey(key))
+            {
+                continue;
+            }
+
+            var rect = GetUniverseTileDestination(key, generation.Zoom).Inflate(edgePadding).Intersect(viewport);
+            path.BeginFigure(rect.TopLeft, true);
+            path.LineTo(rect.TopRight);
+            path.LineTo(rect.BottomRight);
+            path.LineTo(rect.BottomLeft);
+            path.EndFigure(true);
+        }
+        return geometry;
+    }
+
+    private IReadOnlyList<int> GetUniverseVisibleNodeIndexes(Rect viewport, Matrix worldToScreen)
+    {
+        if (_universeVisibleNodeIndexes is null)
+        {
+            EnsureUniverseSpatialIndex();
+            // Screen positions are reused within half a DIP. Keep the existing visibility margin.
+            _universeVisibleNodeIndexes = _universeNodeIndex!.Query(GetUniverseWorldBounds(worldToScreen, viewport, 25))
+                .Where(index => IsPointVisible(_screenPositions[index], viewport, 24))
+                .Order()
+                .ToArray();
+        }
+
+        return _universeVisibleNodeIndexes;
+    }
+
+    private void DrawUniverseBackgroundFallback(DrawingContext context, Rect rect, Matrix worldToScreen)
+    {
+        _universeBaseFallbackCount++;
+        DrawUniverseBackgroundSlice(context, worldToScreen, GetUniverseBackgroundSlice(rect, worldToScreen, _zoom));
+    }
+
+    private void BakeUniverseTile(UniverseTileGeneration generation, (int X, int Y) key, List<(int X, int Y)> visible)
+    {
         var plot = GetPlotMetrics();
-        var centerX = Bounds.Width * 0.5;
-        var centerY = Bounds.Height * 0.5;
         var originX = key.X * UniverseTileSize - UniverseTileGutter;
         var originY = key.Y * UniverseTileSize - UniverseTileGutter;
         var tileRect = new Rect(0, 0, UniverseTileSize + 2 * UniverseTileGutter,
             UniverseTileSize + 2 * UniverseTileGutter);
-        EnsureUniverseSpatialIndex();
-        var worldBounds = GetUniverseTileWorldBounds(plot, originX, originY, tileRect, 48);
-        if (_universeNodeIndex!.Query(worldBounds).Count == 0 &&
-            _universeLinkIndex!.Query(worldBounds).Count == 0 &&
-            (NodeBackgroundColorMode == MapNodeColorMode.None ||
-             _universeVoronoiIndex!.Query(worldBounds).Count == 0))
-        {
-            _universeTiles[key] = new UniverseMapTile(null)
-            {
-                LastUse = ++_universeTileUse,
-                Revision = _universeSceneRevision
-            };
-            _universeTileBuildCount++;
-            return;
-        }
-
-        var pixelSize = GetUniverseTilePixelSize(scaling);
-        var bitmap = new RenderTargetBitmap(pixelSize, new Vector(96 * scaling, 96 * scaling));
+        var worldToTile = WorldToTileMatrix(plot, Bounds.Width * 0.5, Bounds.Height * 0.5, generation.Zoom, originX, originY);
+        var slice = GetUniverseBackgroundSlice(tileRect, worldToTile, generation.Zoom);
+        RenderTargetBitmap? bitmap = null;
         try
         {
-            using (var tileContext = bitmap.CreateDrawingContext(true))
+            if (slice.Cells.Count > 0 || slice.SecurityChunks.Count > 0)
             {
-                DrawCachedUniverseScene(
-                    tileContext,
-                    tileRect,
-                    WorldToTileMatrix(plot, centerX, centerY, _bakedZoom, originX, originY),
-                    originX,
-                    originY,
-                    centerX,
-                    centerY);
+                var pixelSize = GetUniverseTilePixelSize(_bakedScaling);
+                ReserveUniverseTileBytes(generation, visible, (long)pixelSize.Width * pixelSize.Height * 4);
+                bitmap = new RenderTargetBitmap(pixelSize, new Vector(96 * _bakedScaling, 96 * _bakedScaling));
+                using var tileContext = bitmap.CreateDrawingContext(true);
+                tileContext.FillRectangle(BackgroundBrush, tileRect);
+                DrawUniverseBackgroundSlice(tileContext, worldToTile, slice);
             }
 
-            _universeTiles[key] = new UniverseMapTile(bitmap)
-            {
-                LastUse = ++_universeTileUse,
-                Revision = _universeSceneRevision
-            };
+            generation.Add(key, new UniverseMapTile(bitmap) { LastUse = ++_universeTileUse });
             _universeTileBuildCount++;
         }
         catch
         {
-            bitmap.Dispose();
+            bitmap?.Dispose();
             throw;
+        }
+
+        // Empty tile markers cost no bitmap memory but should still stay near the viewport.
+        var ring = GetUniverseTileKeys(generation.Zoom, 1).ToHashSet();
+        foreach (var empty in generation.Tiles.Where(entry => entry.Value.Bitmap is null && !ring.Contains(entry.Key))
+                     .Select(entry => entry.Key).ToArray())
+        {
+            generation.Remove(empty);
         }
     }
 
@@ -2372,31 +2695,41 @@ public sealed partial class MapControl : Control
         Math.Max(1, (int)Math.Ceiling((UniverseTileSize + 2 * UniverseTileGutter) * scaling)),
         Math.Max(1, (int)Math.Ceiling((UniverseTileSize + 2 * UniverseTileGutter) * scaling)));
 
-    private void EvictUniverseTiles()
+    private void ReserveUniverseTileBytes(UniverseTileGeneration generation, List<(int X, int Y)> visible, long bytes)
     {
-        var scaling = _bakedScaling;
-        var tilePixels = GetUniverseTilePixelSize(scaling).Width;
-        var ringBytes = GetUniverseTileKeys(1).Count * tilePixels * tilePixels * 4;
-        var budget = Math.Max(
-            128L * 1024 * 1024,
-            ringBytes);
-        var ring = GetUniverseTileKeys(1).ToHashSet();
-        foreach (var key in _universeTiles.Where(entry => entry.Value.Bitmap is null && !ring.Contains(entry.Key))
-                     .Select(entry => entry.Key).ToList())
+        if (UniverseCachedBitmapBytes + bytes <= UniverseTileBudget)
         {
-            _universeTiles.Remove(key);
+            return;
         }
 
-        var keep = GetUniverseTileKeys(0).ToHashSet();
-        var entries = _universeTiles.Select(entry => (
-            entry.Key,
-            Bytes: entry.Value.Bitmap is null ? 0L :
-                (long)entry.Value.Bitmap.PixelSize.Width * entry.Value.Bitmap.PixelSize.Height * 4,
-            entry.Value.LastUse)).ToList();
-        foreach (var key in SelectUniverseTilesForEviction(entries, keep, budget))
+        var viewport = new Rect(Bounds.Size);
+        var old = ReferenceEquals(generation, _universeTiles) ? null : _universeTiles;
+        if (old is not null)
         {
-            _universeTiles[key].Dispose();
-            _universeTiles.Remove(key);
+            Evict(old, old.Tiles.Keys.Where(key => GetUniverseTileDestination(key, old.Zoom).Intersects(viewport)).ToHashSet());
+        }
+
+        Evict(generation, visible.ToHashSet());
+        if (UniverseCachedBitmapBytes + bytes > UniverseTileBudget && old is not null)
+        {
+            old.Dispose();
+            _universeTiles = null;
+            InvalidateFrame();
+        }
+
+        if (UniverseCachedBitmapBytes + bytes > UniverseTileBudget)
+        {
+            throw new InvalidOperationException("The Universe background tile cache is full.");
+        }
+
+        void Evict(UniverseTileGeneration cache, ISet<(int X, int Y)> pinned)
+        {
+            var available = Math.Max(0, UniverseTileBudget - bytes - (UniverseCachedBitmapBytes - cache.Bytes));
+            var entries = cache.Tiles.Select(entry => (entry.Key, entry.Value.Bytes, entry.Value.LastUse)).ToArray();
+            foreach (var key in SelectUniverseTilesForEviction(entries, pinned, available))
+            {
+                cache.Remove(key);
+            }
         }
     }
 
@@ -2419,18 +2752,6 @@ public sealed partial class MapControl : Control
         }
 
         return evictions;
-    }
-
-    private static double PanFreeScreenX(double worldX, PlotMetrics plot, double viewCenterX, double zoom)
-    {
-        var x = plot.OriginX + (worldX * plot.Width);
-        return ((x - viewCenterX) * zoom) + viewCenterX;
-    }
-
-    private static double PanFreeScreenY(double worldY, PlotMetrics plot, double viewCenterY, double zoom)
-    {
-        var y = plot.OriginY + (worldY * plot.Height);
-        return ((y - viewCenterY) * zoom) + viewCenterY;
     }
 
     private static Matrix WorldToTileMatrix(
@@ -2497,7 +2818,7 @@ public sealed partial class MapControl : Control
 
             using (var ctx = _staticLayer.CreateDrawingContext(true))
             {
-                DrawStaticScene(ctx, bounds);
+                DrawStaticSceneWithoutAnimationPhase(ctx, bounds);
             }
 
             _staticLayerDirty = false;
@@ -2510,8 +2831,10 @@ public sealed partial class MapControl : Control
         }
     }
 
-    internal void DrawStaticScene(DrawingContext context, Rect bounds)
+    internal void DrawStaticScene(
+        DrawingContext context, Rect bounds, IReadOnlyList<int>? universeVisibleNodes = null)
     {
+        var universeOverlayOnly = universeVisibleNodes is not null;
         var drawInteractive = true;
         if (drawInteractive)
         {
@@ -2523,7 +2846,7 @@ public sealed partial class MapControl : Control
             _sovUpgradeIconHitTargets.Clear();
         }
 
-        if (!_universeOverlayOnly)
+        if (!universeOverlayOnly)
         {
             context.FillRectangle(BackgroundBrush, bounds);
         }
@@ -2534,18 +2857,14 @@ public sealed partial class MapControl : Control
             DrawEditorGrid(context, plot);
         }
 
-        var renderVoronoiBackground = NodeBackgroundColorMode != MapNodeColorMode.None && _zoom >= GetVoronoiZoomThreshold();
-        if (renderVoronoiBackground && _voronoiWorldGeometriesByNodeId.Count == 0)
+        if (!universeOverlayOnly && ShouldDrawVoronoiAt(_zoom))
         {
             EnsureVoronoiWorldPolygons();
-        }
-
-        if (!_universeOverlayOnly && renderVoronoiBackground && _voronoiWorldGeometriesByNodeId.Count > 0)
-        {
+            if (HasVoronoiGeometry)
+            {
                 const double margin = 220;
                 var worldToScreen = GetWorldToScreenMatrix(plot);
-                var worldScale = Math.Max(1e-9, ((plot.Width + plot.Height) * 0.5) * _zoom);
-                var voronoiBorderPen = _penCache.Get(Color.Parse("#AA0D131D"), 0.8 / worldScale);
+                var voronoiBorderPen = CreateVoronoiBorderPen(worldToScreen);
                 _visibleVoronoiNodeIndexes.Clear();
 
                 using (context.PushTransform(worldToScreen))
@@ -2568,9 +2887,10 @@ public sealed partial class MapControl : Control
                     var holeRadius = 10.8 * GetUniverseNodeZoomScale();
                     context.DrawEllipse(NodeHoleBrush, null, _screenPositions[index], holeRadius, holeRadius);
                 }
+            }
         }
 
-        if (_universeOverlayOnly)
+        if (universeOverlayOnly)
         {
             EnsureUniverseHighlightOverlay();
             var worldScale = Math.Max(1e-9, ((plot.Width + plot.Height) * 0.5) * _zoom);
@@ -2585,7 +2905,7 @@ public sealed partial class MapControl : Control
 
         foreach (var link in Graph!.Links)
         {
-            if (_universeOverlayOnly)
+            if (universeOverlayOnly)
             {
                 break;
             }
@@ -2668,7 +2988,7 @@ public sealed partial class MapControl : Control
 
         if (drawInteractive)
         {
-            DrawAnimatedLinks(context, bounds);
+            DrawAnimatedLinks(context, bounds, _sceneAnimatedLinkPass);
         }
 
         var labelBudget = GetLabelBudget();
@@ -2683,20 +3003,19 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        var redrawUniverseNodeBodies = _universeOverlayOnly &&
-                                       (_highlightLinkBatches.Count > 0 || ShouldAnimateAnyLink() ||
-                                        ShowAnsiblexNetwork && AnsiblexLinks is not null);
         var labelsDrawn = 0;
         Dictionary<long, double>? sovMarkerClearances = ShowSovCampaigns ? new() : null;
         List<Rect>? sovBadgeBounds = ShowSovCampaigns && ViewMode == MapViewMode.Universe ? [] : null;
         var now = DateTimeOffset.UtcNow;
 
-        for (var i = 0; i < Graph.Nodes.Count; i++)
+        var nodeCount = universeVisibleNodes?.Count ?? Graph.Nodes.Count;
+        for (var visibleIndex = 0; visibleIndex < nodeCount; visibleIndex++)
         {
+            var i = universeVisibleNodes?[visibleIndex] ?? visibleIndex;
             var node = Graph.Nodes[i];
             var p = _screenPositions[i];
 
-            if (!IsPointVisible(p, bounds, 24))
+            if (!universeOverlayOnly && !IsPointVisible(p, bounds, 24))
             {
                 continue;
             }
@@ -2715,23 +3034,14 @@ public sealed partial class MapControl : Control
                 ? SelectedBrush
                 : isHovered
                     ? HoveredBrush
-                    : isSearchHighlighted
+                    : isSearchHighlighted || isSelectedRegionNode
                         ? SelectedBrush
-                            : isSelectedRegionNode
-                                ? SelectedBrush
-                                : isInActiveRegion
-                                    ? RegionSelectedBrush
-                                : ShowEditorGrid && _crossRegionConnectorSet.Contains(node.Id)
-                                        ? EditorCrossRegionConnectorBrush
-                                        : GetCachedBrush(GetNodeBaseColor(node, NodeColorMode));
-
-            // Universe tiles already contain the bodies. Redraw them when live links are layered over the tiles.
-            if (!_universeOverlayOnly || isSelected || isHovered ||
-                isSearchHighlighted || isInActiveRegion || isSelectedRegionNode ||
-                redrawUniverseNodeBodies || inFocusedSovConstellation)
-            {
-                DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
-            }
+                        : isInActiveRegion
+                            ? RegionSelectedBrush
+                            : ShowEditorGrid && _crossRegionConnectorSet.Contains(node.Id)
+                                ? EditorCrossRegionConnectorBrush
+                                : GetCachedBrush(GetNodeBaseColor(node, NodeColorMode));
+            DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
 
             var hostileScoreForNode = 0;
             var hasHostileScore = IntelHostileScoresByNodeId is not null &&
@@ -2815,7 +3125,7 @@ public sealed partial class MapControl : Control
             if (_jumpRouteOrderByNodeId.ContainsKey(node.Id))
             {
                 var routeRadius = radius + 20.2;
-                var routeColor = _jumpRouteColorByNodeId.TryGetValue(node.Id, out var nodeRouteColor) ? nodeRouteColor : Color.Parse("#63D3FF");
+                var routeColor = _jumpRouteColorByNodeId.TryGetValue(node.Id, out var nodeRouteColor) ? nodeRouteColor : ParsedColors.Color("#63D3FF");
                 var routePen = _penCache.Get(routeColor, 1.9);
                 context.DrawEllipse(null, routePen, p, routeRadius, routeRadius);
                 if (_jumpRouteOrderByNodeId.TryGetValue(node.Id, out var order))
@@ -2845,11 +3155,12 @@ public sealed partial class MapControl : Control
 
         DrawUserSystemMarks(context, bounds);
 
-        for (var i = 0; i < Graph.Nodes.Count; i++)
+        for (var visibleIndex = 0; visibleIndex < nodeCount; visibleIndex++)
         {
+            var i = universeVisibleNodes?[visibleIndex] ?? visibleIndex;
             var node = Graph.Nodes[i];
             var p = _screenPositions[i];
-            if (!IsPointVisible(p, bounds, 24))
+            if (!universeOverlayOnly && !IsPointVisible(p, bounds, 24))
             {
                 continue;
             }
@@ -2945,7 +3256,8 @@ public sealed partial class MapControl : Control
 
         if (ViewMode == MapViewMode.Universe && drawInteractive)
         {
-            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels, labelBudget, sovMarkerClearances, sovBadgeBounds);
+            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels && !UniverseWheelActive, labelBudget,
+                sovMarkerClearances, sovBadgeBounds, universeVisibleNodes);
         }
 
         if (!drawInteractive)
@@ -2982,16 +3294,16 @@ public sealed partial class MapControl : Control
             var text = CreateMapText(node.Name, 12.5, Brushes.White, FontWeight.Medium);
             var baseColor = GetUniverseRegionOwnerColor(node.RegionName ?? node.Name);
             var fillColor = isSelected
-                ? BlendColors(baseColor, Color.Parse("#FFFFFF"), 0.24)
+                ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.24)
                 : isHovered
-                    ? BlendColors(baseColor, Color.Parse("#FFFFFF"), 0.14)
+                    ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.14)
                     : baseColor;
-            var bgColor = BlendColors(fillColor, Color.Parse("#0B1220"), 0.68);
+            var bgColor = BlendColors(fillColor, ParsedColors.Color("#0B1220"), 0.68);
             var borderColor = isSelected
-                ? BlendColors(baseColor, Color.Parse("#FFFFFF"), 0.48)
+                ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.48)
                 : isHovered
-                    ? BlendColors(baseColor, Color.Parse("#FFFFFF"), 0.32)
-                    : BlendColors(baseColor, Color.Parse("#000000"), 0.16);
+                    ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.32)
+                    : BlendColors(baseColor, ParsedColors.Color("#000000"), 0.16);
             var rect = GetUniverseRegionNodeRect(node, center, isHovered ? 1.04 : 1.0);
 
             context.FillRectangle(GetCachedBrush(Color.FromArgb(110, bgColor.R, bgColor.G, bgColor.B)), rect.Inflate(1), 6);
@@ -3013,34 +3325,35 @@ public sealed partial class MapControl : Control
             _universeSpatialGraph = Graph;
             _universeNodeIndex = new STRtree<int>();
             _universeLinkIndex = new STRtree<int>();
+            var seenGates = new HashSet<(long First, long Second)>();
             for (var i = 0; i < Graph.Nodes.Count; i++)
             {
                 var node = Graph.Nodes[i];
                 _universeNodeIndex.Insert(new NtsEnvelope(node.X, node.X, node.Y, node.Y), i);
             }
 
-            for (var i = 0; i < Graph.Links.Count; i++)
+            foreach (var link in Graph.Links)
             {
-                var link = Graph.Links[i];
-                if (_nodeById.TryGetValue(link.FromId, out var from) &&
-                    _nodeById.TryGetValue(link.ToId, out var to))
+                var first = Math.Min(link.FromId, link.ToId);
+                var second = Math.Max(link.FromId, link.ToId);
+                if (first == second ||
+                    !_nodeById.TryGetValue(link.FromId, out var from) ||
+                    !_nodeById.TryGetValue(link.ToId, out var to) ||
+                    !seenGates.Add((first, second)))
                 {
-                    _universeLinkIndex.Insert(
-                        new NtsEnvelope(
-                            Math.Min(from.X, to.X), Math.Max(from.X, to.X),
-                            Math.Min(from.Y, to.Y), Math.Max(from.Y, to.Y)),
-                        i);
+                    continue;
                 }
+
+                _universeLinkIndex.Insert(new NtsEnvelope(from.X, to.X, from.Y, to.Y), _universeBaseLinks.Count);
+                _universeBaseLinks.Add(new UniverseBaseLink(
+                    new Point(from.X, from.Y), new Point(to.X, to.Y), UniverseSceneBatch.Classify(from, to)));
             }
 
             _universeNodeIndex.Build();
             _universeLinkIndex.Build();
-            _universeVoronoiIndex = null;
-            _universeIndexedPolygonCount = -1;
         }
 
-        if (_universeVoronoiIndex is not null &&
-            _universeIndexedPolygonCount == _voronoiWorldPolygonsByNodeId.Count)
+        if (_universeVoronoiIndex is not null)
         {
             return;
         }
@@ -3061,130 +3374,168 @@ public sealed partial class MapControl : Control
         }
 
         _universeVoronoiIndex.Build();
-        _universeIndexedPolygonCount = _voronoiWorldPolygonsByNodeId.Count;
     }
 
-    private NtsEnvelope GetUniverseTileWorldBounds(
-        PlotMetrics plot, double originX, double originY, Rect tileRect, double pixelMargin)
+    private static NtsEnvelope GetUniverseWorldBounds(Matrix worldToLocal, Rect rect, double margin)
     {
-        var centerX = Bounds.Width * 0.5;
-        var centerY = Bounds.Height * 0.5;
-        double WorldX(double localX) =>
-            ((((originX + localX - centerX) / _zoom) + centerX) - plot.OriginX) / plot.Width;
-        double WorldY(double localY) =>
-            ((((originY + localY - centerY) / _zoom) + centerY) - plot.OriginY) / plot.Height;
+        double WorldX(double localX) => (localX - worldToLocal.M31) / worldToLocal.M11;
+        double WorldY(double localY) => (localY - worldToLocal.M32) / worldToLocal.M22;
         return new NtsEnvelope(
-            WorldX(-pixelMargin), WorldX(tileRect.Width + pixelMargin),
-            WorldY(-pixelMargin), WorldY(tileRect.Height + pixelMargin));
+            WorldX(rect.Left - margin), WorldX(rect.Right + margin),
+            WorldY(rect.Top - margin), WorldY(rect.Bottom + margin));
     }
 
-    private void DrawCachedUniverseScene(
-        DrawingContext context,
-        Rect clearRect,
-        Matrix worldToLocal,
-        double originX,
-        double originY,
-        double viewCenterX,
-        double viewCenterY)
-    {
-        context.FillRectangle(BackgroundBrush, clearRect);
-        if (Graph is null)
-        {
-            return;
-        }
+    private bool ShouldBatchUniverseSecurity(double zoom) =>
+        NodeBackgroundColorMode == MapNodeColorMode.Security && zoom < GetLabelZoomThreshold();
 
+    private UniverseBackgroundSlice GetUniverseBackgroundSlice(Rect rect, Matrix worldToLocal, double zoom)
+    {
         EnsureUniverseSpatialIndex();
-        var plot = GetPlotMetrics();
-        var worldScale = Math.Max(1e-9, ((plot.Width + plot.Height) * 0.5) * _zoom);
-        var polygonBounds = GetUniverseTileWorldBounds(plot, originX, originY, clearRect, 2);
-        if (NodeBackgroundColorMode != MapNodeColorMode.None &&
-            _universeVoronoiIndex is not null)
+        var bounds = GetUniverseWorldBounds(worldToLocal, rect, 2);
+        if (ShouldBatchUniverseSecurity(zoom))
         {
-            var borderPen = ScaleWorldPen(
-                new Pen(new ImmutableSolidColorBrush(Color.Parse("#AA0D131D")), 0.8),
-                worldScale);
-            using (context.PushTransform(worldToLocal))
+            _universeSecurityIndex ??= BuildUniverseSecurityIndex();
+            return new UniverseBackgroundSlice(Array.Empty<long>(), _universeSecurityIndex.Query(bounds));
+        }
+
+        var cells = new List<long>();
+        foreach (var nodeId in _universeVoronoiIndex!.Query(bounds))
+        {
+            if (_nodeById.TryGetValue(nodeId, out var node) && HasVoronoiFill(node))
             {
-                foreach (var nodeId in _universeVoronoiIndex.Query(polygonBounds))
+                cells.Add(nodeId);
+            }
+        }
+        cells.Sort();
+        return new UniverseBackgroundSlice(cells, Array.Empty<UniverseSecurityChunk>());
+    }
+
+    private STRtree<UniverseSecurityChunk> BuildUniverseSecurityIndex()
+    {
+        const int chunksPerAxis = 16;
+        var index = new STRtree<UniverseSecurityChunk>();
+        var chunks = _voronoiWorldPolygonsByNodeId.Keys.Where(_nodeById.ContainsKey)
+            .GroupBy(id =>
+            {
+                var node = _nodeById[id];
+                return ((int)Math.Floor(node.X * chunksPerAxis), (int)Math.Floor(node.Y * chunksPerAxis));
+            });
+        foreach (var chunk in chunks)
+        {
+            var envelope = new NtsEnvelope();
+            var outline = new StreamGeometry();
+            var fills = new List<(StreamGeometry Geometry, IBrush Brush)>();
+            using (var edges = outline.Open())
+            {
+                foreach (var colorGroup in chunk.GroupBy(id => GetSecurityColor(_nodeById[id])))
                 {
-                    if (_nodeById.TryGetValue(nodeId, out var node) &&
-                        _voronoiWorldGeometriesByNodeId.TryGetValue(nodeId, out var geometry) &&
-                        HasVoronoiFill(node))
+                    var fillGeometry = new StreamGeometry();
+                    using (var fill = fillGeometry.Open())
                     {
-                        context.DrawGeometry(GetVoronoiFill(node), borderPen, geometry);
+                        fill.SetFillRule(FillRule.NonZero);
+                        foreach (var id in colorGroup)
+                        {
+                            var polygon = _voronoiWorldPolygonsByNodeId[id];
+                            AppendVoronoiPolygon(fill, polygon, filled: true);
+                            AppendVoronoiPolygon(edges, polygon, filled: false);
+                            foreach (var (x, y) in polygon)
+                            {
+                                envelope.ExpandToInclude(x, y);
+                            }
+                        }
                     }
+                    fills.Add((fillGeometry, GetCachedBrush(BrightenForBackground(colorGroup.Key), 0.40)));
                 }
             }
+            index.Insert(envelope, new UniverseSecurityChunk(fills, outline));
         }
+        index.Build();
+        return index;
+    }
 
-        var nodeBounds = GetUniverseTileWorldBounds(plot, originX, originY, clearRect, 32);
-        var nodeIndexes = _universeNodeIndex!.Query(nodeBounds).OrderBy(index => index).ToList();
-        if (NodeBackgroundColorMode != MapNodeColorMode.None &&
-            _voronoiWorldPolygonsByNodeId.Count > 0)
+    private void DrawUniverseBackgroundSlice(DrawingContext context, Matrix worldToLocal, UniverseBackgroundSlice slice)
+    {
+        var borderPen = CreateVoronoiBorderPen(worldToLocal);
+        using var transform = context.PushTransform(worldToLocal);
+        foreach (var nodeId in slice.Cells)
         {
-            var holeRadius = 10.8 * GetUniverseNodeZoomScale();
-            foreach (var index in nodeIndexes)
+            context.DrawGeometry(GetVoronoiFill(_nodeById[nodeId]), borderPen, _voronoiWorldGeometriesByNodeId[nodeId]);
+        }
+        foreach (var chunk in slice.SecurityChunks)
+        {
+            foreach (var (geometry, brush) in chunk.Fills)
             {
-                var node = Graph.Nodes[index];
-                if (!HasVoronoiFill(node))
-                {
-                    continue;
-                }
-
-                var point = TileLocalPoint(node, plot, viewCenterX, viewCenterY, originX, originY);
-                context.DrawEllipse(NodeHoleBrush, null, point, holeRadius, holeRadius);
+                context.DrawGeometry(brush, null, geometry);
             }
         }
-
-        var linkBounds = GetUniverseTileWorldBounds(plot, originX, originY, clearRect, 48);
-        foreach (var index in _universeLinkIndex!.Query(linkBounds).OrderBy(index => index))
+        foreach (var chunk in slice.SecurityChunks)
         {
-            var link = Graph.Links[index];
-            if (!_nodeById.TryGetValue(link.FromId, out var fromNode) ||
-                !_nodeById.TryGetValue(link.ToId, out var toNode))
-            {
-                continue;
-            }
-
-            var from = TileLocalPoint(fromNode, plot, viewCenterX, viewCenterY, originX, originY);
-            var to = TileLocalPoint(toNode, plot, viewCenterX, viewCenterY, originX, originY);
-            if (!IsSegmentPotentiallyVisible(from, to, clearRect, 48))
-            {
-                continue;
-            }
-
-            var pen = GetLinkPen(LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, link, _nodeById);
-            context.DrawLine(pen, from, to);
+            context.DrawGeometry(null, borderPen, chunk.Outline);
         }
+    }
 
-        var nodeRadius = 6.75 * GetUniverseNodeZoomScale();
-        foreach (var index in nodeIndexes)
+    private void DrawUniverseNodeCutouts(DrawingContext context, IReadOnlyList<int> visibleNodes)
+    {
+        var radius = 10.8 * GetUniverseNodeZoomScaleAt(_zoom);
+        foreach (var index in visibleNodes)
         {
-            var node = Graph.Nodes[index];
-            var point = TileLocalPoint(node, plot, viewCenterX, viewCenterY, originX, originY);
-            if (IsPointVisible(point, clearRect, 24))
+            if (HasVoronoiFill(Graph!.Nodes[index]))
             {
-                DrawMapNodeBody(
-                    context,
-                    GetCachedBrush(GetNodeBaseColor(node, NodeColorMode)),
-                    NodeOutlinePen,
-                    point,
-                    nodeRadius,
-                    node);
+                context.DrawEllipse(NodeHoleBrush, null, _screenPositions[index], radius, radius);
             }
         }
     }
-    private Point TileLocalPoint(
-        MapNode node,
-        PlotMetrics plot,
-        double viewCenterX,
-        double viewCenterY,
-        double originX,
-        double originY)
+
+    private void DrawUniverseLinks(DrawingContext context, Rect viewport, PlotMetrics plot, Matrix worldToScreen)
     {
-        return new Point(
-            PanFreeScreenX(node.X, plot, viewCenterX, _zoom) - originX,
-            PanFreeScreenY(node.Y, plot, viewCenterY, _zoom) - originY);
+        var view = GetUniverseWorldBounds(worldToScreen, viewport, 4);
+        var plotSize = new Size(plot.Width, plot.Height);
+        if (_universeLinkDrawing is not { } drawing ||
+            drawing.PlotSize != plotSize ||
+            !drawing.Coverage.Contains(view) ||
+            drawing.Coverage.Width > view.Width * 3 ||
+            drawing.Coverage.Height > view.Height * 3)
+        {
+            // Cache a little more than the viewport in unzoomed plot coordinates so a wheel
+            // gesture can reuse the paths. A uniform zoom preserves the intended stroke width.
+            var coverage = GetUniverseWorldBounds(worldToScreen, viewport, Math.Min(viewport.Width, viewport.Height) * 0.35 + 4);
+            var segments = new List<UniverseLinkSegment>[] { [], [], [] };
+            foreach (var index in _universeLinkIndex!.Query(coverage))
+            {
+                var link = _universeBaseLinks[index];
+                segments[(int)link.Bucket].Add(new UniverseLinkSegment(
+                    link.From.X * plot.Width, link.From.Y * plot.Height,
+                    link.To.X * plot.Width, link.To.Y * plot.Height));
+            }
+
+            var batches = new List<(StreamGeometry Geometry, Pen Pen)>(3);
+            AddBatch(UniverseLinkBucket.SameConstellation, SameConstellationPen);
+            AddBatch(UniverseLinkBucket.SameRegion, SameRegionPen);
+            AddBatch(UniverseLinkBucket.CrossRegion, CrossRegionPen);
+            drawing = new UniverseLinkDrawing(coverage, plotSize, batches);
+            _universeLinkDrawing = drawing;
+
+            void AddBatch(UniverseLinkBucket bucket, Pen pen)
+            {
+                if (UniverseSceneBatch.CreateSegmentGeometry(segments[(int)bucket]) is { } geometry)
+                {
+                    batches.Add((geometry, pen));
+                }
+            }
+        }
+
+        using var transform = context.PushTransform(
+            Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(worldToScreen.M31, worldToScreen.M32));
+        foreach (var (geometry, pen) in drawing.Batches)
+        {
+            context.DrawGeometry(null, new Pen(pen.Brush, pen.Thickness / _zoom), geometry);
+        }
+    }
+
+    private static Pen CreateVoronoiBorderPen(Matrix worldToLocal)
+    {
+        var worldScale = (worldToLocal.M11 + worldToLocal.M22) * 0.5;
+        return new Pen(VoronoiBorderBrush, 0.8 / worldScale);
     }
 
     private Pen ScaleWorldPen(Pen screenPen, double worldScale)
@@ -3196,6 +3547,12 @@ public sealed partial class MapControl : Control
         if (_worldPenCache.TryGetValue(key, out var pen))
         {
             return pen;
+        }
+
+        // Thickness follows the zoom continuously, so bound the cache (it otherwise grows every zoom).
+        if (_worldPenCache.Count >= 1024)
+        {
+            _worldPenCache.Clear();
         }
 
         pen = new Pen(new ImmutableSolidColorBrush(color), thickness);
@@ -3416,7 +3773,20 @@ public sealed partial class MapControl : Control
         return GetHighlightedPen(basePen, LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, RegionEmphasisDefaultPen, RegionEmphasisSameConstellationPen, RegionEmphasisSameRegionPen, RegionEmphasisCrossRegionPen);
     }
 
-    private void DrawAnimatedLinks(DrawingContext context, Rect bounds)
+    /// <summary>Which parts of link animation a draw call renders.</summary>
+    private enum AnimatedLinkPass
+    {
+        /// <summary>Everything, in scene order (direct, uncached drawing).</summary>
+        Full,
+        /// <summary>Only the phase-independent glow lines, for cached scene layers.</summary>
+        Static,
+        /// <summary>Only the moving dots, drawn above a cached scene layer.</summary>
+        Dots
+    }
+
+    private AnimatedLinkPass _sceneAnimatedLinkPass = AnimatedLinkPass.Full;
+
+    private void DrawAnimatedLinks(DrawingContext context, Rect bounds, AnimatedLinkPass pass)
     {
         if (!EnableLinkAnimations || Graph is null)
         {
@@ -3450,7 +3820,26 @@ public sealed partial class MapControl : Control
                 var color = IsHighlightedConstellationLink(Graph.Nodes[fromIndex], Graph.Nodes[toIndex])
                     ? SelectionAccent
                     : GetAnimatedRegularLinkColor(basePen);
-                DrawAnimatedRegularLinkEffect(context, from, to, color, link);
+                switch (pass)
+                {
+                    case AnimatedLinkPass.Static:
+                        DrawAnimatedLinkGlow(context, from, to, color);
+                        break;
+                    case AnimatedLinkPass.Dots:
+                        DrawAnimatedLinkDots(context, from, to, color, link,
+                            GetAnimatedDotEndpointRadius(link.FromId), GetAnimatedDotEndpointRadius(link.ToId));
+                        break;
+                    default:
+                        DrawAnimatedRegularLinkEffect(context, from, to, color, link);
+                        break;
+                }
+            }
+
+            if (pass != AnimatedLinkPass.Full)
+            {
+                // Animated Ansiblex dashes are phase-dependent along their whole length; callers
+                // fall back to Full drawing when the anchor has any (see AnchorHasAnimatedAnsiblexLink).
+                return;
             }
 
             if (ShowAnsiblexNetwork &&
@@ -3483,7 +3872,7 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private void DrawAnimatedIntelIcons(DrawingContext context, Rect bounds)
+    private void DrawAnimatedIntelIcons(DrawingContext context, Rect bounds, IReadOnlyList<int>? universeVisibleNodes = null)
     {
         if (Graph is null || !EnableIntelRingAnimations ||
             !ShouldShowInlineLabels(GetPlotMetrics()) || IntelHostileScoresByNodeId is null)
@@ -3491,11 +3880,13 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        for (var i = 0; i < Graph.Nodes.Count; i++)
+        var nodeCount = universeVisibleNodes?.Count ?? Graph.Nodes.Count;
+        for (var visibleIndex = 0; visibleIndex < nodeCount; visibleIndex++)
         {
+            var i = universeVisibleNodes?[visibleIndex] ?? visibleIndex;
             var node = Graph.Nodes[i];
             var p = _screenPositions[i];
-            if (!IsPointVisible(p, bounds, 24))
+            if (universeVisibleNodes is null && !IsPointVisible(p, bounds, 24))
             {
                 continue;
             }
@@ -3572,20 +3963,24 @@ public sealed partial class MapControl : Control
 
     private void DrawUniverseSystemLabels(
         DrawingContext context, Rect bounds, bool showOrdinaryLabels, int budget,
-        IReadOnlyDictionary<long, double>? sovMarkerClearances, IReadOnlyList<Rect>? sovBadgeBounds)
+        IReadOnlyDictionary<long, double>? sovMarkerClearances, IReadOnlyList<Rect>? sovBadgeBounds,
+        IReadOnlyList<int>? universeVisibleNodes)
     {
-        if (Graph is null)
+        if (Graph is null ||
+            !showOrdinaryLabels && _additionalSelectedSet.Count == 0 && _searchHighlightedNodeId is null)
         {
             return;
         }
 
         var candidates = new List<UniverseLabelCandidate>();
         var obstacles = new List<UniverseNodeObstacle>();
-        for (var i = 0; i < Graph.Nodes.Count; i++)
+        var nodeCount = universeVisibleNodes?.Count ?? Graph.Nodes.Count;
+        for (var visibleIndex = 0; visibleIndex < nodeCount; visibleIndex++)
         {
+            var i = universeVisibleNodes?[visibleIndex] ?? visibleIndex;
             var node = Graph.Nodes[i];
             var point = _screenPositions[i];
-            if (!IsPointVisible(point, bounds, 24))
+            if (universeVisibleNodes is null && !IsPointVisible(point, bounds, 24))
             {
                 continue;
             }
@@ -3610,7 +4005,7 @@ public sealed partial class MapControl : Control
                 _jumpRouteOrderByNodeId.ContainsKey(node.Id);
             var priority = isSelected || isSearchHighlighted ? 0 : hasImportantIndicator ? 1 : 2;
             candidates.Add(new UniverseLabelCandidate(node.Id, point,
-                MeasureIndicatorLabelSize(node), obstacleRadius, priority));
+                GetUniverseIndicatorLabelSize(node), obstacleRadius, priority));
         }
 
         var reservedRects = new List<Rect>(_systemMarkClusterHits.Count + _regionCentroids.Count);
@@ -3628,6 +4023,17 @@ public sealed partial class MapControl : Control
                 DrawIndicatorLabel(context, node, placement.Origin);
             }
         }
+    }
+
+    private Size GetUniverseIndicatorLabelSize(MapNode node)
+    {
+        if (!_universeIndicatorLabelSizes.TryGetValue(node.Id, out var size))
+        {
+            size = MeasureIndicatorLabelSize(node);
+            _universeIndicatorLabelSizes.Add(node.Id, size);
+        }
+
+        return size;
     }
 
     internal Size MeasureIndicatorLabelSize(MapNode node)
@@ -3816,10 +4222,14 @@ public sealed partial class MapControl : Control
         };
     }
 
+    private bool ShouldDrawVoronoiAt(double zoom) =>
+        NodeBackgroundColorMode != MapNodeColorMode.None && zoom >= GetVoronoiZoomThreshold();
+
     private const double UniverseRegionLabelMinZoom = 1.0;
 
     private bool ShouldShowUniverseRegionLabels() =>
-        ViewMode == MapViewMode.Universe && _zoom >= UniverseRegionLabelMinZoom && _zoom < GetLabelZoomThreshold();
+        ViewMode == MapViewMode.Universe && !UniverseWheelActive &&
+        _zoom >= UniverseRegionLabelMinZoom && _zoom < GetLabelZoomThreshold();
 
     private double GetUniverseRegionLabelZoomProgress()
     {
@@ -3845,11 +4255,11 @@ public sealed partial class MapControl : Control
             var opacity = isSelected || isHovered ? activeOpacity : idleOpacity;
             using var _ = context.PushOpacity(opacity);
             context.FillRectangle(
-                new SolidColorBrush(Color.Parse(isSelected ? "#2A3A52" : isHovered ? "#243347" : "#172333")),
+                ParsedColors.Brush(isSelected ? "#2A3A52" : isHovered ? "#243347" : "#172333"),
                 layout.Rect,
                 4);
             context.DrawRectangle(
-                new Pen(new SolidColorBrush(Color.Parse(isSelected ? "#74B0E5" : isHovered ? "#638FB9" : "#33506F")), 0.9),
+                _penCache.Get(ParsedColors.Color(isSelected ? "#74B0E5" : isHovered ? "#638FB9" : "#33506F"), 0.9),
                 layout.Rect,
                 4);
 
@@ -4016,15 +4426,16 @@ public sealed partial class MapControl : Control
         _leftDragPanned = false;
         _leftPressPoint = null;
         _lastPanPoint = null;
-        if (dragged && UseUniverseFastPath() && Graph is not null)
+        if (UseUniverseFastPath() && Graph is not null)
         {
-            var plot = GetPlotMetrics();
-            UpdateScreenPositions(plot, Bounds.Width / 2.0, Bounds.Height / 2.0);
-            _hitTestGrid.Rebuild(_screenPositions, Graph.Nodes.Count, Bounds.Size);
-            InvalidateVisual();
+            if (dragged)
+            {
+                InvalidateFrame();
+            }
+
             if (NeedsUniverseRebake())
             {
-                ScheduleUniverseIdleBake(resetDeadline: true);
+                ScheduleUniverseIdleBake(resetDeadline: false);
             }
         }
 
@@ -4042,7 +4453,13 @@ public sealed partial class MapControl : Control
         }
 
         var delta = e.Delta.Y;
-        var factor = delta > 0 ? 1.1 : 0.9;
+        var universeWheel = UseUniverseFastPath();
+        if (universeWheel && delta == 0)
+        {
+            return;
+        }
+
+        var factor = universeWheel ? Math.Pow(1.1, delta) : delta > 0 ? 1.1 : 0.9;
         var mouse = e.GetPosition(this);
         var oldZoom = _zoom;
         var newZoom = Math.Clamp(_zoom * factor, GetMinZoom(), GetMaxZoom());
@@ -4067,7 +4484,13 @@ public sealed partial class MapControl : Control
             mouse.X - (((newBaseX - viewCenterX) * _zoom) + viewCenterX),
             mouse.Y - (((newBaseY - viewCenterY) * _zoom) + viewCenterY));
 
-        _universeWheelIdleUntil = DateTime.UtcNow.AddMilliseconds(120);
+        if (universeWheel)
+        {
+            _universeWheelSettleTimer.Stop();
+            _universeWheelSettleTimer.Start();
+            e.Handled = true;
+        }
+
         UpdateAnimationTimerState();
         InvalidateCamera(zoomChanged: true);
     }
@@ -4132,7 +4555,7 @@ public sealed partial class MapControl : Control
         // Keep a hover card alive while its links, tooltip or scroll area are being used.
         if (_nodeOverlayViews.Any(view => view.Bounds.Contains(point)))
         {
-            InvalidateInteractive();
+            InvalidateOverlays();
             return;
         }
         if (Graph is null || Graph.Nodes.Count == 0)
@@ -4403,11 +4826,11 @@ public sealed partial class MapControl : Control
 
         var zoomX = availableWidth / graphWidthPx;
         var zoomY = availableHeight / graphHeightPx;
-        _zoom = Math.Clamp(Math.Min(zoomX, zoomY), GetMinZoom(), GetMaxZoom());
+        var targetZoom = Math.Clamp(Math.Min(zoomX, zoomY), GetMinZoom(), GetMaxZoom());
 
         var centerX = (minX + maxX) * 0.5;
         var centerY = (minY + maxY) * 0.5;
-        CenterOnWorld(centerX, centerY, _zoom);
+        CenterOnWorld(centerX, centerY, targetZoom);
     }
 
     private void CenterOnNodes(IReadOnlyList<MapNode> nodes)
@@ -4516,8 +4939,8 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        var minorPen = _penCache.Get(Color.Parse("#1E6A8A9E"), 1.0 / worldScale);
-        var majorPen = _penCache.Get(Color.Parse("#32AFD5F2"), 1.25 / worldScale);
+        var minorPen = _penCache.Get(ParsedColors.Color("#1E6A8A9E"), 1.0 / worldScale);
+        var majorPen = _penCache.Get(ParsedColors.Color("#32AFD5F2"), 1.25 / worldScale);
 
         var firstX = Math.Floor(minX / step) * step;
         var firstY = Math.Floor(minY / step) * step;
@@ -4774,6 +5197,42 @@ public sealed partial class MapControl : Control
         return highlightedDefaultPen;
     }
 
+    /// <summary>
+    /// True when any node's screen position lies strictly within <paramref name="radius"/> of
+    /// <paramref name="point"/>. Uses the region-mode hit-test grid when it is current instead of
+    /// scanning every node for every Ansiblex link on every frame.
+    /// </summary>
+    // PrepareVisibleState rebuilds the grid whenever the camera changes outside the universe fast path.
+    private bool IsHitTestGridCurrent() => !UseUniverseFastPath() && ScreenCameraMatches();
+
+    private bool HasScreenNodeWithin(Point point, double radius, double segmentLength)
+    {
+        // The link's own endpoints are segmentLength / 2 from its midpoint.
+        if (segmentLength * 0.5 < radius)
+        {
+            return true;
+        }
+
+        if (IsHitTestGridCurrent())
+        {
+            return _hitTestGrid.AnyWithin(point, radius, _screenPositions);
+        }
+
+        var radiusSq = radius * radius;
+        for (var i = 0; i < _screenPositions.Length; i++)
+        {
+            var p = _screenPositions[i];
+            var dx = p.X - point.X;
+            var dy = p.Y - point.Y;
+            if ((dx * dx) + (dy * dy) < radiusSq)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void DrawCurvedAnsiblexLink(DrawingContext context, Point from, Point to, MapLink link, bool highlighted, bool animate)
     {
         var opacity = Math.Clamp(AnsiblexLinkOpacityPercent, 10, 100) / 100.0;
@@ -4810,20 +5269,7 @@ public sealed partial class MapControl : Control
 
         // If a third node sits close to the midpoint corridor, push the curve farther out.
         var midpoint = new Point((from.X + to.X) * 0.5, (from.Y + to.Y) * 0.5);
-        var nearestCenterDistance = double.MaxValue;
-        for (var i = 0; i < _screenPositions.Length; i++)
-        {
-            var p = _screenPositions[i];
-            var dpX = p.X - midpoint.X;
-            var dpY = p.Y - midpoint.Y;
-            var d = Math.Sqrt((dpX * dpX) + (dpY * dpY));
-            if (d < nearestCenterDistance)
-            {
-                nearestCenterDistance = d;
-            }
-        }
-
-        if (nearestCenterDistance < 34.0)
+        if (HasScreenNodeWithin(midpoint, 34.0, length))
         {
             offset = Math.Min(76.0, offset + 16.0);
         }
@@ -4856,8 +5302,8 @@ public sealed partial class MapControl : Control
             return highlighted ? AnsiblexZoneHighlightPens[fromZone.Value] : AnsiblexZonePens[fromZone.Value];
         }
 
-        var start = Color.Parse(AnsiblexZones.ColorHex(fromZone.Value));
-        var end = Color.Parse(AnsiblexZones.ColorHex(toZone.Value));
+        var start = ParsedColors.Color(AnsiblexZones.ColorHex(fromZone.Value));
+        var end = ParsedColors.Color(AnsiblexZones.ColorHex(toZone.Value));
         if (highlighted)
         {
             start = BlendColors(start, Colors.White, 0.35);
@@ -4882,7 +5328,7 @@ public sealed partial class MapControl : Control
         var pens = new Pen[6];
         for (var zone = 1; zone <= 5; zone++)
         {
-            var color = Color.Parse(AnsiblexZones.ColorHex(zone));
+            var color = ParsedColors.Color(AnsiblexZones.ColorHex(zone));
             if (brighten > 0)
             {
                 color = BlendColors(color, Colors.White, brighten);
@@ -4900,13 +5346,13 @@ public sealed partial class MapControl : Control
     private Color GetAnsiblexZoneColor(MapNode node)
     {
         var zone = TryGetAnsiblexZone(node.Id);
-        return zone is null ? Color.Parse("#98A6B8") : Color.Parse(AnsiblexZones.ColorHex(zone.Value));
+        return zone is null ? ParsedColors.Color("#98A6B8") : ParsedColors.Color(AnsiblexZones.ColorHex(zone.Value));
     }
 
     private Color GetAnsiblexLinkColor(long nodeId)
     {
         var zone = TryGetAnsiblexZone(nodeId);
-        return zone is null ? AnimatedAnsiblexColor : Color.Parse(AnsiblexZones.ColorHex(zone.Value));
+        return zone is null ? AnimatedAnsiblexColor : ParsedColors.Color(AnsiblexZones.ColorHex(zone.Value));
     }
 
     private int? TryGetAnsiblexZone(long nodeId)
@@ -4958,7 +5404,7 @@ public sealed partial class MapControl : Control
             return [];
         }
 
-        var ink = new ImmutableSolidColorBrush(Color.Parse("#0D131D"));
+        var ink = ParsedColors.Brush("#0D131D");
         var partners = new List<AnsiblexHoverLine>();
         if (AnsiblexLinks is not null)
         {
@@ -5015,17 +5461,21 @@ public sealed partial class MapControl : Control
         return lines;
     }
 
-    private static FormattedText CreateMapText(string text, double size, IBrush? brush, FontWeight weight = default) =>
-        MapTypography.Create(text, size, brush, weight);
+    // Map-scene text is cached and shared (never mutate the result); hover-card text is adjusted
+    // after creation (MaxTextWidth), so it gets its own instance.
+    private readonly MapTextCache _mapTextCache = new();
+
+    private FormattedText CreateMapText(string text, double size, IBrush? brush, FontWeight weight = default) =>
+        _mapTextCache.Get(text, size, brush, weight);
 
     private static FormattedText CreateHoverText(string text, IBrush brush, double size, FontWeight weight = FontWeight.Normal) =>
-        CreateMapText(text, size, brush, weight);
+        MapTypography.Create(text, size, brush, weight);
 
     private static string CompactAnsiblexCost(double costTj) =>
         costTj <= 0 ? "0" : costTj.ToString("0.#", CultureInfo.InvariantCulture);
 
-    private static FormattedText CreateZoneChipText(int zone) =>
-        CreateMapText($"Z{zone}", MapTypography.SecondarySize, new ImmutableSolidColorBrush(Color.Parse("#0D131D")), FontWeight.SemiBold);
+    private FormattedText CreateZoneChipText(int zone) =>
+        CreateMapText($"Z{zone}", MapTypography.SecondarySize, ParsedColors.Brush("#0D131D"), FontWeight.SemiBold);
 
     private const double AnsiblexDirectionArrowWidth = 12;
     private const double AnsiblexDirectionArrowHeight = 10;
@@ -5041,7 +5491,7 @@ public sealed partial class MapControl : Control
     {
         var width = AnsiblexCostPillWidth(text);
         var rect = new Rect(origin.X, origin.Y, width, height);
-        context.FillRectangle(GetCachedBrush(Color.Parse(AnsiblexZones.ColorHex(zone))), rect, 3);
+        context.FillRectangle(GetCachedBrush(ParsedColors.Color(AnsiblexZones.ColorHex(zone))), rect, 3);
         var arrowTop = origin.Y + ((height - AnsiblexDirectionArrowHeight) / 2);
         using (context.PushTransform(Matrix.CreateTranslation(origin.X + 5, arrowTop)))
         {
@@ -5120,14 +5570,36 @@ public sealed partial class MapControl : Control
 
     private void DrawAnimatedRegularLinkEffect(DrawingContext context, Point from, Point to, Color baseColor, MapLink link)
     {
-        var glowPen = new Pen(GetCachedBrush(Color.FromArgb(176, baseColor.R, baseColor.G, baseColor.B)), 2.9);
-        context.DrawLine(glowPen, from, to);
+        DrawAnimatedLinkGlow(context, from, to, baseColor);
+        DrawAnimatedLinkDots(context, from, to, baseColor, link, 0, 0);
+    }
 
+    private void DrawAnimatedLinkGlow(DrawingContext context, Point from, Point to, Color baseColor)
+    {
+        context.DrawLine(_penCache.Get(Color.FromArgb(176, baseColor.R, baseColor.G, baseColor.B), 2.9), from, to);
+    }
+
+    /// <summary>
+    /// Draws the three moving dots. Dots whose centre lies inside an endpoint node are skipped: in the
+    /// scene order they are hidden under the node body, which is not redrawn when dots are drawn above
+    /// a cached layer.
+    /// </summary>
+    private void DrawAnimatedLinkDots(
+        DrawingContext context, Point from, Point to, Color baseColor, MapLink link, double fromRadius, double toRadius)
+    {
+        var dx = to.X - from.X;
+        var dy = to.Y - from.Y;
+        var length = Math.Sqrt((dx * dx) + (dy * dy));
         var baseT = (_linkAnimationPhase + (((link.FromId * 17) + (link.ToId * 31)) % 100) / 100.0) % 1.0;
         for (var i = 0; i < 3; i++)
         {
             var t = (baseT + (i * 0.27)) % 1.0;
-            var p = new Point(from.X + ((to.X - from.X) * t), from.Y + ((to.Y - from.Y) * t));
+            if ((fromRadius > 0 && t * length < fromRadius) || (toRadius > 0 && (1 - t) * length < toRadius))
+            {
+                continue;
+            }
+
+            var p = new Point(from.X + (dx * t), from.Y + (dy * t));
             var alpha = (byte)(235 - (i * 35));
             var radius = 3.15 - (i * 0.38);
             context.DrawEllipse(GetCachedBrush(Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B)), null, p, radius, radius);
@@ -5152,6 +5624,30 @@ public sealed partial class MapControl : Control
         }
 
         return AnimatedDefaultLinkColor;
+    }
+
+    private double GetAnimatedDotEndpointRadius(long nodeId) => GetMapNodeRadius(
+        SelectedNodeId == nodeId || _additionalSelectedSet.Contains(nodeId),
+        _hoveredNodeId == nodeId,
+        _searchHighlightedNodeId == nodeId);
+
+    private bool AnchorHasAnimatedAnsiblexLink()
+    {
+        if (!EnableLinkAnimations || !ShowAnsiblexNetwork || ViewMode == MapViewMode.UniverseRegions ||
+            AnsiblexLinks is null || (_hoveredNodeId ?? SelectedNodeId) is not { } id)
+        {
+            return false;
+        }
+
+        foreach (var link in AnsiblexLinks)
+        {
+            if (link.FromId == id || link.ToId == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool ShouldAnimateAnyLink()
@@ -5254,7 +5750,7 @@ public sealed partial class MapControl : Control
             return text;
         }
 
-        text = CreateMapText(name, fontSize, new SolidColorBrush(Color.Parse("#EEF6FF")), FontWeight.Medium);
+        text = CreateMapText(name, fontSize, ParsedColors.Brush("#EEF6FF"), FontWeight.Medium);
         _nodeLabelCache[key] = text;
         return text;
     }
@@ -5268,99 +5764,97 @@ public sealed partial class MapControl : Control
             return text;
         }
 
-        text = CreateMapText(name, fontSize, new SolidColorBrush(Color.Parse("#E6F0FF")));
+        text = CreateMapText(name, fontSize, ParsedColors.Brush("#E6F0FF"));
         _nodeSecondaryLabelCache[key] = text;
         return text;
     }
 
     private void EnsureVoronoiWorldPolygons()
     {
-        if (Graph is null)
-        {
-            _voronoiWorldPolygonsByNodeId.Clear();
-            _voronoiWorldGeometriesByNodeId.Clear();
-            _lastGraphForVoronoi = null;
-            _lastVoronoiCacheKey = null;
-            CancelVoronoiBuild();
-            return;
-        }
-
-        var cacheKey = ComputeVoronoiCacheKey(Graph);
-        if (ReferenceEquals(_lastGraphForVoronoi, Graph) && _lastVoronoiCacheKey == cacheKey && _voronoiWorldPolygonsByNodeId.Count > 0)
+        if (Graph is not { } graph || ReferenceEquals(_lastGraphForVoronoi, graph))
         {
             return;
         }
 
-        _voronoiWorldPolygonsByNodeId.Clear();
-        _voronoiWorldGeometriesByNodeId.Clear();
-        _lastGraphForVoronoi = Graph;
+        var cacheKey = ComputeVoronoiCacheKey(graph);
+        _lastGraphForVoronoi = graph;
         _lastVoronoiCacheKey = cacheKey;
 
         if (TryLoadVoronoiFromCache(cacheKey, out var cachedPolygons))
         {
-            foreach (var kvp in cachedPolygons)
-            {
-                _voronoiWorldPolygonsByNodeId[kvp.Key] = kvp.Value;
-                _voronoiWorldGeometriesByNodeId[kvp.Key] = BuildWorldGeometry(kvp.Value);
-            }
+            SetVoronoiGeometry(cachedPolygons);
             return;
         }
 
-        StartVoronoiBuild(cacheKey, Graph);
+        StartVoronoiBuild(cacheKey, graph);
     }
 
-    private void CancelVoronoiBuild()
+    private void ResetVoronoiGeometry()
     {
         _voronoiBuildCts?.Cancel();
         _voronoiBuildCts?.Dispose();
         _voronoiBuildCts = null;
         _voronoiBuildTask = null;
-        _voronoiBuildKey = null;
+        _lastGraphForVoronoi = null;
+        _lastVoronoiCacheKey = null;
+        _voronoiWorldPolygonsByNodeId.Clear();
+        _voronoiWorldGeometriesByNodeId.Clear();
+        _universeVoronoiIndex = null;
+        _universeSecurityIndex = null;
+    }
+
+    private void SetVoronoiGeometry(Dictionary<long, IReadOnlyList<(double X, double Y)>> polygons)
+    {
+        foreach (var (nodeId, polygon) in polygons)
+        {
+            _voronoiWorldPolygonsByNodeId[nodeId] = polygon;
+            _voronoiWorldGeometriesByNodeId[nodeId] = BuildWorldGeometry(polygon);
+        }
+
+        _universeVoronoiIndex = null;
+        _universeSecurityIndex = null;
+        _universeSceneRevision++;
+        DisposeUniverseTiles();
     }
 
     private void StartVoronoiBuild(string cacheKey, MapGraph graph)
     {
-        if (_voronoiBuildTask is { IsCompleted: false } && _voronoiBuildKey == cacheKey)
-        {
-            return;
-        }
-
-        CancelVoronoiBuild();
         _voronoiBuildCts = new CancellationTokenSource();
-        _voronoiBuildKey = cacheKey;
         var token = _voronoiBuildCts.Token;
+        var (minX, maxX, minY, maxY, spacing) = (_graphMinX, _graphMaxX, _graphMinY, _graphMaxY, _typicalLinkSpacing);
 
         _voronoiBuildTask = Task.Run(
-            () => BuildVoronoiPolygons(graph, _graphMinX, _graphMaxX, _graphMinY, _graphMaxY, _typicalLinkSpacing, token),
+            () => BuildVoronoiPolygons(graph, minX, maxX, minY, maxY, spacing, token),
             token);
 
         _ = _voronoiBuildTask.ContinueWith(task =>
         {
-            if (task.IsCanceled || task.IsFaulted || token.IsCancellationRequested)
+            if (task.IsCanceled || token.IsCancellationRequested)
             {
                 return;
             }
+            _ = task.Exception;
 
             Dispatcher.UIThread.Post(() =>
             {
-                if (Graph is null || _lastVoronoiCacheKey != cacheKey || _voronoiBuildKey != cacheKey)
+                RefreshGraphLocalCaches();
+                if (!ReferenceEquals(_voronoiBuildTask, task) || token.IsCancellationRequested)
                 {
                     return;
                 }
 
-                _voronoiWorldPolygonsByNodeId.Clear();
-                _voronoiWorldGeometriesByNodeId.Clear();
-                foreach (var kvp in task.Result)
+                _voronoiBuildTask = null;
+                _voronoiBuildCts?.Dispose();
+                _voronoiBuildCts = null;
+                if (!task.IsCompletedSuccessfully)
                 {
-                    _voronoiWorldPolygonsByNodeId[kvp.Key] = kvp.Value;
-                    _voronoiWorldGeometriesByNodeId[kvp.Key] = BuildWorldGeometry(kvp.Value);
+                    // Allow a future graph refresh to retry without restarting the job every frame.
+                    _lastVoronoiCacheKey = null;
+                    return;
                 }
 
-                SaveVoronoiToCache(cacheKey, _voronoiWorldPolygonsByNodeId);
-                _universeVoronoiIndex = null;
-                _universeIndexedPolygonCount = -1;
-                _universeSceneRevision++;
-                DisposeUniverseTiles();
+                SetVoronoiGeometry(task.Result);
+                SaveVoronoiToCache(cacheKey, task.Result);
                 InvalidateMap();
             }, DispatcherPriority.Background);
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
@@ -5772,18 +6266,20 @@ public sealed partial class MapControl : Control
     private static StreamGeometry BuildWorldGeometry(IReadOnlyList<(double X, double Y)> polygon)
     {
         var geometry = new StreamGeometry();
-
-        using (var g = geometry.Open())
-        {
-            g.BeginFigure(new Point(polygon[0].X, polygon[0].Y), true);
-            for (var i = 1; i < polygon.Count; i++)
-            {
-                g.LineTo(new Point(polygon[i].X, polygon[i].Y));
-            }
-            g.EndFigure(true);
-        }
-
+        using var context = geometry.Open();
+        AppendVoronoiPolygon(context, polygon, filled: true);
         return geometry;
+    }
+
+    private static void AppendVoronoiPolygon(
+        StreamGeometryContext context, IReadOnlyList<(double X, double Y)> polygon, bool filled)
+    {
+        context.BeginFigure(new Point(polygon[0].X, polygon[0].Y), filled);
+        for (var i = 1; i < polygon.Count; i++)
+        {
+            context.LineTo(new Point(polygon[i].X, polygon[i].Y));
+        }
+        context.EndFigure(true);
     }
 
     private void DrawVoronoiCellWorld(DrawingContext context, MapNode node, Pen borderPen)
@@ -5803,20 +6299,20 @@ public sealed partial class MapControl : Control
             MapNodeColorMode.Region => GetRegionColor(node.RegionId),
             MapNodeColorMode.Star => GetStarColor(node),
             MapNodeColorMode.NullsecTrueSec => GetNullsecTrueSecColor(node),
-            MapNodeColorMode.JoveObservatory => node.HasJoveObservatory ? Color.Parse("#2ED436") : Color.Parse("#98A6B8"),
-            MapNodeColorMode.IceBelts => node.IceFieldCount > 0 ? Color.Parse("#58B9FF") : Color.Parse("#98A6B8"),
+            MapNodeColorMode.JoveObservatory => node.HasJoveObservatory ? ParsedColors.Color("#2ED436") : ParsedColors.Color("#98A6B8"),
+            MapNodeColorMode.IceBelts => node.IceFieldCount > 0 ? ParsedColors.Color("#58B9FF") : ParsedColors.Color("#98A6B8"),
             MapNodeColorMode.Storms => GetStormColor(node),
             MapNodeColorMode.Wormholes => GetHubWormholeColor(node),
             MapNodeColorMode.SovUpgrades => GetSovUpgradeColor(GetVisibleSovUpgrades(node.SovUpgrades, IndicatorSovUpgradeFilterKeys).ToList()),
-            MapNodeColorMode.Incursions => node.HasActiveIncursion ? Color.Parse("#A77BFF") : Color.Parse("#98A6B8"),
+            MapNodeColorMode.Incursions => node.HasActiveIncursion ? ParsedColors.Color("#A77BFF") : ParsedColors.Color("#98A6B8"),
             MapNodeColorMode.SovCampaigns => GetSovCampaignColor(node),
-            MapNodeColorMode.PharoluxCynoBeacon => node.HasPharoluxCynoBeacon ? Color.Parse("#3EE0FF") : Color.Parse("#98A6B8"),
+            MapNodeColorMode.PharoluxCynoBeacon => node.HasPharoluxCynoBeacon ? ParsedColors.Color("#3EE0FF") : ParsedColors.Color("#98A6B8"),
             MapNodeColorMode.SystemJumps => GetActivityHeatColor(MapNodeColorMode.SystemJumps, node.SystemJumps),
             MapNodeColorMode.ShipKills => GetActivityHeatColor(MapNodeColorMode.ShipKills, node.ShipKills),
             MapNodeColorMode.PodKills => GetActivityHeatColor(MapNodeColorMode.PodKills, node.PodKills),
             MapNodeColorMode.NpcKills => GetActivityHeatColor(MapNodeColorMode.NpcKills, node.NpcKills),
             MapNodeColorMode.AnsiblexZone => GetAnsiblexZoneColor(node),
-            _ => Color.Parse("#98A6B8")
+            _ => ParsedColors.Color("#98A6B8")
         };
     }
 
@@ -5825,7 +6321,7 @@ public sealed partial class MapControl : Control
         EnsureActivityRanges();
         if (!_activityRangesByMode.TryGetValue(mode, out var range))
         {
-            return Color.Parse("#98A6B8");
+            return ParsedColors.Color("#98A6B8");
         }
 
         var min = range.Min;
@@ -5844,11 +6340,11 @@ public sealed partial class MapControl : Control
 
     private static Color GetHeatRampColor(double t)
     {
-        var c0 = Color.Parse("#DDF6E6");
-        var c1 = Color.Parse("#A8E6A0");
-        var c2 = Color.Parse("#F3E66E");
-        var c3 = Color.Parse("#F29B38");
-        var c4 = Color.Parse("#FF2D2D");
+        var c0 = ParsedColors.Color("#DDF6E6");
+        var c1 = ParsedColors.Color("#A8E6A0");
+        var c2 = ParsedColors.Color("#F3E66E");
+        var c3 = ParsedColors.Color("#F29B38");
+        var c4 = ParsedColors.Color("#FF2D2D");
         return t switch
         {
             <= 0.25 => BlendColors(c0, c1, t * 4.0),
@@ -5899,25 +6395,25 @@ public sealed partial class MapControl : Control
     {
         if (upgrades.Count == 0)
         {
-            return Color.Parse("#98A6B8");
+            return ParsedColors.Color("#98A6B8");
         }
 
         if (upgrades.Any(x => x.UpgradeName.Contains("Major Threat Detection Array", StringComparison.OrdinalIgnoreCase)))
         {
-            return Color.Parse("#D06A4A");
+            return ParsedColors.Color("#D06A4A");
         }
 
         if (upgrades.Any(x => x.UpgradeName.Contains("Minor Threat Detection Array", StringComparison.OrdinalIgnoreCase)))
         {
-            return Color.Parse("#E7A95D");
+            return ParsedColors.Color("#E7A95D");
         }
 
         if (upgrades.Any(x => x.UpgradeName.Contains("Exploration Detector", StringComparison.OrdinalIgnoreCase)))
         {
-            return Color.Parse("#58B9FF");
+            return ParsedColors.Color("#58B9FF");
         }
 
-        return Color.Parse("#8CC8A5");
+        return ParsedColors.Color("#8CC8A5");
     }
 
     private static Color GetHubWormholeColor(MapNode node)
@@ -5926,21 +6422,21 @@ public sealed partial class MapControl : Control
         var hasTurnur = node.HubWormholeConnections.Any(c => c.HubType == WormholeHubType.Turnur);
         if (!hasThera && !hasTurnur)
         {
-            return Color.Parse("#98A6B8");
+            return ParsedColors.Color("#98A6B8");
         }
 
         if (hasThera && hasTurnur)
         {
-            return Color.Parse("#ff0000");
+            return ParsedColors.Color("#ff0000");
         }
 
-        return hasThera ? Color.Parse("#00ff00") : Color.Parse("#ff9c1a");
+        return hasThera ? ParsedColors.Color("#00ff00") : ParsedColors.Color("#ff9c1a");
     }
 
     private static Color GetStormColor(MapNode node)
     {
         var primary = GetOrderedStormEffects(node).FirstOrDefault();
-        return primary is null ? Color.Parse("#98A6B8") : GetStormEffectColor(primary);
+        return primary is null ? ParsedColors.Color("#98A6B8") : GetStormEffectColor(primary);
     }
 
     private static Color GetStormEffectColor(StormEffect effect)
@@ -5981,11 +6477,11 @@ public sealed partial class MapControl : Control
     {
         return type switch
         {
-            StormType.Electrical => Color.Parse("#4AA8FF"),
-            StormType.Plasma => Color.Parse("#DE5B52"),
-            StormType.Gamma => Color.Parse("#E69138"),
-            StormType.Exotic => Color.Parse("#78C5A0"),
-            _ => Color.Parse("#A9B2BF")
+            StormType.Electrical => ParsedColors.Color("#4AA8FF"),
+            StormType.Plasma => ParsedColors.Color("#DE5B52"),
+            StormType.Gamma => ParsedColors.Color("#E69138"),
+            StormType.Exotic => ParsedColors.Color("#78C5A0"),
+            _ => ParsedColors.Color("#A9B2BF")
         };
     }
 
@@ -6032,17 +6528,17 @@ public sealed partial class MapControl : Control
         var rounded = RoundSecurityForDisplay(node.Security ?? 0.0);
         return rounded switch
         {
-            >= 1.0 => Color.Parse("#2C75E1"),
-            >= 0.9 => Color.Parse("#399AEB"),
-            >= 0.8 => Color.Parse("#4ECEF8"),
-            >= 0.7 => Color.Parse("#60DBA3"),
-            >= 0.6 => Color.Parse("#71E754"),
-            >= 0.5 => Color.Parse("#F5FF83"),
-            >= 0.4 => Color.Parse("#DC6C06"),
-            >= 0.3 => Color.Parse("#CE440F"),
-            >= 0.2 => Color.Parse("#BB1116"),
-            >= 0.1 => Color.Parse("#731F1F"),
-            _ => Color.Parse("#8D3163")
+            >= 1.0 => ParsedColors.Color("#2C75E1"),
+            >= 0.9 => ParsedColors.Color("#399AEB"),
+            >= 0.8 => ParsedColors.Color("#4ECEF8"),
+            >= 0.7 => ParsedColors.Color("#60DBA3"),
+            >= 0.6 => ParsedColors.Color("#71E754"),
+            >= 0.5 => ParsedColors.Color("#F5FF83"),
+            >= 0.4 => ParsedColors.Color("#DC6C06"),
+            >= 0.3 => ParsedColors.Color("#CE440F"),
+            >= 0.2 => ParsedColors.Color("#BB1116"),
+            >= 0.1 => ParsedColors.Color("#731F1F"),
+            _ => ParsedColors.Color("#8D3163")
         };
     }
 
@@ -6067,7 +6563,7 @@ public sealed partial class MapControl : Control
     {
         if (regionId is null)
         {
-            return Color.Parse("#8FB0D9");
+            return ParsedColors.Color("#8FB0D9");
         }
 
         var v = Math.Abs(regionId.Value);
@@ -6088,152 +6584,152 @@ public sealed partial class MapControl : Control
             // A0 Blue Small is intentionally the most visible blue.
             if (type == "SUN A0 (BLUE SMALL)")
             {
-                return Color.Parse("#4AA3FF");
+                return ParsedColors.Color("#4AA3FF");
             }
             if (type == "SUN A0 (CAPTURED BLUE SMALL)")
             {
-                return Color.Parse("#63AEFF");
+                return ParsedColors.Color("#63AEFF");
             }
             if (type == "SUN A0 (DISRUPTED BLUE SMALL)")
             {
-                return Color.Parse("#6DB6FF");
+                return ParsedColors.Color("#6DB6FF");
             }
             if (type == "SUN A0 (GLORY IMMANENCE)")
             {
-                return Color.Parse("#5AA9FF");
+                return ParsedColors.Color("#5AA9FF");
             }
             if (type == "SUN A0IV (TURBULENT BLUE SUBGIANT)")
             {
-                return Color.Parse("#7CC0FF");
+                return ParsedColors.Color("#7CC0FF");
             }
             if (type == "SUN B0 (BLUE)")
             {
-                return Color.Parse("#79BCFF");
+                return ParsedColors.Color("#79BCFF");
             }
             if (type == "SUN B0 (FRUITFUL IMMANENCE)")
             {
-                return Color.Parse("#84C4FF");
+                return ParsedColors.Color("#84C4FF");
             }
             if (type == "SUN B5 (WHITE DWARF)")
             {
-                return Color.Parse("#EAF4FF");
+                return ParsedColors.Color("#EAF4FF");
             }
             if (type == "SUN F0 (WHITE)")
             {
-                return Color.Parse("#F4F8FF");
+                return ParsedColors.Color("#F4F8FF");
             }
             if (type == "SUN G3 (PINK SMALL)")
             {
-                return Color.Parse("#FFC6DA");
+                return ParsedColors.Color("#FFC6DA");
             }
             if (type == "SUN G5 (GOLD IMMANENCE)")
             {
-                return Color.Parse("#FFD76B");
+                return ParsedColors.Color("#FFD76B");
             }
             if (type == "SUN G5 (PINK)")
             {
-                return Color.Parse("#FFB7D3");
+                return ParsedColors.Color("#FFB7D3");
             }
             if (type == "SUN G5 (YELLOW)")
             {
-                return Color.Parse("#FFE08A");
+                return ParsedColors.Color("#FFE08A");
             }
             if (type == "SUN K3 (YELLOW SMALL)")
             {
-                return Color.Parse("#FFD98A");
+                return ParsedColors.Color("#FFD98A");
             }
             if (type == "SUN K5 (ORANGE BRIGHT)")
             {
-                return Color.Parse("#FFB35A");
+                return ParsedColors.Color("#FFB35A");
             }
             if (type == "SUN K5 (RED GIANT)")
             {
-                return Color.Parse("#FF8066");
+                return ParsedColors.Color("#FF8066");
             }
             if (type == "SUN K7 (ORANGE)")
             {
-                return Color.Parse("#FFA55E");
+                return ParsedColors.Color("#FFA55E");
             }
             if (type == "SUN M0 (ORANGE RADIANT)")
             {
-                return Color.Parse("#FF9560");
+                return ParsedColors.Color("#FF9560");
             }
             if (type == "SUN O1 (BRIGHT BLUE)")
             {
-                return Color.Parse("#66B7FF");
+                return ParsedColors.Color("#66B7FF");
             }
             if (type == "SUN O1 (DIVINE IMMANENCE)")
             {
-                return Color.Parse("#73BEFF");
+                return ParsedColors.Color("#73BEFF");
             }
 
             // Fallback for compact type labels / spectral-like formats.
             var firstClassLetter = type.FirstOrDefault(c => c is >= 'A' and <= 'Z');
             switch (firstClassLetter)
             {
-                case 'O': return Color.Parse("#6FA8FF");
-                case 'B': return Color.Parse("#9CC4FF");
-                case 'A': return Color.Parse("#E9F1FF");
-                case 'F': return Color.Parse("#FFF4D6");
-                case 'G': return Color.Parse("#FFE08A");
-                case 'K': return Color.Parse("#FFB05A");
-                case 'M': return Color.Parse("#FF6B5C");
-                case 'L': return Color.Parse("#F45A46");
-                case 'T': return Color.Parse("#C84B3A");
-                case 'Y': return Color.Parse("#A74135");
+                case 'O': return ParsedColors.Color("#6FA8FF");
+                case 'B': return ParsedColors.Color("#9CC4FF");
+                case 'A': return ParsedColors.Color("#E9F1FF");
+                case 'F': return ParsedColors.Color("#FFF4D6");
+                case 'G': return ParsedColors.Color("#FFE08A");
+                case 'K': return ParsedColors.Color("#FFB05A");
+                case 'M': return ParsedColors.Color("#FF6B5C");
+                case 'L': return ParsedColors.Color("#F45A46");
+                case 'T': return ParsedColors.Color("#C84B3A");
+                case 'Y': return ParsedColors.Color("#A74135");
             }
         }
 
         if (type.Contains("BLUE") || type.Contains("TYPE O"))
         {
-            return Color.Parse("#8FB8FF");
+            return ParsedColors.Color("#8FB8FF");
         }
         if (type.Contains("TYPE B"))
         {
-            return Color.Parse("#A5C7FF");
+            return ParsedColors.Color("#A5C7FF");
         }
         if (type.Contains("WHITE") || type.Contains("TYPE A"))
         {
-            return Color.Parse("#EAF2FF");
+            return ParsedColors.Color("#EAF2FF");
         }
         if (type.Contains("TYPE F"))
         {
-            return Color.Parse("#FFF6D1");
+            return ParsedColors.Color("#FFF6D1");
         }
         if (type.Contains("YELLOW") || type.Contains("TYPE G"))
         {
-            return Color.Parse("#FFE08A");
+            return ParsedColors.Color("#FFE08A");
         }
         if (type.Contains("ORANGE") || type.Contains("TYPE K"))
         {
-            return Color.Parse("#FFB869");
+            return ParsedColors.Color("#FFB869");
         }
         if (type.Contains("RED") || type.Contains("TYPE M"))
         {
-            return Color.Parse("#FF7E6B");
+            return ParsedColors.Color("#FF7E6B");
         }
         if (type.Contains("TYPE L"))
         {
-            return Color.Parse("#FF985E");
+            return ParsedColors.Color("#FF985E");
         }
         if (type.Contains("TYPE T"))
         {
-            return Color.Parse("#D45B4A");
+            return ParsedColors.Color("#D45B4A");
         }
         if (type.Contains("TYPE Y"))
         {
-            return Color.Parse("#B3433A");
+            return ParsedColors.Color("#B3433A");
         }
         if (type.Contains("DWARF"))
         {
-            return Color.Parse("#E7F0FF");
+            return ParsedColors.Color("#E7F0FF");
         }
         if (type.Contains("CARBON"))
         {
-            return Color.Parse("#FF9A87");
+            return ParsedColors.Color("#FF9A87");
         }
 
-        return Color.Parse("#C9D8EE");
+        return ParsedColors.Color("#C9D8EE");
     }
 
     private static Color GetNullsecTrueSecColor(MapNode node)
@@ -6241,7 +6737,7 @@ public sealed partial class MapControl : Control
         var security = node.Security ?? 0.0;
         if (security > 0.0)
         {
-            return Color.Parse("#8FB0D9");
+            return ParsedColors.Color("#8FB0D9");
         }
 
         // Truesec gradient for null systems:
@@ -6249,9 +6745,9 @@ public sealed partial class MapControl : Control
         var clamped = Math.Clamp(security, -1.0, -0.1);
         var t = (-0.1 - clamped) / 0.9; // 0 at -0.1, 1 at -1.0
 
-        var orange = Color.Parse("#FF9B4A");
-        var red = Color.Parse("#D84545");
-        var purple = Color.Parse("#8D3163");
+        var orange = ParsedColors.Color("#FF9B4A");
+        var red = ParsedColors.Color("#D84545");
+        var purple = ParsedColors.Color("#8D3163");
 
         if (t < 0.55)
         {
@@ -6301,7 +6797,7 @@ public sealed partial class MapControl : Control
             return text;
         }
 
-        text = CreateMapText(name, 14, new SolidColorBrush(Color.Parse("#f1f7ff")), FontWeight.Medium);
+        text = CreateMapText(name, 14, ParsedColors.Brush("#f1f7ff"), FontWeight.Medium);
         _regionLabelCache[regionId] = text;
         return text;
     }
@@ -6326,13 +6822,13 @@ public sealed partial class MapControl : Control
         FormattedText? region = null;
         if ((ShowIndicatorRegion || (ShowEditorGrid && ShowEditorRegionLabel)) && !string.IsNullOrWhiteSpace(node.RegionName))
         {
-            region = CreateMapText(node.RegionName, regionLabelFontSize, new SolidColorBrush(Color.Parse("#E6F0FF")));
+            region = CreateMapText(node.RegionName, regionLabelFontSize, ParsedColors.Brush("#E6F0FF"));
         }
 
         FormattedText? constellation = null;
         if (ShowIndicatorConstellation && !string.IsNullOrWhiteSpace(node.ConstellationName))
         {
-            constellation = CreateMapText(node.ConstellationName, regionLabelFontSize, new SolidColorBrush(Color.Parse("#E6F0FF")));
+            constellation = CreateMapText(node.ConstellationName, regionLabelFontSize, ParsedColors.Brush("#E6F0FF"));
         }
 
         var starClass = GetStarClassDisplayValue(node);
@@ -6348,8 +6844,8 @@ public sealed partial class MapControl : Control
         const double zoneChipGap = 6.0;
         if (ShowIndicatorAnsiblexZone && IsAnsiblexZoneBadgeNode(node.Id) && TryGetAnsiblexZoneInfo(node.Id, out var ansiblexZone))
         {
-            zoneChipText = CreateMapText($"Z{ansiblexZone.Zone}", MapTypography.SecondarySize, new ImmutableSolidColorBrush(Color.Parse("#0D131D")), FontWeight.SemiBold);
-            zoneChipColor = Color.Parse(AnsiblexZones.ColorHex(ansiblexZone.Zone));
+            zoneChipText = CreateMapText($"Z{ansiblexZone.Zone}", MapTypography.SecondarySize, ParsedColors.Brush("#0D131D"), FontWeight.SemiBold);
+            zoneChipColor = ParsedColors.Color(AnsiblexZones.ColorHex(ansiblexZone.Zone));
             zoneChipWidth = zoneChipText.Width + 8;
         }
 
@@ -6573,7 +7069,7 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private static void DrawCenteredText(DrawingContext context, string message, Rect bounds)
+    private void DrawCenteredText(DrawingContext context, string message, Rect bounds)
     {
         var text = CreateMapText(
             message,
@@ -6584,7 +7080,7 @@ public sealed partial class MapControl : Control
         context.DrawText(text, origin);
     }
 
-    private static Rect GetUniverseRegionNodeRect(MapNode node, Point center, double scale = 1.0)
+    private Rect GetUniverseRegionNodeRect(MapNode node, Point center, double scale = 1.0)
     {
         var text = CreateMapText(
             node.Name,
@@ -6609,52 +7105,52 @@ public sealed partial class MapControl : Control
     {
         if (string.IsNullOrWhiteSpace(regionName))
         {
-            return Color.Parse("#7A5BAA");
+            return ParsedColors.Color("#7A5BAA");
         }
 
         var name = regionName.Trim();
         if (name.Equals("Pochven", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("Yasna Zakh", StringComparison.OrdinalIgnoreCase))
         {
-            return Color.Parse("#C44A5A");
+            return ParsedColors.Color("#C44A5A");
         }
 
         if (IsRegionNameIn(name, "The Forge", "Lonetrek", "The Citadel", "Black Rise"))
         {
-            return Color.Parse("#4B87D9"); // Caldari
+            return ParsedColors.Color("#4B87D9"); // Caldari
         }
 
         if (IsRegionNameIn(name, "Heimatar", "Metropolis", "Molden Heath"))
         {
-            return Color.Parse("#D9823B"); // Minmatar
+            return ParsedColors.Color("#D9823B"); // Minmatar
         }
 
         if (IsRegionNameIn(name, "Domain", "Tash-Murkon", "Kador", "Kor-Azor", "Devoid", "Khanid", "The Bleak Lands", "Aridia"))
         {
-            return Color.Parse("#D6B94A"); // Amarr
+            return ParsedColors.Color("#D6B94A"); // Amarr
         }
 
         if (IsRegionNameIn(name, "Essence", "Sinq Laison", "Verge Vendor", "Placid", "Solitude", "Everyshore"))
         {
-            return Color.Parse("#4FAE67"); // Gallente
+            return ParsedColors.Color("#4FAE67"); // Gallente
         }
 
         if (name.Equals("Genesis", StringComparison.OrdinalIgnoreCase))
         {
-            return Color.Parse("#D6B94A"); // Amarr override
+            return ParsedColors.Color("#D6B94A"); // Amarr override
         }
 
         if (name.Equals("Derelik", StringComparison.OrdinalIgnoreCase))
         {
-            return Color.Parse("#D9823B"); // Minmatar override
+            return ParsedColors.Color("#D9823B"); // Minmatar override
         }
 
         if (name.Equals("Exordium", StringComparison.OrdinalIgnoreCase))
         {
-            return Color.Parse("#DCE6F5"); // White override
+            return ParsedColors.Color("#DCE6F5"); // White override
         }
 
-        return Color.Parse("#7A5BAA"); // Nullsec/default
+        return ParsedColors.Color("#7A5BAA"); // Nullsec/default
     }
 
     private static bool IsRegionNameIn(string value, params string[] names)
@@ -6670,7 +7166,7 @@ public sealed partial class MapControl : Control
         return false;
     }
 
-    private static void DrawTooltip(DrawingContext context, Point anchor, string text)
+    private void DrawTooltip(DrawingContext context, Point anchor, string text)
     {
         var content = CreateMapText(
             text,
@@ -6874,7 +7370,7 @@ public sealed partial class MapControl : Control
     private void DrawJumpRangeSegments(DrawingContext context, Point center, double radius, IReadOnlyList<long> originIds)
     {
         var segments = originIds
-            .Select(id => _jumpRangeOriginColorByNodeId.TryGetValue(id, out var c) ? c : Color.Parse("#6FD7F7"))
+            .Select(id => _jumpRangeOriginColorByNodeId.TryGetValue(id, out var c) ? c : ParsedColors.Color("#6FD7F7"))
             .ToList();
         if (segments.Count == 0)
         {
@@ -6928,7 +7424,7 @@ public sealed partial class MapControl : Control
     {
         if (stepCount <= 1)
         {
-            return Color.Parse("#63D3FF");
+            return ParsedColors.Color("#63D3FF");
         }
 
         var t = Math.Clamp(stepIndex / (double)Math.Max(1, stepCount - 1), 0.0, 1.0);
@@ -6974,7 +7470,7 @@ public sealed partial class MapControl : Control
     {
         if (IntelHostileScoresByNodeId is null || !IntelHostileScoresByNodeId.TryGetValue(nodeId, out var score))
         {
-            return Color.Parse("#98A6B8");
+            return ParsedColors.Color("#98A6B8");
         }
 
         return GetIntelHostileColor(score);
@@ -7073,17 +7569,7 @@ public sealed partial class MapControl : Control
         return BlendColors(high, aboveHigh, aboveHighProgress);
     }
 
-    private static Color ParseHostileColor(string? value, string fallback)
-    {
-        try
-        {
-            return Color.Parse(value ?? fallback);
-        }
-        catch (Exception)
-        {
-            return Color.Parse(fallback);
-        }
-    }
+    private static Color ParseHostileColor(string? value, string fallback) => ParsedColors.ColorOr(value, fallback);
 
     private static void DrawIntelIcon(DrawingContext context, string iconKey, Point topLeft, double size)
     {
@@ -7131,7 +7617,7 @@ public sealed partial class MapControl : Control
         context.DrawImage(icon, src, dst);
     }
 
-    private static double DrawCountIconBadge(DrawingContext context, Bitmap? icon, int value, Point topLeft, double size, double labelFontSize = MapTypography.SecondarySize)
+    private double DrawCountIconBadge(DrawingContext context, Bitmap? icon, int value, Point topLeft, double size, double labelFontSize = MapTypography.SecondarySize)
     {
         if (icon is null)
         {
@@ -7544,6 +8030,11 @@ public sealed partial class MapControl : Control
         }
 
         var spacing = outerRadius + 2 * nodeRadius;
+        if (IsHitTestGridCurrent() && _nodeIndexById.TryGetValue(node.Id, out var selfIndex))
+        {
+            return _hitTestGrid.AnyWithin(center, spacing, _screenPositions, selfIndex) ? null : ringRadius;
+        }
+
         var spacingSquared = spacing * spacing;
         for (var i = 0; i < Graph!.Nodes.Count; i++)
         {
@@ -7618,7 +8109,7 @@ public sealed partial class MapControl : Control
     {
         var upcoming = start > now;
         var duration = FormatSovCampaignDuration(start, now);
-        var accent = upcoming ? Color.Parse("#9ACBFF") : SelectionAccent;
+        var accent = upcoming ? ParsedColors.Color("#9ACBFF") : SelectionAccent;
         var text = CreateMapText(upcoming ? $"In {duration}" : $"Live {duration}", 10,
             GetCachedBrush(accent), FontWeight.SemiBold);
         var rect = new Rect(x - text.Width / 2 - 4, bottom - text.Height - 4, text.Width + 8, text.Height + 4);
@@ -7687,7 +8178,7 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private static Rect GetCharacterPresenceRect(Point nodePoint, double nodeRadius, int count)
+    private Rect GetCharacterPresenceRect(Point nodePoint, double nodeRadius, int count)
     {
         var text = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
         var textLayout = CreateMapText(
@@ -7703,7 +8194,7 @@ public sealed partial class MapControl : Control
             height);
     }
 
-    private static void DrawCharacterPresenceBadge(DrawingContext context, Point nodePoint, double nodeRadius, int count)
+    private void DrawCharacterPresenceBadge(DrawingContext context, Point nodePoint, double nodeRadius, int count)
     {
         var text = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
         var textLayout = CreateMapText(
@@ -7713,7 +8204,7 @@ public sealed partial class MapControl : Control
         var rect = GetCharacterPresenceRect(nodePoint, nodeRadius, count);
 
         var bg = new ImmutableSolidColorBrush(GetCharacterPresenceBadgeColor(count));
-        var border = new Pen(new ImmutableSolidColorBrush(Color.Parse("#0B2A1A")), 1.0);
+        var border = new Pen(ParsedColors.Brush("#0B2A1A"), 1.0);
         context.FillRectangle(bg, rect, 4);
         context.DrawRectangle(border, rect, 4);
         context.DrawText(textLayout, new Point(
@@ -7730,7 +8221,7 @@ public sealed partial class MapControl : Control
         string? characterName)
     {
         var rect = new Rect(x, y, size, size);
-        context.FillRectangle(new ImmutableSolidColorBrush(Color.Parse("#233248")), rect, 3);
+        context.FillRectangle(ParsedColors.Brush("#233248"), rect, 3);
 
         var portrait = GetCharacterPortrait(characterId);
         if (portrait is not null)
@@ -7795,7 +8286,7 @@ public sealed partial class MapControl : Control
         int organizationId)
     {
         var rect = new Rect(x, y, size, size);
-        context.FillRectangle(new ImmutableSolidColorBrush(Color.Parse("#233248")), rect, 3);
+        context.FillRectangle(ParsedColors.Brush("#233248"), rect, 3);
         var logo = GetOrganizationLogo(category, organizationId);
         if (logo is null)
         {
@@ -8149,8 +8640,8 @@ public sealed partial class MapControl : Control
         var rect = MapOverlayLayout.Place(anchor,
             new Size(content.Width + padX * 2, content.Height + padY * 2), Bounds.Size);
 
-        context.FillRectangle(new ImmutableSolidColorBrush(Color.Parse("#D6111A28")), rect, 4);
-        context.DrawRectangle(new Pen(new ImmutableSolidColorBrush(Color.Parse("#55739A")), 1), rect, 4);
+        context.FillRectangle(ParsedColors.Brush("#D6111A28"), rect, 4);
+        context.DrawRectangle(new Pen(ParsedColors.Brush("#55739A"), 1), rect, 4);
         context.DrawText(content, new Point(rect.X + padX, rect.Y + padY));
     }
 
@@ -8224,7 +8715,7 @@ public sealed partial class MapControl : Control
 
     private static Color GetCharacterPresenceBadgeColor(int count)
     {
-        return Color.Parse("#2B8A58");
+        return ParsedColors.Color("#2B8A58");
     }
 
     private static void DrawBitmap(DrawingContext context, Bitmap icon, Point topLeft, double size)
@@ -8234,7 +8725,7 @@ public sealed partial class MapControl : Control
         context.DrawImage(icon, src, dst);
     }
 
-    private static Size MeasureHubWormholeBadge(MapNode node)
+    private Size MeasureHubWormholeBadge(MapNode node)
     {
         var hasThera = node.HubWormholeConnections.Any(c => c.HubType == WormholeHubType.Thera);
         var hasTurnur = node.HubWormholeConnections.Any(c => c.HubType == WormholeHubType.Turnur);
@@ -8246,7 +8737,7 @@ public sealed partial class MapControl : Control
         return new Size(Math.Max(14, text.Width + MapTypography.LabelPadX * 2), text.Height + MapTypography.LabelPadY * 2);
     }
 
-    private static void DrawHubWormholeBeacon(DrawingContext context, Point topLeft, MapNode node)
+    private void DrawHubWormholeBeacon(DrawingContext context, Point topLeft, MapNode node)
     {
         var hasThera = node.HubWormholeConnections.Any(c => c.HubType == WormholeHubType.Thera);
         var hasTurnur = node.HubWormholeConnections.Any(c => c.HubType == WormholeHubType.Turnur);
@@ -8347,11 +8838,51 @@ public sealed partial class MapControl : Control
     private sealed record UniverseRegionLabelLayout(int RegionId, Rect Rect, FormattedText Label, double Scale);
     private readonly record struct PlotMetrics(double OriginX, double OriginY, double Width, double Height);
 
+    private readonly record struct UniverseBaseLink(Point From, Point To, UniverseLinkBucket Bucket);
+
+    private sealed record UniverseLinkDrawing(
+        NtsEnvelope Coverage, Size PlotSize, List<(StreamGeometry Geometry, Pen Pen)> Batches);
+
+    private sealed record UniverseSecurityChunk(List<(StreamGeometry Geometry, IBrush Brush)> Fills, StreamGeometry Outline);
+
+    private readonly record struct UniverseBackgroundSlice(IList<long> Cells, IList<UniverseSecurityChunk> SecurityChunks);
+
+    private sealed class UniverseTileGeneration(double zoom) : IDisposable
+    {
+        public double Zoom { get; } = zoom;
+        public Dictionary<(int X, int Y), UniverseMapTile> Tiles { get; } = [];
+        public long Bytes { get; private set; }
+
+        public void Add((int X, int Y) key, UniverseMapTile tile)
+        {
+            Tiles.Add(key, tile);
+            Bytes += tile.Bytes;
+        }
+
+        public void Remove((int X, int Y) key)
+        {
+            var tile = Tiles[key];
+            Tiles.Remove(key);
+            Bytes -= tile.Bytes;
+            tile.Dispose();
+        }
+
+        public void Dispose()
+        {
+            foreach (var tile in Tiles.Values)
+            {
+                tile.Dispose();
+            }
+            Tiles.Clear();
+            Bytes = 0;
+        }
+    }
+
     private sealed class UniverseMapTile(RenderTargetBitmap? bitmap) : IDisposable
     {
         public RenderTargetBitmap? Bitmap { get; } = bitmap;
+        public long Bytes { get; } = bitmap is null ? 0 : (long)bitmap.PixelSize.Width * bitmap.PixelSize.Height * 4;
         public long LastUse { get; set; }
-        public long Revision { get; init; }
 
         public void Dispose() => Bitmap?.Dispose();
     }

@@ -126,6 +126,96 @@ public sealed class MapDataService : IMapDataService
 
     public async Task<MapGraph> GetUniverseGraphAsync(MapCoordinateMode coordinateMode, CancellationToken cancellationToken = default, bool includeUuaF4 = false)
     {
+        // The universe layout (SDE query + normalisation + de-overlap) never changes at runtime, so it is
+        // built once per mode and only the live overlay fields are re-applied on each refresh.
+        var key = (coordinateMode, includeUuaF4);
+        Task<MapGraph> baseTask;
+        lock (_universeBaseGraphGate)
+        {
+            if (!_universeBaseGraphs.TryGetValue(key, out baseTask!) || baseTask.IsFaulted || baseTask.IsCanceled)
+            {
+                baseTask = BuildUniverseBaseGraphAsync(coordinateMode, includeUuaF4);
+                _universeBaseGraphs[key] = baseTask;
+            }
+        }
+
+        var baseGraph = await baseTask.WaitAsync(cancellationToken);
+        return ApplyDynamicOverlays(baseGraph);
+    }
+
+    private readonly object _universeBaseGraphGate = new();
+    private readonly Dictionary<(MapCoordinateMode, bool), Task<MapGraph>> _universeBaseGraphs = new();
+
+    private async Task<MapGraph> BuildUniverseBaseGraphAsync(MapCoordinateMode coordinateMode, bool includeUuaF4)
+    {
+        var graph = await BuildUniverseGraphFromSdeAsync(coordinateMode, CancellationToken.None, includeUuaF4);
+        return new MapGraph { Nodes = graph.Nodes, Links = graph.Links, LayoutKey = new object() };
+    }
+
+    /// <summary>Copies the graph with every system node's live overlay fields refreshed from the state services.</summary>
+    internal MapGraph ApplyDynamicOverlays(MapGraph baseGraph)
+    {
+        var sovereignty = _sovCampaignStateService.Current;
+        var storms = _stormStateService.Current.EffectsBySystemId;
+        var wormholeConnections = _hubWormholeStateService.Current.ConnectionsBySystemId;
+        var sovUpgrades = _sovUpgradeStateService.CurrentBySystemId;
+        var incursions = _incursionStateService.Current.ActiveSystemIds;
+        var beacons = _pharoluxCynoBeaconStateService.CurrentSystemIds;
+        var activity = _systemActivityStateService.Current;
+
+        var nodes = new List<MapNode>(baseGraph.Nodes.Count);
+        foreach (var n in baseGraph.Nodes)
+        {
+            if (n.Id <= 0 || n.Id > int.MaxValue)
+            {
+                nodes.Add(n);
+                continue;
+            }
+
+            var id = (int)n.Id;
+            activity.KillsBySystemId.TryGetValue(id, out var kills);
+            nodes.Add(new MapNode
+            {
+                Id = n.Id,
+                Name = n.Name,
+                X = n.X,
+                Y = n.Y,
+                PositionX = n.PositionX,
+                PositionY = n.PositionY,
+                PositionZ = n.PositionZ,
+                Security = n.Security,
+                SunTypeId = n.SunTypeId,
+                StarTypeName = n.StarTypeName,
+                SpectralClass = n.SpectralClass,
+                HasJoveObservatory = n.HasJoveObservatory,
+                HasNpcStation = n.HasNpcStation,
+                IceFieldCount = n.IceFieldCount,
+                PlanetTypeIds = n.PlanetTypeIds,
+                RegionId = n.RegionId,
+                RegionName = n.RegionName,
+                ConstellationId = n.ConstellationId,
+                ConstellationName = n.ConstellationName,
+                StormEffects = storms.TryGetValue(id, out var effects) ? effects : [],
+                HubWormholeConnections = wormholeConnections.TryGetValue(id, out var wormholes) ? wormholes : [],
+                SovUpgrades = sovUpgrades.TryGetValue(id, out var upgrades) ? DecorateMiningSites(id, upgrades) : [],
+                HasActiveIncursion = incursions.Contains(id),
+                HasActiveSovCampaign = sovereignty.ActiveSystemIds.Contains(id),
+                SovCampaignScoreBias = sovereignty.ScoreBiasBySystemId.GetValueOrDefault(id),
+                SovCampaignDefenderAllianceId = sovereignty.DefenderAllianceIdBySystemId.TryGetValue(id, out var defender) ? defender : null,
+                SovCampaignStartTimeUtc = sovereignty.StartTimeBySystemId.TryGetValue(id, out var sovStart) ? sovStart : null,
+                HasPharoluxCynoBeacon = beacons.Contains(id),
+                SystemJumps = activity.JumpsBySystemId.TryGetValue(id, out var jumps) ? jumps.ShipJumps : 0,
+                ShipKills = kills?.ShipKills ?? 0,
+                PodKills = kills?.PodKills ?? 0,
+                NpcKills = kills?.NpcKills ?? 0
+            });
+        }
+
+        return new MapGraph { Nodes = nodes, Links = baseGraph.Links, LayoutKey = baseGraph.LayoutKey };
+    }
+
+    private async Task<MapGraph> BuildUniverseGraphFromSdeAsync(MapCoordinateMode coordinateMode, CancellationToken cancellationToken, bool includeUuaF4)
+    {
         var systems = await QuerySystemsAsync(null, coordinateMode, cancellationToken);
         if (!includeUuaF4)
         {

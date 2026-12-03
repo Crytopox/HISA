@@ -33,7 +33,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     public sealed class CharacterTrackingCardViewModel : INotifyPropertyChanged
     {
-        private static readonly HttpClient PortraitHttpClient = new();
+        // One shared connection pool for all image/ESI fetches from the view model.
+        private static HttpClient PortraitHttpClient => IntelPortraitHttpClient;
         private Bitmap? _portrait;
         private Bitmap? _grayscalePortrait;
         private string _name = string.Empty;
@@ -549,7 +550,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const string OverlayPlanetFilterTypeIdsKey = "Map.OverlayPlanetFilter.TypeIds";
     private const string IndicatorPlanetFilterConfiguredKey = "Map.IndicatorPlanetFilter.Configured";
     private const string OverlayPlanetFilterConfiguredKey = "Map.OverlayPlanetFilter.Configured";
-    private static readonly HttpClient PlanetTypeIconHttpClient = new();
+    private static HttpClient PlanetTypeIconHttpClient => IntelPortraitHttpClient;
     private static readonly string PlanetTypeIconCacheDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HISA",
@@ -608,6 +609,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const int MaxIntelAllianceBitmapCacheItems = 500;
     private const int MaxParallelImageRequests = 10;
     private static readonly TimeSpan OverlayAgeChipRefreshInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan OverlayAgeChipSlowRefreshInterval = TimeSpan.FromSeconds(10);
     private readonly Task _initialLoadTask;
     private readonly DispatcherTimer _miningSiteReminderTimer;
     private readonly DispatcherTimer _miningSiteAlertDispatchTimer;
@@ -2023,6 +2025,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowSovCampaignsOnMap)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSovCampaignQuickToggleVisible)));
+            UpdateSovCampaignInterest();
             ScheduleActivityCardsRebuild();
         }
     }
@@ -2043,6 +2046,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowSovCampaignsOnMap)));
+            UpdateSovCampaignInterest();
         }
     }
 
@@ -2289,7 +2293,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         get => _isSovCampaignsOverlayOpen;
         set
         {
-            if (!SetProperty(ref _isSovCampaignsOverlayOpen, value) || !value)
+            if (!SetProperty(ref _isSovCampaignsOverlayOpen, value))
+            {
+                return;
+            }
+
+            UpdateSovCampaignInterest();
+            if (!value)
             {
                 return;
             }
@@ -3272,7 +3282,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         get => _isIntelOverlayOpen;
         set
         {
-            if (!SetProperty(ref _isIntelOverlayOpen, value) || !value)
+            if (!SetProperty(ref _isIntelOverlayOpen, value))
+            {
+                return;
+            }
+
+            UpdateOverlayAgeTimer();
+            if (!value)
             {
                 return;
             }
@@ -3286,7 +3302,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         get => _isZkillmailsOverlayOpen;
         set
         {
-            if (!SetProperty(ref _isZkillmailsOverlayOpen, value) || !value)
+            if (!SetProperty(ref _isZkillmailsOverlayOpen, value))
+            {
+                return;
+            }
+
+            UpdateOverlayAgeTimer();
+            if (!value)
             {
                 return;
             }
@@ -3295,7 +3317,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task ReloadGraphAsync(bool resetSelection = true)
+    /// <summary>
+    /// Live data (storms, sov, incursions, activity...) changed: rebuild the graph's overlay fields.
+    /// The universe layout is cached by the map data service, so this skips the SDE work, missing
+    /// connection markers and settings writes that a real view change needs.
+    /// </summary>
+    private Task RefreshGraphOverlaysAsync() => ReloadGraphAsync(resetSelection: false, overlayOnly: true);
+
+    private async Task ReloadGraphAsync(bool resetSelection = true, bool overlayOnly = false)
     {
         var request = _graphLoadGate.Begin();
         var viewMode = SelectedViewMode;
@@ -3321,12 +3350,21 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 return;
             }
 
+            var layoutChanged = graph.LayoutKey is null || !ReferenceEquals(graph.LayoutKey, CurrentGraph?.LayoutKey);
             CurrentGraph = graph;
             RebuildAnsiblexLinksForView(graph);
-            await RefreshRegionMissingConnectionMarkersAsync(graph, request.Token);
-            if (!IsCurrent())
+            if (layoutChanged)
             {
-                return;
+                UpdateSovCampaignInterest();
+            }
+
+            if (!overlayOnly || layoutChanged)
+            {
+                await RefreshRegionMissingConnectionMarkersAsync(graph, request.Token);
+                if (!IsCurrent())
+                {
+                    return;
+                }
             }
             RebuildJumpRangeOverlay();
             RebuildCharacterPresenceForView();
@@ -3342,9 +3380,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 SelectedNodeId = null;
             }
             StatusText = $"Mode: {viewMode} | Coordinates: {coordinateMode} | Nodes: {graph.Nodes.Count} | Links: {graph.Links.Count}";
-            _ = _settingsService.SetAsync(ViewModeKey, viewMode);
-            _ = _settingsService.SetAsync(RegionIdKey, region?.RegionId);
-            _ = SaveSelectedRegionTokenAsync(region);
+            if (!overlayOnly)
+            {
+                _ = _settingsService.SetAsync(ViewModeKey, viewMode);
+                _ = _settingsService.SetAsync(RegionIdKey, region?.RegionId);
+                _ = SaveSelectedRegionTokenAsync(region);
+            }
         }
         catch (OperationCanceledException) when (request.Token.IsCancellationRequested)
         {
@@ -3430,7 +3471,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3470,7 +3511,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3483,7 +3524,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3496,7 +3537,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3577,7 +3618,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     {
         if (!_isInitializing)
         {
-            Dispatcher.UIThread.Post(async () => await ReloadGraphAsync(resetSelection: false));
+            Dispatcher.UIThread.Post(async () => await RefreshGraphOverlaysAsync());
         }
     }
 
@@ -3667,7 +3708,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3687,7 +3728,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             NotifyFocusedSovCampaignBindings();
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3700,6 +3741,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         SovCampaignsVisible = true;
         _focusedSovCampaignId = campaignId;
+        UpdateSovCampaignInterest();
         NotifyFocusedSovCampaignBindings();
         ScheduleActivityCardsRebuild();
         return true;
@@ -3713,8 +3755,31 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
 
         _focusedSovCampaignId = null;
+        UpdateSovCampaignInterest();
         NotifyFocusedSovCampaignBindings();
         ScheduleActivityCardsRebuild();
+    }
+
+    /// <summary>Tells the sov poller which systems are on screen and which campaign is focused, so
+    /// watched in-progress campaigns poll every 5 s and everything else polls slowly.</summary>
+    private void UpdateSovCampaignInterest()
+    {
+        var systemIds = new HashSet<int>();
+        if (ShowSovCampaignsOnMap && SelectedViewMode != MapViewMode.UniverseRegions && CurrentGraph is { } graph)
+        {
+            foreach (var node in graph.Nodes)
+            {
+                if (node.Id is > 0 and <= int.MaxValue)
+                {
+                    systemIds.Add((int)node.Id);
+                }
+            }
+        }
+
+        _sovCampaignStateService.SetInterest(
+            systemIds,
+            SovCampaignsEnabled ? _focusedSovCampaignId : null,
+            SovCampaignsEnabled && IsSovCampaignsOverlayOpen);
     }
 
     private void NotifyFocusedSovCampaignBindings()
@@ -3733,7 +3798,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ReloadGraphAsync(resetSelection: false);
+            await RefreshGraphOverlaysAsync();
         });
     }
 
@@ -3953,13 +4018,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             return 0;
         }
 
-        if (CurrentGraph is { Nodes.Count: > 0 } graph)
+        if (CurrentGraph is { Nodes.Count: > 0 } graph &&
+            BuildGraphNodeByNameLookup(graph).TryGetValue(solarSystemName, out var node))
         {
-            var node = graph.Nodes.FirstOrDefault(n => string.Equals(n.Name, solarSystemName, StringComparison.OrdinalIgnoreCase));
-            if (node is not null)
-            {
-                return node.Id;
-            }
+            return node.Id;
         }
 
         lock (_intelSnapshotsBySystemId)
@@ -7851,7 +7913,28 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         };
     }
 
-    private static Dictionary<string, MapNode> BuildGraphNodeByNameLookup(MapGraph? graph)
+    private (MapGraph Graph, Dictionary<string, MapNode> Lookup)? _graphNodeByNameCache;
+
+    /// <summary>Name→node lookup for <paramref name="graph"/>, built once per graph instance (read-only for callers).</summary>
+    private Dictionary<string, MapNode> BuildGraphNodeByNameLookup(MapGraph? graph)
+    {
+        if (graph is null)
+        {
+            return new Dictionary<string, MapNode>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var cached = _graphNodeByNameCache;
+        if (cached is { } entry && ReferenceEquals(entry.Graph, graph))
+        {
+            return entry.Lookup;
+        }
+
+        var lookup = CreateGraphNodeByNameLookup(graph);
+        _graphNodeByNameCache = (graph, lookup);
+        return lookup;
+    }
+
+    private static Dictionary<string, MapNode> CreateGraphNodeByNameLookup(MapGraph? graph)
     {
         if (graph is null || graph.Nodes.Count == 0)
         {
@@ -8170,13 +8253,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private void RefreshIntelOverlayCardAges()
     {
-        if (_intelCardsForView.Count == 0 && _zkillmailCardsForView.Count == 0)
+        if (!AreOverlayAgesVisible)
         {
             _intelOverlayAgeTimer.Stop();
             return;
         }
 
         var now = DateTime.UtcNow;
+        var youngest = TimeSpan.MaxValue;
         foreach (var card in _intelCardsForView)
         {
             var age = now - card.LastUpdatedUtc;
@@ -8184,6 +8268,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             {
                 age = TimeSpan.Zero;
             }
+
+            youngest = age < youngest ? age : youngest;
 
             var nextAge = FormatOverlayAge(age);
             if (!string.Equals(card.AgeSummary, nextAge, StringComparison.Ordinal))
@@ -8200,19 +8286,55 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 age = TimeSpan.Zero;
             }
 
+            youngest = age < youngest ? age : youngest;
             var nextAge = FormatOverlayAge(age);
             if (!string.Equals(card.AgeSummary, nextAge, StringComparison.Ordinal))
             {
                 card.AgeSummary = nextAge;
             }
         }
+
+        // Labels show seconds only during the first minute; after that they change once a minute.
+        var interval = youngest < TimeSpan.FromSeconds(60) ? OverlayAgeChipRefreshInterval : OverlayAgeChipSlowRefreshInterval;
+        if (_intelOverlayAgeTimer.Interval != interval)
+        {
+            _intelOverlayAgeTimer.Interval = interval;
+        }
     }
+
+    private bool _isMainWindowShown = true;
+
+    /// <summary>
+    /// Called by the main window when it is minimized, hidden to tray or shown again. Card ages are
+    /// only kept live while someone can see them.
+    /// </summary>
+    public void SetMainWindowShown(bool shown)
+    {
+        if (_isMainWindowShown == shown)
+        {
+            return;
+        }
+
+        _isMainWindowShown = shown;
+        UpdateOverlayAgeTimer();
+    }
+
+    private bool AreOverlayAgesVisible =>
+        _isMainWindowShown &&
+        ((IsIntelOverlayOpen && _intelCardsForView.Count > 0) ||
+         (IsZkillmailsOverlayOpen && _zkillmailCardsForView.Count > 0));
 
     private void UpdateOverlayAgeTimer()
     {
-        if (_intelCardsForView.Count > 0 || _zkillmailCardsForView.Count > 0)
+        if (AreOverlayAgesVisible)
         {
-            _intelOverlayAgeTimer.Start();
+            if (!_intelOverlayAgeTimer.IsEnabled)
+            {
+                // Catch up immediately after the overlay opens or the window is restored.
+                RefreshIntelOverlayCardAges();
+                _intelOverlayAgeTimer.Start();
+            }
+
             return;
         }
 

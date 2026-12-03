@@ -17,6 +17,14 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
     private readonly object _gate = new();
     private string[] _channels = [];
     private readonly Dictionary<string, ChannelState> _states = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan FallbackScanInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan WatcherDebounce = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan DirectoryCacheLifetime = TimeSpan.FromSeconds(30);
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly object _watcherGate = new();
+    private FileSystemWatcher? _watcher;
+    private string? _cachedDirectory;
+    private DateTime _cachedDirectoryExpiresUtc;
     private sealed class ChannelState
     {
         public FleetBoostSession? Session;
@@ -39,6 +47,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         await _io.WaitAsync(cancellationToken);
         try
         {
+            _cachedDirectory = null;
             var channels = await settings.GetAsync<string[]>(ChannelsKey, cancellationToken) ?? [];
             lock (_gate)
             {
@@ -65,6 +74,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
                 state.Files.Clear();
                 state.Status = "Starting…";
             }
+            _cachedDirectory = null;
             var directory = await ResolveDirectoryAsync(cancellationToken);
             if (directory is not null)
             {
@@ -114,12 +124,19 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await ApplySettingsAsync(stoppingToken);
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken)) await ScanOnceAsync(stoppingToken);
+            // The watcher wakes the scan as soon as a boost channel log changes; the timeout is the
+            // fallback for missed notifications and new files.
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                if (await _wake.WaitAsync(FallbackScanInterval, stoppingToken))
+                    await Task.Delay(WatcherDebounce, stoppingToken);
+                await ScanOnceAsync(stoppingToken);
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        finally { DisposeWatcher(); }
     }
 
     // Polling both discovers new files and recovers from missed filesystem notifications.
@@ -133,6 +150,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
             lock (_gate) active = _states.Where(p => p.Value.Session is not null).ToArray();
             if (active.Length == 0) return;
             var directory = await ResolveDirectoryAsync(cancellationToken);
+            if (directory is not null) EnsureWatcher(directory);
             var paths = directory is null ? [] : Directory.GetFiles(directory, "*.txt");
             foreach (var (channel, state) in active)
             {
@@ -203,6 +221,73 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
     }
 
     private async Task<string?> ResolveDirectoryAsync(CancellationToken cancellationToken)
+    {
+        // Cached briefly: scans run every couple of seconds while a session is active. Starting a
+        // session or applying settings re-resolves immediately.
+        if (_cachedDirectory is { } cached && DateTime.UtcNow < _cachedDirectoryExpiresUtc && Directory.Exists(cached))
+            return cached;
+        var resolved = await ResolveDirectoryUncachedAsync(cancellationToken);
+        _cachedDirectory = resolved;
+        _cachedDirectoryExpiresUtc = DateTime.UtcNow + DirectoryCacheLifetime;
+        return resolved;
+    }
+
+    private void EnsureWatcher(string directory)
+    {
+        lock (_watcherGate)
+        {
+            if (_watcher is not null && string.Equals(_watcher.Path, directory, StringComparison.OrdinalIgnoreCase)) return;
+            DisposeWatcherCore();
+            try
+            {
+                var watcher = new FileSystemWatcher(directory, "*.txt")
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size
+                };
+                watcher.Changed += OnWatcherEvent;
+                watcher.Created += OnWatcherEvent;
+                watcher.Renamed += OnWatcherEvent;
+                watcher.Error += (_, _) => Wake();
+                watcher.EnableRaisingEvents = true;
+                _watcher = watcher;
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Unable to watch boost logs in {Directory}; polling only", directory);
+            }
+        }
+    }
+
+    private void OnWatcherEvent(object sender, FileSystemEventArgs e)
+    {
+        var channel = ChatLogFiles.ChannelFromPath(e.FullPath);
+        if (channel is null) return;
+        bool relevant;
+        lock (_gate) relevant = _states.TryGetValue(channel, out var state) && state.Session is not null;
+        if (relevant) Wake();
+    }
+
+    private void Wake()
+    {
+        if (_wake.CurrentCount > 0) return;
+        try { _wake.Release(); } catch (SemaphoreFullException) { }
+    }
+
+    private void DisposeWatcher()
+    {
+        lock (_watcherGate) DisposeWatcherCore();
+    }
+
+    private void DisposeWatcherCore()
+    {
+        if (_watcher is null) return;
+        _watcher.EnableRaisingEvents = false;
+        _watcher.Dispose();
+        _watcher = null;
+    }
+
+    private async Task<string?> ResolveDirectoryUncachedAsync(CancellationToken cancellationToken)
     {
         var configured = await settings.GetAsync<string>("Tracking.LogsRootPath", cancellationToken);
         foreach (var root in new[] { configured, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "EVE", "logs") })

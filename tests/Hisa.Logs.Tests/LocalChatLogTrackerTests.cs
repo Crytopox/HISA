@@ -132,6 +132,6 @@ public sealed class LocalChatLogTrackerTests
         lines.AddRange(changes.Select(change =>
             $"[ {change.Timestamp} ] EVE System > Channel changed to Local : {change.System}"));
 
-        return string.Join("\r\n", lines);
+        return string.Join("\r\n", lines) + "\r\n";
     }
 }

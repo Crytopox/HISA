@@ -7,6 +7,7 @@ namespace Hisa.App;
 public partial class DebugWindow : Window
 {
     private readonly DebugWindowViewModel? _boundVm;
+    private bool _logScrollPending;
 
     public DebugWindow()
     {
@@ -19,7 +20,14 @@ public partial class DebugWindow : Window
         DataContext = vm;
         vm.Entries.CollectionChanged += OnEntriesCollectionChanged;
         vm.EsiEntries.CollectionChanged += OnEsiEntriesCollectionChanged;
+        Opened += OnOpened;
         Closed += OnClosed;
+    }
+
+    private void OnOpened(object? sender, EventArgs e)
+    {
+        Opened -= OnOpened;
+        _boundVm?.Activate();
     }
 
     private async void OnExportLogsClicked(object? sender, RoutedEventArgs e)
@@ -65,6 +73,7 @@ public partial class DebugWindow : Window
         _boundVm.Entries.CollectionChanged -= OnEntriesCollectionChanged;
         _boundVm.EsiEntries.CollectionChanged -= OnEsiEntriesCollectionChanged;
         Closed -= OnClosed;
+        _boundVm.Deactivate();
     }
 
     private void OnEntriesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -74,8 +83,21 @@ public partial class DebugWindow : Window
             return;
         }
 
-        var last = _boundVm.Entries[^1];
-        DebugLogGrid.ScrollIntoView(last, null);
+        // A batch appends many rows at once; scroll once after it lands.
+        if (_logScrollPending)
+        {
+            return;
+        }
+
+        _logScrollPending = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            _logScrollPending = false;
+            if (_boundVm is { AutoScroll: true, Entries.Count: > 0 })
+            {
+                DebugLogGrid.ScrollIntoView(_boundVm.Entries[^1], null);
+            }
+        }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private void OnEsiEntriesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)

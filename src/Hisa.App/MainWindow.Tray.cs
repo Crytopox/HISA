@@ -81,9 +81,25 @@ public partial class MainWindow
         }
 
         trayMonitor.Tick += RefreshTray;
-        desktop.Exit += (_, _) => trayMonitor.Stop();
+        desktop.Exit += (_, _) =>
+        {
+            trayMonitor.Stop();
+            DropTrayProbeConnection();
+        };
         trayMonitor.Start();
         RefreshTray(null, EventArgs.Empty);
+    }
+
+    // The probe runs every 3 s on the UI thread (never concurrently), so one session-bus connection
+    // is kept and reused; it is dropped and reopened after any failure.
+    private static Connection? _trayProbeConnection;
+    private static string? _trayProbeAddress;
+
+    private static void DropTrayProbeConnection()
+    {
+        _trayProbeConnection?.Dispose();
+        _trayProbeConnection = null;
+        _trayProbeAddress = null;
     }
 
     private static async Task<string?> GetLinuxTrayHostAsync()
@@ -91,10 +107,23 @@ public partial class MainWindow
         const string watcher = "org.kde.StatusNotifierWatcher";
         try
         {
-            if (Address.Session is not { Length: > 0 } address) return null;
-            using var connection = new Connection(address);
+            if (Address.Session is not { Length: > 0 } address)
+            {
+                DropTrayProbeConnection();
+                return null;
+            }
+
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-            await connection.ConnectAsync().AsTask().WaitAsync(timeout.Token);
+            if (_trayProbeConnection is null || _trayProbeAddress != address)
+            {
+                DropTrayProbeConnection();
+                var created = new Connection(address);
+                _trayProbeConnection = created;
+                _trayProbeAddress = address;
+                await created.ConnectAsync().AsTask().WaitAsync(timeout.Token);
+            }
+
+            var connection = _trayProbeConnection;
 
             MessageBuffer ownerMessage;
             {
@@ -123,9 +152,15 @@ public partial class MainWindow
             }).WaitAsync(timeout.Token);
             return available ? owner : null;
         }
-        catch (Exception ex) when (ex is DBusException or ConnectException or DisconnectedException or ProtocolException
+        catch (DBusException)
+        {
+            // A method error (e.g. no watcher owns the name) leaves the connection usable.
+            return null;
+        }
+        catch (Exception ex) when (ex is ConnectException or DisconnectedException or ProtocolException
             or IOException or OperationCanceledException or InvalidOperationException or System.Net.Sockets.SocketException)
         {
+            DropTrayProbeConnection();
             return null;
         }
     }

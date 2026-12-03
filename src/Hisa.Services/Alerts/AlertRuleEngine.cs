@@ -297,20 +297,28 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
         return $"{rule.Id}:{source.EventType}:{dedupe}";
     }
 
+    private static readonly TimeSpan PruneInterval = TimeSpan.FromMinutes(1);
+    private DateTime _lastEmittedPruneUtc = DateTime.MinValue;
+    private DateTime _lastCooldownPruneUtc = DateTime.MinValue;
+
     private bool TryMarkAlertEmitted(string key, DateTime now)
     {
         lock (_emittedAlertGate)
         {
             var cutoff = now - EmittedAlertRetention;
-            foreach (var expiredKey in _emittedAlertAtByKey
-                         .Where(x => x.Value < cutoff)
-                         .Select(x => x.Key)
-                         .ToList())
+            if (now - _lastEmittedPruneUtc >= PruneInterval || now < _lastEmittedPruneUtc)
             {
-                _emittedAlertAtByKey.Remove(expiredKey);
+                _lastEmittedPruneUtc = now;
+                foreach (var expiredKey in _emittedAlertAtByKey
+                             .Where(x => x.Value < cutoff)
+                             .Select(x => x.Key)
+                             .ToList())
+                {
+                    _emittedAlertAtByKey.Remove(expiredKey);
+                }
             }
 
-            if (_emittedAlertAtByKey.ContainsKey(key))
+            if (_emittedAlertAtByKey.TryGetValue(key, out var emittedAt) && emittedAt >= cutoff)
             {
                 return false;
             }
@@ -332,6 +340,18 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
     {
         lock (_cooldownGate)
         {
+            if (now - _lastCooldownPruneUtc >= PruneInterval || now < _lastCooldownPruneUtc)
+            {
+                _lastCooldownPruneUtc = now;
+                foreach (var expiredKey in _cooldownUntilByKey
+                             .Where(x => x.Value <= now)
+                             .Select(x => x.Key)
+                             .ToList())
+                {
+                    _cooldownUntilByKey.Remove(expiredKey);
+                }
+            }
+
             _cooldownUntilByKey[key] = now.AddSeconds(cooldownSeconds);
         }
     }

@@ -11,6 +11,7 @@ public sealed class StormStateService : IStormStateService
     private readonly ISdeDatabase _sdeDatabase;
     private readonly ILogger<StormStateService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private byte[]? _lastPublishedFingerprint;
     private Dictionary<long, List<long>>? _neighborsBySystemId;
 
     public StormStateService(
@@ -42,9 +43,14 @@ public sealed class StormStateService : IStormStateService
                 Centers = centers,
                 EffectsBySystemId = effectsBySystemId
             };
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new { centers, effectsBySystemId }))
+            {
+                return;
+            }
+
             StormSnapshotUpdated?.Invoke(this, Current);
 
-            _logger.LogInformation(
+            _logger.LogDebug(
                 "Storm snapshot updated. Centers: {CenterCount}, affected systems: {AffectedSystems}.",
                 centers.Count,
                 effectsBySystemId.Count);

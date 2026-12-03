@@ -95,9 +95,85 @@ public sealed class SovCampaignStateServiceTests
         Assert.Equal("Known", Assert.Single(service.Current.Campaigns).DefenderName);
     }
 
+    [Fact]
+    public async Task RefreshCampaigns_PublishesOnlyWhenDataChanges()
+    {
+        var esi = new FakeEsiPublicClient { Campaigns = [Campaign(1, 30000001, DateTimeOffset.UtcNow.AddHours(-1), 0.5)] };
+        var service = new SovCampaignStateService(esi, NullLogger<SovCampaignStateService>.Instance);
+        var published = 0;
+        service.SovCampaignSnapshotUpdated += (_, _) => published++;
+
+        await service.RefreshCampaignsAsync();
+        await service.RefreshCampaignsAsync();
+        Assert.Equal(1, published);
+
+        esi.Campaigns = [Campaign(1, 30000001, esi.Campaigns[0].StartTimeUtc, 0.6)];
+        await service.RefreshCampaignsAsync();
+        Assert.Equal(2, published);
+        Assert.Equal(3, esi.CampaignFetchCount);
+    }
+
+    [Fact]
+    public void SetInterest_RaisesOnlyOnChange()
+    {
+        var service = new SovCampaignStateService(new FakeEsiPublicClient(), NullLogger<SovCampaignStateService>.Instance);
+        var raised = 0;
+        service.InterestChanged += (_, _) => raised++;
+
+        service.SetInterest(new HashSet<int> { 1, 2 }, null);
+        service.SetInterest(new HashSet<int> { 2, 1 }, null);
+        service.SetInterest(new HashSet<int> { 2, 1 }, 5);
+        service.SetInterest(new HashSet<int> { 2, 1 }, 5, watchAllCampaigns: true);
+
+        Assert.Equal(3, raised);
+    }
+
+    [Theory]
+    [InlineData(-60, true, null, false, 5)]    // in progress and on the current map
+    [InlineData(-60, false, 7L, false, 5)]     // in progress and focused
+    [InlineData(-60, false, null, true, 5)]    // in progress and campaign list open
+    [InlineData(-60, false, null, false, 60)]  // in progress but nobody is looking
+    [InlineData(60, true, null, false, 5)]     // starts within the lead time
+    [InlineData(3600, true, 7L, true, 60)]     // starts much later
+    public void CampaignDelay_IsFastOnlyForWatchedInProgressCampaigns(
+        int startOffsetSeconds, bool onMap, long? focusedId, bool watchAll, int expectedSeconds)
+    {
+        var now = DateTimeOffset.Parse("2026-12-02T12:00:00Z");
+        var snapshot = new SovCampaignSnapshot
+        {
+            FetchedAtUtc = now,
+            Source = "test",
+            Campaigns = [Campaign(7, 30000001, now.AddSeconds(startOffsetSeconds), 0)],
+            ClaimsBySystemId = new Dictionary<int, SovSystemClaimInfo>(),
+            ActiveSystemIds = new HashSet<int>(),
+            ActiveConstellationIds = new HashSet<int>(),
+            ScoreBiasBySystemId = new Dictionary<int, double>(),
+            DefenderAllianceIdBySystemId = new Dictionary<int, long>(),
+            CampaignNextFetchAtUtc = now.AddSeconds(2)
+        };
+        var interest = onMap ? new HashSet<int> { 30000001 } : new HashSet<int> { 30000002 };
+
+        var delay = Hisa.Services.Background.SovCampaignRefreshHostedService.ComputeCampaignDelay(
+            snapshot, interest, focusedId, watchAll, now, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(60));
+
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), delay);
+    }
+
+    private static SovCampaignInfo Campaign(long id, int systemId, DateTimeOffset start, double defenderScore) => new()
+    {
+        CampaignId = id,
+        StructureId = id + 100,
+        SolarSystemId = systemId,
+        ConstellationId = 20000001,
+        EventType = "tcu_defense",
+        StartTimeUtc = start,
+        DefenderScore = defenderScore,
+        AttackersScore = 1 - defenderScore
+    };
+
     private sealed class FakeEsiPublicClient : IEsiPublicClient
     {
-        public IReadOnlyList<SovCampaignInfo> Campaigns { get; init; } = [];
+        public IReadOnlyList<SovCampaignInfo> Campaigns { get; set; } = [];
         public IReadOnlyDictionary<int, SovSystemClaimInfo> Claims { get; init; } =
             new Dictionary<int, SovSystemClaimInfo>();
         public IReadOnlyDictionary<long, string> Names { get; init; } = new Dictionary<long, string>();

@@ -32,15 +32,16 @@
       </Border>
       <ScrollViewer x:Name="FeedScroll" Grid.Row="1" Background="Transparent"
                     HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <ItemsControl x:Name="FeedList" Margin="8,6,8,8">
+        <!-- Virtualized through FeedScroll's effective viewport; cards carry the 6px gap as a bottom margin. -->
+        <ItemsControl x:Name="FeedList" Margin="8,6,8,2">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <StackPanel Spacing="6" />
+              <VirtualizingStackPanel />
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="local:XmppFeedCardVm">
-              <local:XmppFeedCardView ShowFeedActions="True"
+              <local:XmppFeedCardView Margin="0,0,0,6" ShowFeedActions="True"
                                       LinkActivated="OnCardLinkActivated"
                                       OpenMessageClick="OnOpenMessage"
                                       CopyRawClick="OnCopyRaw"

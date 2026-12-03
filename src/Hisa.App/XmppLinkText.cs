@@ -544,24 +544,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
             var messages = new List<MessageSpan>();
             var dates = new List<DateSpan>();
             var full = new StringBuilder();
-            foreach (var run in runs)
-            {
-                if (string.IsNullOrEmpty(run.Text)) continue;
-                var start = full.Length;
-                var size = run.FontSize ?? (LayoutFontSize > 1 ? LayoutFontSize : FontSize);
-                AppendRun(run.Text, run.Bold, run.Italic, run.Underline || run.Link is not null, size,
-                    run.Link, links, full, run.Foreground);
-                var length = full.Length - start;
-                if (length <= 0) continue;
-                if (!string.IsNullOrEmpty(run.SenderJid))
-                    senders.Add(new(start, length, run.SenderJid));
-                if (!string.IsNullOrEmpty(run.Action))
-                    actions.Add(new(start, length, run.Action));
-                if (run.DateRule && run.DateLabel is { Length: > 0 } label)
-                    dates.Add(new(start, label.Length, label));
-                if (run.MessageId != 0)
-                    messages.Add(new(start, length, run.MessageId, run.Highlight, run.Bar, run.Divider, run.UnreadDivider));
-            }
+            AddDocumentRuns(runs, links, senders, actions, messages, dates, full);
             _content = full.ToString();
             _parsedText = _content;
             _links = links.ToArray();
@@ -576,6 +559,71 @@ public sealed partial class XmppLinkText : SelectableTextBlock
         finally
         {
             _rebuilding = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends runs to the current document without rebuilding the existing inlines. The caller
+    /// guarantees the existing document ends at a line break, as transcript rows always do.
+    /// </summary>
+    internal void AppendDocument(IReadOnlyList<XmppTranscriptRun> extra)
+    {
+        if (Document is not { Count: > 0 } current)
+        {
+            Document = extra;
+            return;
+        }
+        if (extra.Count == 0) return;
+        _layoutRuns = null;
+        _rebuilding = true;
+        try
+        {
+            var combined = new List<XmppTranscriptRun>(current.Count + extra.Count);
+            combined.AddRange(current);
+            combined.AddRange(extra);
+            SetValue(DocumentProperty, combined);
+            var links = new List<Link>(_links);
+            var senders = new List<SenderSpan>(_senders);
+            var actions = new List<ActionSpan>(_actions);
+            var messages = new List<MessageSpan>(_messages);
+            var dates = new List<DateSpan>(_dates);
+            var full = new StringBuilder(_content);
+            AddDocumentRuns(extra, links, senders, actions, messages, dates, full);
+            _content = full.ToString();
+            _parsedText = _content;
+            _links = links.ToArray();
+            _senders = senders.ToArray();
+            _actions = actions.ToArray();
+            _messages = MergeMessages(messages);
+            _dates = dates.ToArray();
+            InvalidateVisual();
+        }
+        finally
+        {
+            _rebuilding = false;
+        }
+    }
+
+    private void AddDocumentRuns(IReadOnlyList<XmppTranscriptRun> runs, List<Link> links, List<SenderSpan> senders,
+        List<ActionSpan> actions, List<MessageSpan> messages, List<DateSpan> dates, StringBuilder full)
+    {
+        foreach (var run in runs)
+        {
+            if (string.IsNullOrEmpty(run.Text)) continue;
+            var start = full.Length;
+            var size = run.FontSize ?? (LayoutFontSize > 1 ? LayoutFontSize : FontSize);
+            AppendRun(run.Text, run.Bold, run.Italic, run.Underline || run.Link is not null, size,
+                run.Link, links, full, run.Foreground);
+            var length = full.Length - start;
+            if (length <= 0) continue;
+            if (!string.IsNullOrEmpty(run.SenderJid))
+                senders.Add(new(start, length, run.SenderJid));
+            if (!string.IsNullOrEmpty(run.Action))
+                actions.Add(new(start, length, run.Action));
+            if (run.DateRule && run.DateLabel is { Length: > 0 } label)
+                dates.Add(new(start, label.Length, label));
+            if (run.MessageId != 0)
+                messages.Add(new(start, length, run.MessageId, run.Highlight, run.Bar, run.Divider, run.UnreadDivider));
         }
     }
 

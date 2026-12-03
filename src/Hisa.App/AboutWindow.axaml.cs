@@ -1,5 +1,6 @@
 using System.Net.Http;
 using Avalonia.Controls;
+using Avalonia.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -15,6 +16,20 @@ public partial class AboutWindow : Window
     private static readonly HttpClient PortraitHttpClient = new();
     private readonly GitHubUpdateService _updateService;
     private bool _authorPortraitLoaded;
+    // The 1 MB source logo is drawn at 96 DIP (and 72 DIP as the portrait fallback): decode it once,
+    // at 2x the larger size, and share it between both images and every About window.
+    private static readonly Lazy<Bitmap?> Logo = new(() =>
+    {
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri("avares://HISA/Assets/HISA-Logo.png"));
+            return Bitmap.DecodeToWidth(stream, 192, BitmapInterpolationMode.HighQuality);
+        }
+        catch
+        {
+            return null;
+        }
+    });
 
     public AboutWindow() : this(new GitHubUpdateService())
     {
@@ -23,6 +38,8 @@ public partial class AboutWindow : Window
     public AboutWindow(GitHubUpdateService updateService)
     {
         InitializeComponent();
+        LogoImage.Source = Logo.Value;
+        AuthorPortraitImage.Source = Logo.Value;
         _updateService = updateService;
         VersionTextBlock.Text = $"Version {GitHubUpdateService.GetCurrentVersionText()}";
         Opened += async (_, _) =>

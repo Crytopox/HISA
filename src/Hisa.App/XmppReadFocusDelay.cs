@@ -11,6 +11,9 @@ internal sealed class XmppReadFocusDelay
     private object? _target;
     private long _started;
 
+    /// <summary>Rows seen while focused that are still counting down; they are marked even after focus leaves.</summary>
+    public bool HasPendingRows => _pending.Count > 0;
+
     public bool HasDueRows => _pending.Values.Any(row => Stopwatch.GetElapsedTime(row.Started) >= Delay);
 
     public bool Update(object? target)

@@ -17,6 +17,11 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
     public const string PortraitClientName = "eve-character-portraits";
     public sealed record CachedIdentity(EveCharacterIdentity Identity, DateTimeOffset Expires, string? ETag);
     private readonly ConcurrentDictionary<string,CachedIdentity> names = new();
+    private readonly ConcurrentDictionary<string,string> keysByName = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan PersistInterval = TimeSpan.FromSeconds(30);
+    private readonly CancellationTokenSource disposing = new();
+    private int persistDirty, persistWriterActive;
+    private DateTimeOffset lastPersistUtc = DateTimeOffset.MinValue;
     private readonly ConcurrentDictionary<string,(byte[]? Bytes,DateTimeOffset Expires)> portraits = new();
     private readonly ConcurrentDictionary<string,SemaphoreSlim> gates = new();
     private readonly SemaphoreSlim requests = new(4,4), persistence = new(1,1);
@@ -56,11 +61,11 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
                     identity = new(server,characterId,name,"Resolved");
                 }
                 var entry = new CachedIdentity(identity,expires,response.Headers.ETag?.ToString() ?? cached?.ETag);
-                if (response.Headers.CacheControl?.NoStore != true) { names[key]=entry; await PersistAsync(cancellationToken); }
+                if (response.Headers.CacheControl?.NoStore != true) { Remember(key,entry); await PersistAsync(cancellationToken); }
                 return identity;
             } catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or KeyNotFoundException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested) {
                 var identity = Fallback(cached,server,characterId,cached?.Identity.Name is null?"Name unavailable (offline or ESI error)":"Name unavailable; cached data retained");
-                names[key] = new(identity,DateTimeOffset.UtcNow.AddMinutes(1),cached?.ETag); return identity;
+                Remember(key, new(identity,DateTimeOffset.UtcNow.AddMinutes(1),cached?.ETag)); return identity;
             }
             finally {requests.Release();}
         } finally {gate.Release();}
@@ -70,13 +75,10 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
         var name = characterName?.Trim() ?? "";
         if (name.Length == 0) return null;
         await LoadAsync(cancellationToken);
-        foreach (var entry in names.Values)
-        {
-            if (entry.Identity.Name is { } cached &&
-                cached.Equals(name, StringComparison.OrdinalIgnoreCase) &&
-                entry.Identity.CharacterId > 0)
-                return entry.Identity.CharacterId;
-        }
+        if (keysByName.TryGetValue(name, out var knownKey) && names.TryGetValue(knownKey, out var entry) &&
+            entry.Identity.Name is { } cached && cached.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+            entry.Identity.CharacterId > 0)
+            return entry.Identity.CharacterId;
         if (DateTimeOffset.UtcNow.UtcTicks < Interlocked.Read(ref retryUntil)) return null;
         await requests.WaitAsync(cancellationToken);
         try
@@ -98,7 +100,7 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
                 if (id <= 0 || string.IsNullOrWhiteSpace(resolvedName)) continue;
                 if (!resolvedName.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
                 var key = $"tranquility:{id}";
-                names[key] = new(new("tranquility", id, resolvedName, "Resolved"), DateTimeOffset.UtcNow.AddDays(1), null);
+                Remember(key, new(new("tranquility", id, resolvedName, "Resolved"), DateTimeOffset.UtcNow.AddDays(1), null));
                 await PersistAsync(cancellationToken);
                 return id;
             }
@@ -142,12 +144,62 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
     private async Task LoadAsync(CancellationToken ct)
     {
         await persistence.WaitAsync(ct);
-        try {if (!loaded) {var saved=await settings.GetAsync<Dictionary<string,CachedIdentity>>("eve.character-identities.v1",ct);if(saved is not null)foreach(var pair in saved)names.TryAdd(pair.Key,pair.Value);loaded=true;}}
+        try {if (!loaded) {var saved=await settings.GetAsync<Dictionary<string,CachedIdentity>>("eve.character-identities.v1",ct);if(saved is not null)foreach(var pair in saved)if(names.TryAdd(pair.Key,pair.Value))IndexName(pair.Key,pair.Value);loaded=true;}}
         finally {persistence.Release();}
     }
-    private async Task PersistAsync(CancellationToken ct)
+    private void Remember(string key, CachedIdentity entry)
     {
-        await persistence.WaitAsync(ct);try {await settings.SetAsync("eve.character-identities.v1",names.ToDictionary(p=>p.Key,p=>p.Value),ct);}finally{persistence.Release();}
+        names[key] = entry;
+        IndexName(key, entry);
+    }
+
+    private void IndexName(string key, CachedIdentity entry)
+    {
+        if (entry.Identity.Name is { Length: > 0 } name && entry.Identity.CharacterId > 0) keysByName[name] = key;
+    }
+
+    // Serializing every identity on each lookup is expensive, so writes are coalesced: the first
+    // change after a quiet period is written right away, later ones at most every 30 s, and any
+    // pending change is flushed on dispose (shutdown).
+    private Task PersistAsync(CancellationToken ct)
+    {
+        Volatile.Write(ref persistDirty, 1);
+        if (Interlocked.CompareExchange(ref persistWriterActive, 1, 0) != 0) return Task.CompletedTask;
+        var wait = lastPersistUtc + PersistInterval - DateTimeOffset.UtcNow;
+        if (wait <= TimeSpan.Zero) return RunPersistWriterAsync(TimeSpan.Zero);
+        _ = RunPersistWriterAsync(wait);
+        return Task.CompletedTask;
+    }
+
+    private async Task RunPersistWriterAsync(TimeSpan delay)
+    {
+        try
+        {
+            if (delay > TimeSpan.Zero) await Task.Delay(delay, disposing.Token);
+            await WritePersistedAsync(disposing.Token);
+        }
+        catch (OperationCanceledException) when (disposing.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            logger?.LogDebug(ex, "Unable to persist character identities.");
+        }
+        finally
+        {
+            Volatile.Write(ref persistWriterActive, 0);
+        }
+        if (Volatile.Read(ref persistDirty) == 1 && !disposing.IsCancellationRequested) _ = PersistAsync(CancellationToken.None);
+    }
+
+    private async Task WritePersistedAsync(CancellationToken ct)
+    {
+        await persistence.WaitAsync(ct);
+        try
+        {
+            Volatile.Write(ref persistDirty, 0);
+            lastPersistUtc = DateTimeOffset.UtcNow;
+            await settings.SetAsync("eve.character-identities.v1",names.ToDictionary(p=>p.Key,p=>p.Value),ct);
+        }
+        finally{persistence.Release();}
     }
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
@@ -184,6 +236,13 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
 
     public void Dispose()
     {
+        if (disposing.IsCancellationRequested) return;
+        disposing.Cancel();
+        if (Volatile.Read(ref persistDirty) == 1)
+        {
+            try { WritePersistedAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+            catch (Exception ex) { logger?.LogDebug(ex, "Unable to flush character identities on shutdown."); }
+        }
         http.Dispose();
         portraitHttp.Dispose();
     }

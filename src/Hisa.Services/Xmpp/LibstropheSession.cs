@@ -79,7 +79,10 @@ internal sealed class LibstropheSession : IDisposable
         if (!Disconnected) Native.xmpp_hisa_abort(_connection);
     }
 
-    public void Poll() => Native.xmpp_run_once(_context, new CULong(35));
+    public void Poll() => Poll(35);
+
+    /// <summary>Runs one libstrophe pass, waiting up to <paramref name="timeoutMs"/> for socket activity.</summary>
+    public void Poll(int timeoutMs) => Native.xmpp_run_once(_context, new CULong((uint)Math.Max(0, timeoutMs)));
 
     public void Send(XElement stanza)
     {

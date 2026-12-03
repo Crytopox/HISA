@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Hisa.Core.Models;
 using Hisa.Rendering.Controls;
 using Xunit.Abstractions;
@@ -13,7 +15,7 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
     // Run with HISA_PROFILE_UNIVERSE=1. The node and link counts match the bundled SDE.
     [AvaloniaFact]
     [Trait("Category", "ManualPerformance")]
-    public void ProfileFullSizeUniverse()
+    public async Task ProfileFullSizeUniverse()
     {
         if (Environment.GetEnvironmentVariable("HISA_PROFILE_UNIVERSE") != "1")
         {
@@ -22,13 +24,14 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
 
         var graph = CreateFullSizeGraph();
         foreach (var scaling in new[] { 1.0, 2.0 })
-        foreach (var zoom in new[] { 0.4, 12.0 })
+        foreach (var zoom in new[] { 1.0, 12.0 })
+        foreach (var background in new[] { MapNodeColorMode.None, MapNodeColorMode.Security })
         {
             var map = new MapControl
             {
                 Graph = graph,
                 ViewMode = MapViewMode.Universe,
-                NodeBackgroundColorMode = MapNodeColorMode.None,
+                NodeBackgroundColorMode = background,
                 EnableLinkAnimations = true,
                 EnableIntelRingAnimations = true,
                 IntelHostileScoresByNodeId = graph.Nodes
@@ -41,27 +44,71 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
             map.Measure(new Size(1280, 720));
             map.Arrange(new Rect(0, 0, 1280, 720));
             map.ZoomBy(zoom);
+            using var pointer = new Pointer(1, PointerType.Mouse, true);
+            var properties = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.Other);
             using var target = new RenderTargetBitmap(
-                new PixelSize((int)(1280 * scaling), (int)(720 * scaling)),
-                new Vector(96 * scaling, 96 * scaling));
+                new PixelSize((int)(1280 * scaling), (int)(720 * scaling)));
             void Draw()
             {
                 using var context = target.CreateDrawingContext(true);
+                using var deviceScale = context.PushTransform(Matrix.CreateScale(scaling, scaling));
                 map.Render(context);
             }
 
             var watch = Stopwatch.StartNew();
             Draw();
             var firstFrame = watch.ElapsedMilliseconds;
-            Thread.Sleep(180);
-            watch.Restart();
-            for (var i = 0; i < 100 && map.UniverseBakeTimerActive; i++)
+            if (background != MapNodeColorMode.None)
             {
-                map.OnUniverseIdleBakeTick();
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    return map.HasVoronoiGeometry;
+                }, TimeSpan.FromMinutes(2)), "The full-size background geometry did not load.");
+                Draw();
             }
+
+            async Task SettleTiles()
+            {
+                await Task.Delay(180);
+                for (var i = 0; i < 100 && map.UniverseBakeTimerActive; i++)
+                {
+                    map.OnUniverseIdleBakeTick();
+                }
+            }
+
+            watch.Restart();
+            await SettleTiles();
             var tileBuild = watch.ElapsedMilliseconds;
             var builtTiles = map.UniverseCachedTileCount;
             var cachedMiB = map.UniverseCachedBitmapBytes / (1024.0 * 1024.0);
+
+            string ProfileZoom(double delta)
+            {
+                var frames = new double[12];
+                var anchor = new Point(640, 360);
+                var startZoom = map.GetViewportState().Zoom;
+                for (var i = 0; i < frames.Length; i++)
+                {
+                    var start = Stopwatch.GetTimestamp();
+                    // Measure one routed wheel event and one frame, without pumping the headless compositor.
+                    map.RaiseEvent(new PointerWheelEventArgs(
+                        map, pointer, map, anchor, (ulong)Environment.TickCount64, properties, KeyModifiers.None, new Vector(0, delta)));
+                    Draw();
+                    frames[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                }
+
+                Assert.True(delta > 0 ? map.GetViewportState().Zoom > startZoom : map.GetViewportState().Zoom < startZoom);
+                Array.Sort(frames);
+                var median = (frames[frames.Length / 2 - 1] + frames[frames.Length / 2]) / 2;
+                var p95 = frames[(int)Math.Ceiling(frames.Length * 0.95) - 1];
+                return $"median={median:0.00}ms/p95={p95:0.00}ms";
+            }
+
+            var zoomIn = ProfileZoom(1);
+            await SettleTiles();
+            var zoomOut = ProfileZoom(-1);
+            await SettleTiles();
 
             watch.Restart();
             var panFrames = new List<long>();
@@ -81,19 +128,7 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
             var panP95 = panFrames[(int)Math.Floor((panFrames.Count - 1) * 0.95)];
             var panFallbacks = map.UniverseBaseFallbackCount;
 
-            watch.Restart();
-            for (var i = 0; i < 10; i++)
-            {
-                map.ZoomBy(1.1);
-                Draw();
-            }
-            var continuousZoom = watch.ElapsedMilliseconds;
-
-            Thread.Sleep(180);
-            for (var i = 0; i < 100 && map.UniverseBakeTimerActive; i++)
-            {
-                map.OnUniverseIdleBakeTick();
-            }
+            await SettleTiles();
             watch.Restart();
             var buildsBeforeIdle = map.UniverseTileBuildCount;
             for (var i = 0; i < 30; i++)
@@ -102,10 +137,10 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
             }
             var animatedFrames = watch.ElapsedMilliseconds;
             output.WriteLine(
-                $"scale={scaling} zoom={zoom}: first={firstFrame}ms, " +
+                $"scale={scaling} zoom={zoom} background={background}: first={firstFrame}ms, " +
                 $"tiles={builtTiles}/{tileBuild}ms/{cachedMiB:0.0}MiB, pan60={longPan}ms/p95={panP95}ms, " +
-                $"zoom10={continuousZoom}ms, overlay30={animatedFrames}ms, " +
-                $"pan fallback tiles={panFallbacks}, idle tile builds={map.UniverseTileBuildCount - buildsBeforeIdle}, " +
+                $"zoom in {zoomIn}, zoom out {zoomOut}, overlay30={animatedFrames}ms, " +
+                $"pan fallback draws={panFallbacks}, idle tile builds={map.UniverseTileBuildCount - buildsBeforeIdle}, " +
                 $"timer active={map.UniverseBakeTimerActive}");
         }
     }
