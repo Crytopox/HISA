@@ -9,12 +9,10 @@ internal readonly record struct UniversePlacedLabel(long NodeId, Point Origin, R
 internal static class UniverseLabelPlacement
 {
     private const double CellSize = 64;
-    private const double ScreenMargin = 2;
 
     internal static IReadOnlyList<UniversePlacedLabel> Place(
         IReadOnlyList<UniverseLabelCandidate> candidates,
         IReadOnlyList<UniverseNodeObstacle> nodes,
-        Rect viewport,
         int budget,
         IReadOnlyList<Rect>? reservedRects = null)
     {
@@ -48,11 +46,9 @@ internal static class UniverseLabelPlacement
                 var position = new Point(side < 2 ? xRight : xLeft,
                     side % 2 == 0 ? yBelow : yAbove);
                 var rect = new Rect(position, candidate.Size);
-                if (rect.Left < viewport.Left + ScreenMargin ||
-                    rect.Top < viewport.Top + ScreenMargin ||
-                    rect.Right > viewport.Right - ScreenMargin ||
-                    rect.Bottom > viewport.Bottom - ScreenMargin ||
-                    IntersectsExisting(rect))
+                // Labels keep their standard side near screen edges and are simply clipped;
+                // only overlap with other labels, nodes or badges moves them.
+                if (IntersectsExisting(rect))
                 {
                     continue;
                 }

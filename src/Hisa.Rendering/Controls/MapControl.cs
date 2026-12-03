@@ -4016,7 +4016,7 @@ public sealed partial class MapControl : Control
             reservedRects.AddRange(sovBadgeBounds);
         }
 
-        foreach (var placement in UniverseLabelPlacement.Place(candidates, obstacles, bounds, budget, reservedRects))
+        foreach (var placement in UniverseLabelPlacement.Place(candidates, obstacles, budget, reservedRects))
         {
             if (_nodeById.TryGetValue(placement.NodeId, out var node))
             {
