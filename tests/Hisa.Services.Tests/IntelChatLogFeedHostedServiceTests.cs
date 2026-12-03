@@ -649,11 +649,12 @@ public class IntelChatLogFeedHostedServiceTests
             [new List<string> { "Askulen Akasa Soikutsu", "Askulen", "Akasa", "Soikutsu", "C1-C3", "0314227", "not a pilot" }, CancellationToken.None])!;
         var names = await task;
 
-        Assert.Equal(["Askulen Akasa Soikutsu", "0314227"], names);
+        // Every exact match comes back; the parser's longest-match picks between overlapping spans.
+        Assert.Equal(["Askulen Akasa Soikutsu", "Askulen", "Akasa", "Soikutsu", "0314227"], names);
     }
 
     [Fact]
-    public async Task ResolveReportedCharacterNamesAsync_DropsKnownShipHullNames()
+    public async Task ParseIntelReportAsync_LoneHullNamesStayShipsEvenWhenEsiKnowsThem()
     {
         var service = new IntelChatLogFeedHostedService(
             new NoopSettingsService(),
@@ -663,17 +664,21 @@ public class IntelChatLogFeedHostedServiceTests
                 """),
             NullLogger<IntelChatLogFeedHostedService>.Instance);
         ApplyShipMaps(service);
+        var systems = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["D-P1EH"] = 1 };
+        var shipClasses = (Dictionary<string, IntelShipClass>)typeof(IntelChatLogFeedHostedService)
+            .GetField("_shipClassByName", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(service)!;
+        typeof(IntelChatLogFeedHostedService).GetField("_messageParser", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(service, new Hisa.Logs.IntelChatLogs.IntelChatMessageParser(systems, shipClasses));
 
-        var method = typeof(IntelChatLogFeedHostedService).GetMethod(
-            "ResolveReportedCharacterNamesAsync",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        var method = typeof(IntelChatLogFeedHostedService).GetMethod("ParseIntelReportAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var task = (Task<IntelChatReport>)method.Invoke(service,
+            [DateTime.UtcNow, "Intel", "Scout", "D-P1EH  Astero  Askulen Akasa Soikutsu  Nyx", "test", CancellationToken.None, false, null])!;
+        var report = await task;
 
-        var task = (Task<IReadOnlyList<string>>)method!.Invoke(service,
-            [new List<string> { "Astero", "Askulen Akasa Soikutsu", "Nyx" }, CancellationToken.None])!;
-        var names = await task;
-
-        Assert.Equal(["Askulen Akasa Soikutsu"], names);
+        Assert.Equal(["Askulen Akasa Soikutsu"], report.ReportedHostileNames);
+        Assert.Contains("Astero", report.ReportedShipNames, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Nyx", report.ReportedShipNames, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(2, report.ReportedHostileCount);
     }
 
     [Fact]

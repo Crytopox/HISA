@@ -84,29 +84,6 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
     private Dictionary<string, int> _shipTypeIdByName = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<int, IntelShipClass> _shipClassByTypeId = [];
     private Dictionary<int, string> _shipNameByTypeId = [];
-    private static readonly IReadOnlyDictionary<string, string> ShipAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["kiki"] = "kikimora",
-        ["iki"] = "ikitursa",
-        ["stileto"] = "stiletto",
-        ["stilleto"] = "stiletto",
-        ["stilletto"] = "stiletto",
-        ["pod"] = "capsule",
-        ["exeq"] = "exequror",
-        ["cerb"] = "cerberus",
-        ["retri"] = "retribution",
-        ["sythe"] = "scythe",
-        ["trasher"] = "thrasher",
-        ["porp"] = "porpoise",
-        ["bni"] = "brutix navy issue",
-        ["eni"] = "exequror navy issue",
-        ["bc"] = "battlecruiser",
-        ["bs"] = "battleship",
-        ["jf"] = "jump freighter",
-        ["hictor"] = "heavy interdiction cruiser",
-        ["hac"] = "heavy assault cruiser",
-        ["fax"] = "force auxiliary"
-    };
     private IntelChatMessageParser? _messageParser;
     private bool _enabled = true;
     private bool _zkillEnabled = true;
@@ -202,7 +179,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         await LoadSettingsAsync(stoppingToken);
         _systemIdByName = await LoadSystemNameMapAsync(stoppingToken);
         (_shipClassByName, _shipTypeIdByName, _shipClassByTypeId, _shipNameByTypeId) = await LoadShipMapsAsync(stoppingToken);
-        _messageParser = new IntelChatMessageParser(_systemIdByName, _shipClassByName, ShipAliases);
+        _messageParser = new IntelChatMessageParser(_systemIdByName, _shipClassByName, IntelShipAliases.Default);
         if (_enabled && _zkillEnabled)
         {
             await InitializeZkillSequenceAsync(stoppingToken);
@@ -873,7 +850,8 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         }
 
         ChannelMessageReceived?.Invoke(this, report);
-        if (report.Systems.Count == 0 || IsIgnoredIntelMessage(work.Message))
+        // Questions ("0-6VZ5 status?") and trade ads stay in history but never refresh the map.
+        if (report.Systems.Count == 0 || report.IsQuery || IsIgnoredIntelMessage(work.Message))
         {
             return false;
         }
@@ -967,7 +945,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 continue;
             }
 
-            if (ShipAliases.TryGetValue(key, out var canonical))
+            if (IntelShipAliases.Default.TryGetValue(key, out var canonical))
             {
                 key = canonical;
             }
@@ -1039,9 +1017,27 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             ? parsed.Systems.ToHashSet(StringComparer.OrdinalIgnoreCase)
             : (linkedData?.Systems?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         // Character names only matter for reports placed on the map, so skip ESI without a system.
-        var reportedHostileNames = parsed.IsClear || mergedSystems.Count == 0
+        var confirmedCharacterNames = parsed.IsClear || parsed.IsQuery || mergedSystems.Count == 0
             ? (IReadOnlyList<string>)[]
             : await ResolveReportedCharacterNamesAsync(parsed.HostileNameCandidates, cancellationToken);
+        // Re-read the line with the ESI-confirmed names, so a confirmed pilot such as
+        // "Golem 2" claims its words before ships and counts are read.
+        if (_messageParser is not null)
+        {
+            parsed = _messageParser.Interpret(parsed, confirmedCharacterNames);
+        }
+        else
+        {
+            parsed = new IntelParseResult
+            {
+                MessageText = parsed.MessageText, Systems = parsed.Systems, ShipClasses = parsed.ShipClasses,
+                ShipNames = parsed.ShipNames, Alerts = parsed.Alerts, HostileNames = [], HostileNameCandidates = [],
+                IsClear = parsed.IsClear, IsQuery = parsed.IsQuery, HostileCount = parsed.ExplicitHostileCount,
+                ExplicitHostileCount = parsed.ExplicitHostileCount
+            };
+        }
+
+        var reportedHostileNames = parsed.HostileNames;
         var mergedShipNames = parsed.ShipNames.ToList();
         var mergedFriendlyShipNames = new List<string>();
         if (linkedData is not null)
@@ -1070,9 +1066,19 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
         var reportedShipTypeIds = ResolveShipTypeIds(mergedShipNames);
         var reportedFriendlyShipTypeIds = ResolveShipTypeIds(mergedFriendlyShipNames);
+        // The parser's count already folds in pilots, "+N", "=N" and ship counts; linked
+        // d-scan ships can only raise it.
         var hostileCount = parsed.IsClear
             ? 0
-            : Math.Max(parsed.ExplicitHostileCount, Math.Max(reportedHostileNames.Count, Math.Max(mergedShipNames.Count, mergedShipClasses.Count)));
+            : Math.Max(parsed.HostileCount, Math.Max(reportedHostileNames.Count, mergedShipNames.Count));
+        var reportedPilotShips = parsed.PilotShips
+            .Select(x => new IntelPilotShip
+            {
+                PilotName = x.PilotName,
+                ShipName = x.ShipName,
+                ShipTypeId = ResolveShipTypeIds([x.ShipName]) is [var typeId, ..] ? typeId : null
+            })
+            .ToList();
         return new IntelChatReport
         {
             IsHistorical = isHistorical,
@@ -1091,7 +1097,9 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             ReportedFriendlyShipClasses = mergedFriendlyShipClasses,
             Alerts = parsed.Alerts,
             ReportedHostileNames = reportedHostileNames,
+            ReportedPilotShips = reportedPilotShips,
             IsClear = parsed.IsClear,
+            IsQuery = parsed.IsQuery,
             ReportedHostileCount = hostileCount,
             Killmail = null
         };
@@ -1173,21 +1181,14 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             }
         }
 
-        var exactMatches = normalizedCandidates
+        // Every exact character match is returned. IntelChatMessageParser.Interpret takes
+        // the longest confirmed span at each position ("Zich Masor" over "Zich") and
+        // decides when a lone hull word such as "Nyx" is a pilot or the ship.
+        return normalizedCandidates
             .Select(candidate => _characterNameResolutionCache.TryGetValue(candidate, out var cached) ? cached.CanonicalName : null)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Cast<string>()
-            .Where(name => !IsKnownShipTypeName(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        // The candidate generator deliberately includes one-, two-, and three-word
-        // spans. When ESI says both "Zich Masor" and "Zich" are real characters,
-        // the shorter result is part of the reported full name, not another hostile.
-        return exactMatches
-            .Where(name => !exactMatches.Any(other =>
-                !string.Equals(name, other, StringComparison.OrdinalIgnoreCase) &&
-                ContainsWholeName(other, name)))
             .ToList();
     }
 
@@ -1210,26 +1211,6 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         {
             _characterNameResolutionCache.Clear();
         }
-    }
-
-    private static bool ContainsWholeName(string longerName, string shorterName)
-    {
-        var longerParts = longerName.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var shorterParts = shorterName.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (shorterParts.Length >= longerParts.Length)
-        {
-            return false;
-        }
-
-        for (var start = 0; start <= longerParts.Length - shorterParts.Length; start++)
-        {
-            if (shorterParts.Select((part, index) => string.Equals(part, longerParts[start + index], StringComparison.OrdinalIgnoreCase)).All(x => x))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private IReadOnlyList<IntelShipClass> ResolveShipClasses(IReadOnlyList<string> shipNames)
@@ -1507,11 +1488,6 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         };
     }
 
-    private bool IsKnownShipTypeName(string name)
-    {
-        return TryGetKnownShipType(name, out _, out _);
-    }
-
     private bool TryGetKnownShipType(string name, out int typeId, out IntelShipClass shipClass)
     {
         typeId = 0;
@@ -1522,7 +1498,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             return false;
         }
 
-        if (ShipAliases.TryGetValue(key, out var canonical))
+        if (IntelShipAliases.Default.TryGetValue(key, out var canonical))
         {
             key = canonical;
         }

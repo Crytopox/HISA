@@ -4496,7 +4496,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                     {
                         var hostileCards = FilterMovedResolvedHostiles(
                             g.Key,
-                            BuildIntelHostileCards(x.Report.ReportedHostileNames, x.Report.ReportedShipNames, x.Report.ReportedShipTypeIds, x.Report.ShipClasses),
+                            BuildIntelHostileCards(x.Report.ReportedHostileNames, x.Report.ReportedShipNames, x.Report.ReportedShipTypeIds, x.Report.ShipClasses, pilotShips: x.Report.ReportedPilotShips),
                             latestHistorySystemByCharacterId);
                         if (x.Report.ReportedHostileNames.Count > 0 && hostileCards.Count == 0)
                         {
@@ -7124,7 +7124,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                     var shipBadgeColors = GetThreatBadgeColors(maxShipTier / 8.0);
                     var hostileScore = Math.Max(0, r.ReportedHostileCount > 0 ? r.ReportedHostileCount : r.ReportedHostileNames.Count);
                     var hostileBadgeColors = GetHostileBadgeColors(hostileScore);
-                    var hostileCards = BuildIntelHostileCards(r.ReportedHostileNames, r.ReportedShipNames, r.ReportedShipTypeIds, r.ShipClasses, applyCachedIdentityData: false);
+                    var hostileCards = BuildIntelHostileCards(r.ReportedHostileNames, r.ReportedShipNames, r.ReportedShipTypeIds, r.ShipClasses, applyCachedIdentityData: false, pilotShips: r.ReportedPilotShips);
                     var shipsSummary = BuildIntelShipsSummary(r.ReportedShipNames, r.ReportedShipTypeIds, r.ShipClasses);
                     var friendlyShipsSummary = BuildIntelShipsSummary(
                         r.ReportedFriendlyShipNames,
@@ -7505,7 +7505,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         IReadOnlyList<string> shipNames,
         IReadOnlyList<int> shipTypeIds,
         IReadOnlyList<IntelShipClass> shipClasses,
-        bool applyCachedIdentityData = true)
+        bool applyCachedIdentityData = true,
+        IReadOnlyList<IntelPilotShip>? pilotShips = null)
     {
         var names = hostilePilotNames
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -7527,13 +7528,33 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             .ToList();
 
         var result = new List<IntelOverlayHostileCard>(names.Count);
+        // Unpaired pilots take ships by list position; this counts only those pilots.
+        var unpairedIndex = 0;
         for (var i = 0; i < names.Count; i++)
         {
-            var shipClass = rankedShipClasses[Math.Min(i, rankedShipClasses.Count - 1)];
-            var shipName = shipNamesExpanded.Count > 0
-                ? shipNamesExpanded[Math.Min(i, shipNamesExpanded.Count - 1)]
-                : ShipClassToDisplayName(shipClass);
-            var shipTypeId = shipTypeIds.Count > 0 ? shipTypeIds[Math.Min(i, shipTypeIds.Count - 1)] : (int?)null;
+            IntelShipClass shipClass;
+            string shipName;
+            int? shipTypeId;
+            var pair = pilotShips?.FirstOrDefault(p => string.Equals(p.PilotName, names[i], StringComparison.OrdinalIgnoreCase));
+            if (pair is not null)
+            {
+                // The report tied this ship to this pilot: "Pilot (Sabre)" or "Pilot  Sabre*".
+                var shipIndex = shipNamesExpanded.FindIndex(x => string.Equals(x, pair.ShipName, StringComparison.OrdinalIgnoreCase));
+                shipClass = shipIndex >= 0 && shipClasses.Count == shipNamesExpanded.Count
+                    ? shipClasses[shipIndex]
+                    : rankedShipClasses[0];
+                shipName = pair.ShipName;
+                shipTypeId = pair.ShipTypeId;
+            }
+            else
+            {
+                var k = unpairedIndex++;
+                shipClass = rankedShipClasses[Math.Min(k, rankedShipClasses.Count - 1)];
+                shipName = shipNamesExpanded.Count > 0
+                    ? shipNamesExpanded[Math.Min(k, shipNamesExpanded.Count - 1)]
+                    : ShipClassToDisplayName(shipClass);
+                shipTypeId = shipTypeIds.Count > 0 ? shipTypeIds[Math.Min(k, shipTypeIds.Count - 1)] : (int?)null;
+            }
             var card = new IntelOverlayHostileCard
             {
                 Name = names[i],
@@ -7879,7 +7900,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         var shipBadgeColors = GetThreatBadgeColors(maxShipTier / 8.0);
         var hostileScore = Math.Max(0, report.ReportedHostileCount > 0 ? report.ReportedHostileCount : report.ReportedHostileNames.Count);
         var hostileBadgeColors = GetHostileBadgeColors(hostileScore);
-        var hostileCards = BuildIntelHostileCards(report.ReportedHostileNames, report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses, applyCachedIdentityData);
+        var hostileCards = BuildIntelHostileCards(report.ReportedHostileNames, report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses, applyCachedIdentityData, report.ReportedPilotShips);
         var shipsSummary = BuildIntelShipsSummary(report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses);
         var friendlyShipsSummary = BuildIntelShipsSummary(
             report.ReportedFriendlyShipNames,
