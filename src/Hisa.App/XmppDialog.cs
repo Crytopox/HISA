@@ -43,8 +43,8 @@ internal sealed class XmppDialog : Window
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SystemDecorations = SystemDecorations.None;
-        Background = Brushes.Transparent;
-        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        // Opaque window: no OS transparency, so the compositor does not blend the dialog every frame.
+        Background = WindowBg;
         FontFamily = new FontFamily("Inter");
         Foreground = TextPrimary;
         CanResize = false;
@@ -132,7 +132,6 @@ internal sealed class XmppDialog : Window
             Background = WindowBg,
             BorderBrush = ChromeBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
             ClipToBounds = true,
             Child = root
         };

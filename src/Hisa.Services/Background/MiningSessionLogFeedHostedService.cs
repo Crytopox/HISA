@@ -145,6 +145,8 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
 
     private async void OnTrackerSnapshotUpdated(object? sender, IReadOnlyDictionary<int, MiningSessionSnapshot> snapshot)
     {
+        // The tracker's watcher sees new session files first; let the history pick them up now.
+        _historicalSnapshotCache.InvalidateListing();
         try
         {
             await EnsureOreValuesFreshAsync(CancellationToken.None);
@@ -522,9 +524,11 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT typeName, volume
-            FROM invTypes
-            WHERE volume > 0;
+            SELECT t.typeName, t.volume
+            FROM invTypes t
+            INNER JOIN invGroups g ON g.groupID = t.groupID
+            WHERE t.volume > 0
+              AND (g.categoryID = 25 OR g.groupID = 711 OR t.typeName = 'Prismaticite');
             """;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -754,8 +758,41 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
 
     private sealed class HistoricalSnapshotCache
     {
+        private static readonly TimeSpan ListingLifetime = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan MaxRangeWindow = TimeSpan.FromDays(7);
         private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly Dictionary<string, CachedFileState> _fileStateByPath = new(StringComparer.OrdinalIgnoreCase);
+        private List<ListedFile>? _listing;
+        private string? _listingDirectory;
+        private DateTime _listingExpiresUtc;
+        private volatile bool _listingInvalidated;
+
+        public void InvalidateListing() => _listingInvalidated = true;
+
+        private List<ListedFile> GetListing(string directory)
+        {
+            var now = DateTime.UtcNow;
+            if (_listing is not null && !_listingInvalidated && now < _listingExpiresUtc &&
+                string.Equals(_listingDirectory, directory, StringComparison.OrdinalIgnoreCase))
+            {
+                return _listing;
+            }
+
+            _listingInvalidated = false;
+            var listing = new List<ListedFile>();
+            foreach (var info in new DirectoryInfo(directory).EnumerateFiles("*.txt", SearchOption.TopDirectoryOnly))
+            {
+                if (TryParseFileName(info.Name, out var characterId, out var sessionStartedUtc))
+                {
+                    listing.Add(new ListedFile(info.FullName, characterId, sessionStartedUtc, info.LastWriteTimeUtc));
+                }
+            }
+
+            _listing = listing;
+            _listingDirectory = directory;
+            _listingExpiresUtc = now + ListingLifetime;
+            return listing;
+        }
 
         public async Task<IReadOnlyDictionary<int, MiningSessionSnapshot>> ReadAsync(
             string gameLogsDirectory,
@@ -773,7 +810,11 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var relevantFiles = Directory.EnumerateFiles(fullPath, "*.txt", SearchOption.TopDirectoryOnly)
+                var listing = GetListing(fullPath);
+                // The file name and listing rule out old sessions without a stat; files already cached
+                // are always re-checked because the listing can lag behind an open writer.
+                var relevantFiles = listing
+                    .Where(x => x.SessionStartedUtc >= cutoffUtc || x.ListedWriteUtc >= cutoffUtc || _fileStateByPath.ContainsKey(x.Path))
                     .Select(BuildDescriptor)
                     .Where(x => x is not null)
                     .Select(x => x!)
@@ -782,11 +823,15 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
                     .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                foreach (var cachedPath in _fileStateByPath.Keys.ToList())
+                // Drop parsed files that were deleted or fell outside the longest range (7 days).
+                var listed = listing.Select(x => x.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var evictBeforeUtc = DateTime.UtcNow - MaxRangeWindow;
+                foreach (var cached in _fileStateByPath.Values.ToList())
                 {
-                    if (!File.Exists(cachedPath))
+                    if (!listed.Contains(cached.Path) ||
+                        (cached.SessionStartedUtc < evictBeforeUtc && cached.LastWriteUtc < evictBeforeUtc))
                     {
-                        _fileStateByPath.Remove(cachedPath);
+                        _fileStateByPath.Remove(cached.Path);
                     }
                 }
 
@@ -830,9 +875,10 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
             return parsed;
         }
 
-        private static FileDescriptor? BuildDescriptor(string path)
+        private static bool TryParseFileName(string fileName, out int characterId, out DateTime sessionStartedUtc)
         {
-            var fileName = Path.GetFileName(path);
+            characterId = 0;
+            sessionStartedUtc = default;
             var stem = Path.GetFileNameWithoutExtension(fileName);
             var parts = stem.Split('_');
             if (parts.Length != 3 ||
@@ -841,19 +887,30 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
                     "yyyyMMdd HHmmss",
                     null,
                     System.Globalization.DateTimeStyles.None,
-                    out var sessionStartedUtc) ||
-                !int.TryParse(parts[2], out var characterId))
+                    out var parsed) ||
+                !int.TryParse(parts[2], out characterId))
+            {
+                return false;
+            }
+
+            sessionStartedUtc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            return true;
+        }
+
+        private static FileDescriptor? BuildDescriptor(ListedFile listed)
+        {
+            var info = new FileInfo(listed.Path);
+            if (!info.Exists)
             {
                 return null;
             }
 
-            var info = new FileInfo(path);
             return new FileDescriptor(
-                path,
-                characterId,
-                DateTime.SpecifyKind(sessionStartedUtc, DateTimeKind.Utc),
+                listed.Path,
+                listed.CharacterId,
+                listed.SessionStartedUtc,
                 info.LastWriteTimeUtc,
-                info.Exists ? info.Length : 0L);
+                info.Length);
         }
 
         private static CachedFileState ParseFile(FileDescriptor descriptor, CancellationToken cancellationToken)
@@ -1076,6 +1133,8 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
                 Ores = ores
             };
         }
+
+        private sealed record ListedFile(string Path, int CharacterId, DateTime SessionStartedUtc, DateTime ListedWriteUtc);
 
         private sealed record FileDescriptor(string Path, int CharacterId, DateTime SessionStartedUtc, DateTime LastWriteUtc, long Length);
 

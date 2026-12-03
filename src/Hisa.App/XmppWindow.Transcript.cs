@@ -12,18 +12,26 @@ public partial class XmppWindow
 {
     private List<XmppMessageRow> BuildRows(ConversationTab tab, bool feedView)
     {
+        var source = tab.TopicNotices.Count == 0
+            ? tab.Messages
+            : tab.Messages.Concat(tab.TopicNotices).OrderBy(message => message.Timestamp).ThenBy(message => message.LocalId).ToArray();
+        return BuildRows(BuildFilteredEntries(source), feedView, previous: null, unreadDivider: false, index: 0);
+    }
+
+    /// <summary>
+    /// Builds rows for <paramref name="entries"/>, continuing from the given state so rows can be
+    /// appended to an existing transcript. Each row only depends on the rows before it.
+    /// </summary>
+    private List<XmppMessageRow> BuildRows(
+        IEnumerable<(XmppMessage? Message, (string Key, string Label, XmppMessage Representative)? Collapse)> entries,
+        bool feedView, XmppMessage? previous, bool unreadDivider, int index)
+    {
         var prefs = _client.DisplayPreferences;
         var fontFamily = new FontFamily(string.IsNullOrWhiteSpace(prefs.FontFamily) ? "Inter" : prefs.FontFamily);
         var fontSize = Math.Clamp(prefs.MessageFontSize, 11, 18);
         var highlightRules = _client.Rules.Where(rule => rule.Enabled && rule.Highlight).ToArray();
         var rows = new List<XmppMessageRow>();
-        XmppMessage? previous = null;
-        var unreadDivider = false;
-        var index = 0;
-        var source = tab.TopicNotices.Count == 0
-            ? tab.Messages
-            : tab.Messages.Concat(tab.TopicNotices).OrderBy(message => message.Timestamp).ThenBy(message => message.LocalId).ToArray();
-        foreach (var entry in BuildFilteredEntries(source))
+        foreach (var entry in entries)
         {
             if (entry.Collapse is { } collapse)
             {
@@ -98,16 +106,111 @@ public partial class XmppWindow
         var rows = BuildRows(tab, tab.Conversation is null);
         _renderedTab = tab;
         tab.Follow = follow;
-        _restoringScroll = true;
-        var generation = ++_scrollGeneration;
         var scrollToId = _pendingScrollToLocalId;
         if (scrollToId is { } pendingId && rows.Any(row => row.Message.LocalId == pendingId))
             _pendingScrollToLocalId = null;
         ApplyDisplayFonts();
+        _renderedPreferences = _client.DisplayPreferences;
+        _renderedRules = _client.Rules;
+        _renderedRooms = _client.Rooms;
+        _renderedFilters = _client.MessageFilters;
+        _unresolvedSenders.Clear();
         if (tab.Conversation is null) RenderFeedCards(tab);
-        else RenderTranscriptDocument(rows);
+        else
+        {
+            RenderTranscriptDocument(rows);
+            CollectUnresolvedSenders(rows);
+        }
         OlderButton.IsVisible = tab.HasEarlier;
         NewMessagesButton.IsVisible = tab.NewMessages;
+        QueueTranscriptScroll(anchor, follow, scrollToId);
+    }
+
+    /// <summary>
+    /// Appends newly arrived messages to the rendered transcript instead of rebuilding it. Returns false
+    /// when the change is not a plain append (inserted or re-read rows, filters, topic notices, changed
+    /// display settings) so the caller does a full render.
+    /// </summary>
+    private bool TryAppendTranscript(ConversationTab tab, IReadOnlyList<XmppMessage> messages, bool follow)
+    {
+        if (tab.Conversation is null || _renderedTab != tab || tab != _active || TranscriptText.IsSelecting ||
+            _pendingTranscriptRender is not null || _pendingScrollToLocalId is not null ||
+            tab.TopicNotices.Count > 0 || !TranscriptText.IsVisible ||
+            !Equals(_renderedPreferences, _client.DisplayPreferences) ||
+            !SameSettings(_renderedRules, _client.Rules) || !SameSettings(_renderedRooms, _client.Rooms) ||
+            !SameSettings(_renderedFilters, _client.MessageFilters) ||
+            _client.MessageFilters.Any(filter => filter.Enabled))
+            return false;
+        var old = tab.Messages;
+        if (old.Count == 0 || messages.Count == 0) return false;
+        var lastId = old[^1].LocalId;
+        var index = -1;
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            if (messages[i].LocalId != lastId) continue;
+            index = i;
+            break;
+        }
+        if (index < 0 || index == messages.Count - 1) return false;
+        var overlap = index + 1;
+        if (overlap > old.Count) return false;
+        var start = old.Count - overlap;
+        for (var k = 0; k < overlap; k++)
+        {
+            if (old[start + k].LocalId != messages[k].LocalId || old[start + k].Unread != messages[k].Unread)
+                return false;
+        }
+        var latestPage = follow && !tab.HistoryExpanded;
+        // A "from" read that no longer starts at the first rendered row was capped: rebuild.
+        if (start > 0 && !latestPage) return false;
+        var tail = new XmppMessage[messages.Count - overlap];
+        for (var k = 0; k < tail.Length; k++) tail[k] = messages[overlap + k];
+        // While following the latest page, the window slides; keep the rendered rows but rebuild
+        // once it has grown well past a page so the document stays bounded.
+        if (latestPage && old.Count + tail.Length > PageSize * 2) return false;
+
+        var merged = new XmppMessage[old.Count + tail.Length];
+        for (var k = 0; k < old.Count; k++) merged[k] = old[k];
+        tail.CopyTo(merged, old.Count);
+        var unreadSeen = false;
+        foreach (var message in old)
+        {
+            if (!message.Unread) continue;
+            unreadSeen = true;
+            break;
+        }
+        var rows = BuildRows(tail.Select(message => ((XmppMessage?)message,
+                ((string Key, string Label, XmppMessage Representative)?)null)),
+            feedView: false, previous: old[^1], unreadDivider: unreadSeen, index: old.Count);
+        if (!follow) tab.NewMessages = true;
+        tab.Messages = merged;
+        tab.Follow = follow;
+        TranscriptText.AppendDocument(BuildDocument(rows));
+        CollectUnresolvedSenders(rows);
+        OlderButton.IsVisible = tab.HasEarlier;
+        NewMessagesButton.IsVisible = tab.NewMessages;
+        QueueTranscriptScroll(null, follow, null);
+        return true;
+    }
+
+    /// <summary>Settings records compare by value, so saving unrelated settings does not force a rebuild.</summary>
+    private static bool SameSettings<T>(IReadOnlyList<T>? rendered, IReadOnlyList<T> current) =>
+        rendered is not null && (ReferenceEquals(rendered, current) || rendered.SequenceEqual(current));
+
+    private void CollectUnresolvedSenders(IEnumerable<XmppMessageRow> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (!row.IsCollapseSummary && row.SenderJid is null && !row.Message.Outgoing &&
+                row.Message.Conversation.Kind == XmppConversationKind.Room && row.Sender.Length > 0)
+                _unresolvedSenders.Add(row.Sender);
+        }
+    }
+
+    private void QueueTranscriptScroll(ScrollAnchor? anchor, bool follow, long? scrollToId)
+    {
+        _restoringScroll = true;
+        var generation = ++_scrollGeneration;
         Dispatcher.UIThread.Post(() =>
         {
             if (generation != _scrollGeneration || _closed) return;
@@ -362,6 +465,8 @@ public partial class XmppWindow
         _visibleChanged = false;
         var ids = unread.Select(message => message.LocalId).ToArray();
         _readFocus.Observe(account, feed: tab.Conversation is null, unread);
+        // Seen rows must finish their read delay even if the window is hidden or minimized meanwhile.
+        if (_ready && !_closed && _readFocus.HasPendingRows && !_refreshTimer.IsEnabled) _refreshTimer.Start();
         if (split) _lastSplitVisible = ids;
         else _lastVisible = ids;
     }
@@ -411,6 +516,7 @@ public partial class XmppWindow
         var scrollAnchor = CaptureAnchor();
         tab.Messages = earlier.Concat(tab.Messages).ToArray();
         tab.HistoryExpanded = true;
+        tab.LoadedCount = tab.Messages.Count;
         RenderTranscript(tab, scrollAnchor, false);
     });
 

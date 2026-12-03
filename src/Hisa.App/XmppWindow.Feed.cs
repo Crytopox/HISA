@@ -51,6 +51,8 @@ public partial class XmppWindow
         for (var index = 0; index < _feedCards.Count; index++)
         {
             if (_feedCards[index].LocalId != id) continue;
+            // The feed list is virtualized: realize the card first if it is off screen.
+            if (FeedList.ContainerFromIndex(index) is null) FeedList.ScrollIntoView(index);
             if (FeedList.ContainerFromIndex(index) is not Control container) return false;
             var origin = container.TranslatePoint(new Point(0, 0), TranscriptScroll);
             if (origin is not { } point) return false;

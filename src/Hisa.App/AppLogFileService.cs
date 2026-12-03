@@ -19,6 +19,10 @@ public sealed class AppLogFileService : IAppLogFileService, IDisposable
     private readonly AppLogStore _store;
     private readonly string _logsDirectory;
     private readonly LogLevel _persistedFileLogLevel;
+    private StreamWriter? _dayWriter;
+    private StreamWriter? _latestWriter;
+    private string? _currentDay;
+    private bool _disposed;
 
     public AppLogFileService(AppLogStore store, IConfiguration configuration)
     {
@@ -66,20 +70,63 @@ public sealed class AppLogFileService : IAppLogFileService, IDisposable
 
         try
         {
-            Directory.CreateDirectory(_logsDirectory);
-            var dayFile = Path.Combine(_logsDirectory, $"hisa-{DateTimeOffset.Now:yyyyMMdd}.log");
-            var latestFile = Path.Combine(_logsDirectory, "hisa-latest.log");
-            var line = FormatLine(entry) + Environment.NewLine;
+            var line = FormatLine(entry);
             lock (_sync)
             {
-                File.AppendAllText(dayFile, line, Encoding.UTF8);
-                File.AppendAllText(latestFile, line, Encoding.UTF8);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                EnsureWriters();
+                _dayWriter!.WriteLine(line);
+                _dayWriter.Flush();
+                _latestWriter!.WriteLine(line);
+                _latestWriter.Flush();
             }
         }
         catch
         {
-            // Never throw from log sink.
+            // Never throw from log sink. Reopen on the next entry.
+            lock (_sync)
+            {
+                CloseWriters();
+            }
         }
+    }
+
+    private void EnsureWriters()
+    {
+        var day = DateTimeOffset.Now.ToString("yyyyMMdd");
+        if (_dayWriter is not null && _latestWriter is not null && day == _currentDay)
+        {
+            return;
+        }
+
+        CloseWriters();
+        Directory.CreateDirectory(_logsDirectory);
+        _dayWriter = OpenAppend(Path.Combine(_logsDirectory, $"hisa-{day}.log"));
+        _latestWriter = OpenAppend(Path.Combine(_logsDirectory, "hisa-latest.log"));
+        _currentDay = day;
+    }
+
+    private static StreamWriter OpenAppend(string path)
+    {
+        var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        // Match File.AppendAllText(..., Encoding.UTF8): BOM only on a new, empty file.
+        return new StreamWriter(stream, stream.Length == 0 ? new UTF8Encoding(true) : new UTF8Encoding(false))
+        {
+            NewLine = Environment.NewLine
+        };
+    }
+
+    private void CloseWriters()
+    {
+        try { _dayWriter?.Dispose(); } catch { }
+        try { _latestWriter?.Dispose(); } catch { }
+        _dayWriter = null;
+        _latestWriter = null;
+        _currentDay = null;
     }
 
     private static string FormatLine(AppLogEntry e)
@@ -91,6 +138,11 @@ public sealed class AppLogFileService : IAppLogFileService, IDisposable
     public void Dispose()
     {
         _store.EntryAdded -= OnEntryAdded;
+        lock (_sync)
+        {
+            _disposed = true;
+            CloseWriters();
+        }
     }
 
     private static LogLevel ResolvePersistedFileLogLevel(IConfiguration configuration)

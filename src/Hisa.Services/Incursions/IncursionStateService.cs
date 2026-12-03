@@ -10,6 +10,7 @@ public sealed class IncursionStateService : IIncursionStateService
     private readonly IEsiPublicClient _esiPublicClient;
     private readonly ILogger<IncursionStateService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private byte[]? _lastPublishedFingerprint;
 
     public IncursionStateService(IEsiPublicClient esiPublicClient, ILogger<IncursionStateService> logger)
     {
@@ -38,8 +39,13 @@ public sealed class IncursionStateService : IIncursionStateService
                 ActiveSystemIds = systems
             };
 
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, incursions))
+            {
+                return;
+            }
+
             IncursionSnapshotUpdated?.Invoke(this, Current);
-            _logger.LogInformation("Incursion snapshot updated. Incursions: {Count}, affected systems: {SystemCount}.", incursions.Count, systems.Count);
+            _logger.LogDebug("Incursion snapshot updated. Incursions: {Count}, affected systems: {SystemCount}.", incursions.Count, systems.Count);
         }
         finally
         {

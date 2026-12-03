@@ -87,7 +87,8 @@ public sealed class MiningStatsCard : INotifyPropertyChanged
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
             memory.Position = 0;
-            var bitmap = new Bitmap(memory);
+            // Drawn at 36 DIP: decode at 2x display size rather than the full 128 px portrait.
+            var bitmap = Bitmap.DecodeToWidth(memory, 72, BitmapInterpolationMode.HighQuality);
             await Dispatcher.UIThread.InvokeAsync(() => PortraitBitmap = bitmap);
         }
         catch

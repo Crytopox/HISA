@@ -92,6 +92,11 @@ public sealed partial class XmppClientService : BackgroundService
         _occupants.GetValueOrDefault(roomJid) ?? Array.Empty<XmppOccupant>();
 
     public event Action? StateChanged;
+    /// <summary>
+    /// Roster presence, joined rooms, room details or occupant lists changed. Raised instead of
+    /// <see cref="StateChanged"/> for these, so views can skip history and transcript work.
+    /// </summary>
+    public event Action? PresenceChanged;
     public event Action<XmppMessage>? MessageReceived;
     public event Action<XmppAlert>? AlertReceived;
 
@@ -485,8 +490,9 @@ public sealed partial class XmppClientService : BackgroundService
     }
 
     public Task<IReadOnlyList<XmppMessage>> ReadAsync(XmppConversation? conversation, bool pings, XmppMessage? before = null,
-        XmppMessage? from = null) =>
-        _history.ReadAsync(RequireAccount().Jid, conversation, pings, before?.Timestamp, beforeId: before?.LocalId ?? 0, from: from);
+        XmppMessage? from = null, int? limit = null) =>
+        _history.ReadAsync(RequireAccount().Jid, conversation, pings, before?.Timestamp, beforeId: before?.LocalId ?? 0,
+            from: from, limit: limit);
     public Task<IReadOnlyDictionary<XmppConversation, int>> CountsAsync() => _history.CountsAsync(RequireAccount().Jid);
     public Task<bool> HasEarlierAsync(XmppConversation? conversation, bool pings, XmppMessage before) =>
         _history.HasEarlierAsync(RequireAccount().Jid, pings || conversation is null
@@ -910,7 +916,7 @@ public sealed partial class XmppClientService : BackgroundService
         Volatile.Write(ref _contacts, contacts.OrderByDescending(contact => contact.Online)
             .ThenBy(contact => contact.Name, StringComparer.OrdinalIgnoreCase).ToArray());
         Volatile.Write(ref _joinedRooms, joinedRooms.ToHashSet(StringComparer.Ordinal));
-        StateChanged?.Invoke();
+        PresenceChanged?.Invoke();
     }
 
     public readonly record struct XmppTopicChange(string Room, string? Nick, string? Topic);
@@ -953,19 +959,19 @@ public sealed partial class XmppClientService : BackgroundService
     internal void SetRoomDetail(string room, string? detail)
     {
         _roomStatus.AddOrUpdate(room, new XmppRoomStatus(Detail: detail), (_, status) => status with { Detail = detail });
-        StateChanged?.Invoke();
+        PresenceChanged?.Invoke();
     }
 
     internal void SetOccupants(string room, IReadOnlyList<XmppOccupant> occupants)
     {
         _occupants[room] = XmppOccupantOrder.Sort(occupants).ToArray();
-        StateChanged?.Invoke();
+        PresenceChanged?.Invoke();
     }
 
     internal void ClearOccupants(string room)
     {
         _occupants.TryRemove(room, out _);
-        StateChanged?.Invoke();
+        PresenceChanged?.Invoke();
     }
 
     internal string? RoomPassword(string account, XmppRoom room)

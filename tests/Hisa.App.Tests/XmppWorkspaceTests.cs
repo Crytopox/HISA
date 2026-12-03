@@ -537,6 +537,82 @@ public sealed class XmppWorkspaceTests
     }
 
     [AvaloniaFact]
+    public async Task NewMessagesAppendToTheTranscriptAndArriveWhileMinimized()
+    {
+        const string account = "pilot@example.org";
+        var room = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        var database = Path.Combine(Path.GetTempPath(), $"hisa-append-{Guid.NewGuid():N}.db");
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString();
+        using var history = new XmppHistoryStore(connectionString);
+        using var client = new XmppClientService(new SqliteSettingsService(connectionString), history,
+            NullLogger<XmppClientService>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = timeout.Token;
+        await client.StartAsync(token);
+        try
+        {
+            await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+            await client.SaveWorkspaceAsync(account, new([room], room, false, 900, 590));
+            var stamp = DateTimeOffset.UtcNow.AddMinutes(-30);
+            foreach (var number in Enumerable.Range(1, 3))
+                await history.InsertAsync(account, new(room, room.Jid + "/Ally", $"Message {number}",
+                    stamp.AddMinutes(number), false, false, false, false, [$"append-{number}"]), token);
+
+            var window = new XmppWindow(client);
+            try
+            {
+                window.Show();
+                var transcript = window.FindControl<XmppLinkText>("TranscriptText")!;
+                await Until(() => transcript.MessageBounds().Count == 3);
+                var firstRun = transcript.Document![0];
+                var firstInline = transcript.Inlines![0];
+
+                await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 4",
+                    stamp.AddMinutes(4), false, false, false, false, ["append-4"]), token);
+                await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+                await Until(() => transcript.MessageBounds().Count == 4);
+                // Appended, not rebuilt: the existing runs and inlines are untouched.
+                Assert.Same(firstRun, transcript.Document![0]);
+                Assert.Same(firstInline, transcript.Inlines![0]);
+                Assert.EndsWith("Message 4", transcript.Inlines!.OfType<Run>().Last(run => run.Text!.Trim().Length > 0).Text!.Trim());
+
+                window.WindowState = WindowState.Minimized;
+                await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 5",
+                    stamp.AddMinutes(5), false, false, false, false, ["append-5"]), token);
+                await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+                var waited = Stopwatch.StartNew();
+                while (waited.ElapsedMilliseconds < 600)
+                {
+                    await Task.Delay(20, token);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                Assert.Equal(4, transcript.MessageBounds().Count);
+
+                window.WindowState = WindowState.Normal;
+                await Until(() => transcript.MessageBounds().Count == 5);
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            await client.StopAsync(CancellationToken.None);
+            history.Dispose();
+            File.Delete(database);
+        }
+
+        async Task Until(Func<bool> condition)
+        {
+            while (!condition())
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Delay(20, token);
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RestoresTabsAndPinAndKeepsDraftAndTranscriptPositionDuringNavigation()
     {
         const string account = "pilot@example.org";

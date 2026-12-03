@@ -9,6 +9,7 @@ public sealed class HubWormholeStateService : IHubWormholeStateService
     private readonly IHubWormholeSource _source;
     private readonly ILogger<HubWormholeStateService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private byte[]? _lastPublishedFingerprint;
 
     public HubWormholeStateService(IHubWormholeSource source, ILogger<HubWormholeStateService> logger)
     {
@@ -41,8 +42,13 @@ public sealed class HubWormholeStateService : IHubWormholeStateService
                 ConnectionsBySystemId = bySystem
             };
 
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, bySystem))
+            {
+                return;
+            }
+
             HubWormholeSnapshotUpdated?.Invoke(this, Current);
-            _logger.LogInformation("Hub wormhole snapshot updated. Affected systems: {Count}.", bySystem.Count);
+            _logger.LogDebug("Hub wormhole snapshot updated. Affected systems: {Count}.", bySystem.Count);
         }
         finally
         {

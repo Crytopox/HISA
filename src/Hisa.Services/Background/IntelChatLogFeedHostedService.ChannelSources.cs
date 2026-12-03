@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace Hisa.Services.Background;
 
 public sealed partial class IntelChatLogFeedHostedService
@@ -7,11 +9,18 @@ public sealed partial class IntelChatLogFeedHostedService
     private readonly Dictionary<string, ChannelFile> _processedChannelFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _activeChannelFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _unavailableChannelFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTime CreatedUtc, string Name)> _headerChannelNameByPath = new(StringComparer.OrdinalIgnoreCase);
 
     private void RefreshChannelFile(string path, bool observedWrite = false)
     {
         if (!IsCandidateIntelFile(System.IO.Path.GetFileName(path)) ||
             !TryParseIntelFileName(System.IO.Path.GetFileName(path), out var channel, out var session)) return;
+        if (!ShouldReadChannel(channel))
+        {
+            // Unread channels are dropped by name alone, without touching the file.
+            lock (_gate) ForgetChannelFile(path);
+            return;
+        }
         try
         {
             var info = new FileInfo(path);
@@ -19,10 +28,7 @@ public sealed partial class IntelChatLogFeedHostedService
             {
                 if (!info.Exists || !ShouldReadChannel(channel))
                 {
-                    _channelFileCandidates.Remove(path);
-                    _readOffsetsByPath.Remove(path);
-                    _processedChannelFiles.Remove(path);
-                    _unavailableChannelFiles.Remove(path);
+                    ForgetChannelFile(path);
                     return;
                 }
                 _channelFileCandidates.TryGetValue(path, out var previous);
@@ -37,6 +43,65 @@ public sealed partial class IntelChatLogFeedHostedService
         }
         catch (IOException) { /* Retry on the next watcher event or safety poll. */ }
         catch (UnauthorizedAccessException) { /* Another account may still provide this channel. */ }
+    }
+
+    // Caller holds _gate.
+    private void ForgetChannelFile(string path)
+    {
+        _channelFileCandidates.Remove(path);
+        _readOffsetsByPath.Remove(path);
+        _processedChannelFiles.Remove(path);
+        _unavailableChannelFiles.Remove(path);
+        _headerChannelNameByPath.Remove(path);
+    }
+
+    /// <summary>
+    /// Full-directory safety net. The watcher handles live changes, so this only has to find files it
+    /// missed. Unread channels and old, untouched sessions are skipped using the file name and the
+    /// directory listing alone, so most files are never opened or stat'ed.
+    /// </summary>
+    private void RefreshAllChannelFiles(string chatLogsDirectory)
+    {
+        List<FileInfo> files;
+        try
+        {
+            files = new DirectoryInfo(chatLogsDirectory).EnumerateFiles("*.txt", SearchOption.TopDirectoryOnly).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to enumerate chat log files in {Path}", chatLogsDirectory);
+            return;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var staleCutoff = DateTime.UtcNow - ChannelFileRecencyWindow;
+        foreach (var file in files)
+        {
+            var name = file.Name;
+            if (!IsCandidateIntelFile(name) || !TryParseIntelFileName(name, out var channel, out var session) ||
+                !ShouldReadChannel(channel)) continue;
+            seen.Add(file.FullName);
+            bool known;
+            lock (_gate) known = _channelFileCandidates.ContainsKey(file.FullName);
+            // The listing's timestamp is good enough to rule out sessions nobody has written to in days;
+            // known files always get a real stat because their listing entry can lag behind.
+            if (!known && session < staleCutoff && file.LastWriteTimeUtc < staleCutoff) continue;
+            RefreshChannelFile(file.FullName);
+        }
+
+        lock (_gate)
+        {
+            foreach (var path in _channelFileCandidates.Keys.Where(path => !seen.Contains(path)).ToList())
+                ForgetChannelFile(path);
+            var active = _activeChannelFiles.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var stale in _channelFileCandidates.Values
+                         .Where(file => file.SessionUtc < staleCutoff && file.ActivityUtc < staleCutoff && !active.Contains(file.Path))
+                         .Select(file => file.Path).ToList())
+                ForgetChannelFile(stale);
+            foreach (var channel in _activeChannelFiles.Where(pair => !_channelFileCandidates.ContainsKey(pair.Value))
+                         .Select(pair => pair.Key).ToList())
+                _activeChannelFiles.Remove(channel);
+        }
     }
 
     private IReadOnlyList<ChannelFile> SelectChannelFiles()

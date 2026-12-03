@@ -30,7 +30,7 @@ public partial class MainWindow : Window
     private bool _isClosingApp;
     private MainWindowViewModel? _boundVm;
     private Hisa.Core.Models.MapViewMode _lastKnownViewMode;
-    private readonly DebugWindowViewModel? _debugWindowViewModel;
+    private readonly IServiceProvider? _services;
     private readonly GitHubUpdateService? _updateService;
     private bool _startupUpdateReminderShown;
     private DebugWindow? _debugWindow;
@@ -213,13 +213,13 @@ public partial class MainWindow : Window
 
     public MainWindow(
         MainWindowViewModel vm,
-        DebugWindowViewModel debugWindowViewModel,
+        IServiceProvider services,
         GitHubUpdateService updateService,
         KillmailAppService killmailAppService) : this()
     {
         DataContext = vm;
         _boundVm = vm;
-        _debugWindowViewModel = debugWindowViewModel;
+        _services = services;
         _updateService = updateService;
         _killmailAppService = killmailAppService;
         _lastKnownViewMode = vm.SelectedViewMode;
@@ -268,11 +268,12 @@ public partial class MainWindow : Window
     {
         if (_debugWindow is null)
         {
-            if (_debugWindowViewModel is null)
+            // Resolved on first open so the debug view model costs nothing until it is used.
+            if (_services?.GetService(typeof(DebugWindowViewModel)) is not DebugWindowViewModel debugWindowViewModel)
             {
                 return;
             }
-            _debugWindow = new DebugWindow(_debugWindowViewModel);
+            _debugWindow = new DebugWindow(debugWindowViewModel);
             _debugWindow.Closed += (_, _) => _debugWindow = null;
         }
 
@@ -1072,6 +1073,11 @@ public partial class MainWindow : Window
         if (e.Property == WindowStateProperty || e.Property == IsActiveProperty)
         {
             UpdateMapAnimationSuspension();
+        }
+
+        if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
+        {
+            (DataContext as MainWindowViewModel)?.SetMainWindowShown(IsVisible && WindowState != WindowState.Minimized);
         }
     }
 

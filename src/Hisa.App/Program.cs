@@ -47,6 +47,9 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            // Explicit so a future Avalonia default change cannot silently move rendering elsewhere.
+            // The Skia GPU resource cache is left at Avalonia's default (~28 MiB), which is already bounded.
+            .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.AngleEgl, Win32RenderingMode.Software] })
             .WithInterFont()
             .LogToTrace();
 

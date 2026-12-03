@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Hisa.Core.Models;
 
 namespace Hisa.Rendering;
@@ -31,12 +32,12 @@ public static class SovUpgradeFilters
         IReadOnlyList<SovUpgradeEntry> upgrades,
         IEnumerable<string>? selectedKeys)
     {
-        if (selectedKeys is null)
+        if (selectedKeys is null || upgrades.Count == 0)
         {
             return upgrades;
         }
 
-        var set = selectedKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var set = GetKeySet(selectedKeys);
         if (set.Count == 0)
         {
             return [];
@@ -45,7 +46,37 @@ public static class SovUpgradeFilters
         return upgrades.Where(x => set.Contains(BuildFilterKey(x)));
     }
 
+    // Called per node per frame; the selected-key collection is replaced (never mutated) when the
+    // selection changes, so build its lookup set once per instance.
+    private static readonly ConditionalWeakTable<IEnumerable<string>, HashSet<string>> KeySets = new();
+    private static readonly ConditionalWeakTable<IEnumerable<string>, string> Signatures = new();
+
+    private static HashSet<string> GetKeySet(IEnumerable<string> selectedKeys)
+    {
+        if (selectedKeys is HashSet<string> hashSet && hashSet.Comparer.Equals(StringComparer.OrdinalIgnoreCase))
+        {
+            return hashSet;
+        }
+
+        return KeySets.GetValue(selectedKeys, static keys => keys.ToHashSet(StringComparer.OrdinalIgnoreCase));
+    }
+
     public static string BuildSignature(IEnumerable<string>? selectedKeys)
+    {
+        if (selectedKeys is null)
+        {
+            return "*";
+        }
+
+        if (selectedKeys is HashSet<string>)
+        {
+            return BuildSignatureCore(selectedKeys);
+        }
+
+        return Signatures.GetValue(selectedKeys, static keys => BuildSignatureCore(keys));
+    }
+
+    private static string BuildSignatureCore(IEnumerable<string>? selectedKeys)
     {
         if (selectedKeys is null)
         {

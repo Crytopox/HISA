@@ -94,7 +94,11 @@ internal sealed partial class XmppProtocolSession(
 
         while (!stream.Disconnected && !_lost)
         {
-            await PumpAsync();
+            // Block in the socket wait for longer when there is nothing queued: incoming stanzas still wake it
+            // immediately, and a UI request waits at most IdlePollMs before it is picked up.
+            var busy = requests.TryPeek(out _) || _archiveQueue.Count > 0 ||
+                (_roomArchive is null && _roomArchives.Count > 0);
+            await PumpAsync(busy ? 0 : IdlePollMs);
             if (_lost || stream.Disconnected) break;
             if (requests.TryRead(out var request))
             {
@@ -115,10 +119,13 @@ internal sealed partial class XmppProtocolSession(
         }
     }
 
-    private async Task PumpAsync()
+    private const int IdlePollMs = 200;
+    private readonly List<string> _expiredJoins = [];
+
+    private async Task PumpAsync(int pollMs = 35)
     {
         token.ThrowIfCancellationRequested();
-        stream.Poll();
+        stream.Poll(pollMs);
         while (stream.Incoming.TryDequeue(out var stanza))
         {
             _lastInbound = _clock.ElapsedMilliseconds;
@@ -129,7 +136,12 @@ internal sealed partial class XmppProtocolSession(
         }
 
         var now = _clock.ElapsedMilliseconds;
-        foreach (var jid in _joinStarted.Where(pair => now - pair.Value > 15_000).Select(pair => pair.Key).ToArray())
+        if (_joinStarted.Count > 0)
+        {
+            foreach (var (jid, started) in _joinStarted)
+                if (now - started > 15_000) _expiredJoins.Add(jid);
+        }
+        foreach (var jid in _expiredJoins)
         {
             _joinStarted.Remove(jid);
             _joining.Remove(jid);
@@ -137,6 +149,7 @@ internal sealed partial class XmppProtocolSession(
             _joinCopies.Remove(jid);
             client.SetRoomDetail(jid, "Join timed out. Check the room settings and try again.");
         }
+        _expiredJoins.Clear();
         if (stream.Disconnected) return;
         if (_pingId is not null && now - _pingStarted >= 10_000) _lost = true;
         else if (_pingId is null && now - _lastInbound >= 30_000) StartPing();

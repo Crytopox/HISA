@@ -8,7 +8,11 @@ namespace Hisa.App;
 internal sealed class XmppFeedPortraitLoader(IEveCharacterResolver resolver, ILogger<XmppFeedPortraitLoader> logger,
     TimeSpan? retryDelay = null)
 {
-    private readonly Dictionary<string, Bitmap> _portraits = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Most portraits kept in memory. Portraits still shown on a card are never evicted.</summary>
+    internal const int MaxCachedPortraits = 64;
+    private readonly Dictionary<string, (Bitmap Bitmap, LinkedListNode<string> Node)> _portraits =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly LinkedList<string> _recent = new();
     private readonly Dictionary<string, CancellationTokenSource?> _loads = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<XmppFeedCommanderVm> _commanders = [];
     private readonly TimeSpan _retryDelay = retryDelay ?? TimeSpan.FromMinutes(1);
@@ -45,8 +49,10 @@ internal sealed class XmppFeedPortraitLoader(IEveCharacterResolver resolver, ILo
     {
         foreach (var commander in commanders)
         {
-            if (_portraits.TryGetValue(commander.LookupName!, out var portrait))
-                commander.Portrait = portrait;
+            if (!_portraits.TryGetValue(commander.LookupName!, out var portrait)) continue;
+            commander.Portrait = portrait.Bitmap;
+            _recent.Remove(portrait.Node);
+            _recent.AddFirst(portrait.Node);
         }
     }
 
@@ -100,7 +106,7 @@ internal sealed class XmppFeedPortraitLoader(IEveCharacterResolver resolver, ILo
                         token.ThrowIfCancellationRequested();
                         using var stream = new MemoryStream(bytes, writable: false);
                         var bitmap = new Bitmap(stream);
-                        _portraits[name] = bitmap;
+                        CachePortrait(name, bitmap);
                         foreach (var commander in _commanders)
                         {
                             if (string.Equals(commander.LookupName, name, StringComparison.OrdinalIgnoreCase))
@@ -125,6 +131,28 @@ internal sealed class XmppFeedPortraitLoader(IEveCharacterResolver resolver, ILo
                     _loads[name] = null;
                 load.Dispose();
             });
+        }
+    }
+
+    internal int CachedPortraitCount => _portraits.Count;
+
+    private void CachePortrait(string name, Bitmap bitmap)
+    {
+        if (_portraits.Remove(name, out var existing)) _recent.Remove(existing.Node);
+        _portraits[name] = (bitmap, _recent.AddFirst(name));
+        if (_portraits.Count <= MaxCachedPortraits) return;
+        var inUse = _commanders.Select(commander => commander.LookupName!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Drop the cache's reference only: views may still hold the bitmap, so it is left to the GC.
+        for (var node = _recent.Last; node is not null && _portraits.Count > MaxCachedPortraits;)
+        {
+            var previous = node.Previous;
+            if (!inUse.Contains(node.Value))
+            {
+                _portraits.Remove(node.Value);
+                _recent.Remove(node);
+            }
+            node = previous;
         }
     }
 

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -318,19 +318,34 @@ public sealed class MiningSessionLogFeedHostedServiceTests
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
+                CREATE TABLE invGroups (
+                    groupID INTEGER NOT NULL,
+                    categoryID INTEGER NOT NULL
+                );
+
                 CREATE TABLE invTypes (
                     typeName TEXT NOT NULL,
+                    groupID INTEGER NOT NULL,
                     volume REAL NULL
                 );
 
-                INSERT INTO invTypes (typeName, volume) VALUES
-                    ('Veldspar', 0.1),
-                    ('Bitumens', 10.0),
-                    ('Brimful Bitumens', 10.0),
-                    ('Glacial Mass IV-Grade', 1000.0),
-                    ('Fullerite-C32', 5.0),
-                    ('Fullerite-C72', 2.0),
-                    ('Prismaticite', 40.0);
+                INSERT INTO invGroups (groupID, categoryID) VALUES
+                    (462, 25),
+                    (1884, 25),
+                    (465, 25),
+                    (711, 2),
+                    (4915, 4),
+                    (25, 6);
+
+                INSERT INTO invTypes (typeName, groupID, volume) VALUES
+                    ('Veldspar', 462, 0.1),
+                    ('Bitumens', 1884, 10.0),
+                    ('Brimful Bitumens', 1884, 10.0),
+                    ('Glacial Mass IV-Grade', 465, 1000.0),
+                    ('Fullerite-C32', 711, 5.0),
+                    ('Fullerite-C72', 711, 2.0),
+                    ('Prismaticite', 4915, 40.0),
+                    ('Rifter', 25, 27289.0);
                 """;
             command.ExecuteNonQuery();
         }

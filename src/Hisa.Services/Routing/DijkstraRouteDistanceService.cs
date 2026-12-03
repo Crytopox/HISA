@@ -149,7 +149,57 @@ public sealed class DijkstraRouteDistanceService : IRouteDistanceService
         return distances;
     }
 
-    private static Dictionary<long, List<(long ToId, double Weight)>> BuildAdjacency(
+    private readonly object _adjacencyCacheGate = new();
+    private readonly List<AdjacencyCacheEntry> _adjacencyCache = new(AdjacencyCacheCapacity);
+    private const int AdjacencyCacheCapacity = 4;
+
+    private sealed record AdjacencyCacheEntry(
+        MapGraph Graph,
+        IReadOnlyList<AnsiblexLinkEntry> AnsiblexLinks,
+        RoutingCostMode CostMode,
+        double AnsiblexCostMultiplier,
+        Dictionary<long, List<(long ToId, double Weight)>> Adjacency);
+
+    /// <summary>
+    /// Alerts route over the same graph again and again; reuse the adjacency while the graph and
+    /// Ansiblex list instances are unchanged instead of rebuilding it for every rule and event.
+    /// The cached adjacency is only read after it is built.
+    /// </summary>
+    private Dictionary<long, List<(long ToId, double Weight)>> BuildAdjacency(
+        MapGraph graph,
+        IReadOnlyList<AnsiblexLinkEntry> ansiblexLinks,
+        RoutingCostMode costMode,
+        double ansiblexCostMultiplier)
+    {
+        lock (_adjacencyCacheGate)
+        {
+            foreach (var cached in _adjacencyCache)
+            {
+                if (ReferenceEquals(cached.Graph, graph) &&
+                    ReferenceEquals(cached.AnsiblexLinks, ansiblexLinks) &&
+                    cached.CostMode == costMode &&
+                    cached.AnsiblexCostMultiplier.Equals(ansiblexCostMultiplier))
+                {
+                    return cached.Adjacency;
+                }
+            }
+        }
+
+        var adjacency = BuildAdjacencyCore(graph, ansiblexLinks, costMode, ansiblexCostMultiplier);
+        lock (_adjacencyCacheGate)
+        {
+            if (_adjacencyCache.Count >= AdjacencyCacheCapacity)
+            {
+                _adjacencyCache.RemoveAt(0);
+            }
+
+            _adjacencyCache.Add(new AdjacencyCacheEntry(graph, ansiblexLinks, costMode, ansiblexCostMultiplier, adjacency));
+        }
+
+        return adjacency;
+    }
+
+    private static Dictionary<long, List<(long ToId, double Weight)>> BuildAdjacencyCore(
         MapGraph graph,
         IReadOnlyList<AnsiblexLinkEntry> ansiblexLinks,
         RoutingCostMode costMode,

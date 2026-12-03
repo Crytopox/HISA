@@ -48,10 +48,17 @@ public partial class IntelHistoryWindow : Window
         };
         PropertyChanged += (_, e) =>
         {
+            if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty)
+            {
+                // Ages only tick while the window can actually be seen (not hidden or minimized).
+                if (IsVisible && WindowState != WindowState.Minimized)
+                {
+                    if (!_ageTimer.IsEnabled) { Model?.Tick(DateTime.UtcNow); _ageTimer.Start(); }
+                }
+                else _ageTimer.Stop();
+            }
             if (e.Property == IsVisibleProperty)
             {
-                if (IsVisible) { Model?.Tick(DateTime.UtcNow); _ageTimer.Start(); }
-                else _ageTimer.Stop();
                 if (!_shutdown && _restored && _main is not null) _ = _main.SetIntelHistoryVisibleAsync(IsVisible);
             }
             if (e.Property == BoundsProperty && !_applyingPlacement && _restored && _main is not null)

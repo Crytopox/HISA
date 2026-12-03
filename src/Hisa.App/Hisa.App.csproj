@@ -60,6 +60,9 @@
     <ApplicationIcon>Assets\HISA-Logo.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AvaloniaDisableTelemetry>true</AvaloniaDisableTelemetry>
+    <!-- Desktop tool with small heaps: no background GC thread, lower idle working set. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>

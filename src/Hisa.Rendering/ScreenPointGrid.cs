@@ -91,6 +91,45 @@ internal sealed class ScreenPointGrid
         return bestIndex;
     }
 
+    /// <summary>True when a point other than <paramref name="excludeIndex"/> lies strictly within <paramref name="radius"/>.</summary>
+    public bool AnyWithin(Point query, double radius, Point[] points, int excludeIndex = -1)
+    {
+        if (_pointCount == 0 || _cells.Length == 0)
+        {
+            return false;
+        }
+
+        var radiusSq = radius * radius;
+        var minCol = Col(query.X - radius);
+        var maxCol = Col(query.X + radius);
+        var minRow = Row(query.Y - radius);
+        var maxRow = Row(query.Y + radius);
+        for (var row = minRow; row <= maxRow; row++)
+        {
+            for (var col = minCol; col <= maxCol; col++)
+            {
+                var cell = _cells[(row * _columns) + col];
+                for (var i = 0; i < cell.Count; i++)
+                {
+                    var index = cell[i];
+                    if (index == excludeIndex || (uint)index >= (uint)points.Length)
+                    {
+                        continue;
+                    }
+
+                    var dx = points[index].X - query.X;
+                    var dy = points[index].Y - query.Y;
+                    if ((dx * dx) + (dy * dy) < radiusSq)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     private int CellIndex(Point point)
     {
         var col = Col(point.X);

@@ -16,10 +16,22 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
           $feedAgeCutoff
         )
         """;
-    private const string FeedAlertSql = "json_extract(Value, '$.ShowInFleetFeed') = 1";
+    // FeedAlert / Outgoing are virtual generated columns over the JSON value; FeedAlert is indexed so the
+    // feed queries no longer parse every stored message.
+    private const string FeedAlertSql = "FeedAlert = 1";
     private const string MainFeedSql = $"""
-        ((Kind = $dirKind AND Address = $dirJid AND json_extract(Value, '$.Outgoing') = 0) OR {FeedAlertSql})
+        ((Kind = $dirKind AND Address = $dirJid AND Outgoing = 0) OR {FeedAlertSql})
         """;
+    private const string FeedAlertColumnSql = "FeedAlert INTEGER GENERATED ALWAYS AS (json_extract(Value, '$.ShowInFleetFeed')) VIRTUAL";
+    private const string OutgoingColumnSql = "Outgoing INTEGER GENERATED ALWAYS AS (json_extract(Value, '$.Outgoing')) VIRTUAL";
+    /// <summary>Default cap for "read everything from this message on" (not-following) reads.</summary>
+    public const int PageSize = 250;
+    public const int MaxFromPages = 8;
+    /// <summary>Per-conversation row cap for the in-memory session archive (rows older than retention).</summary>
+    private const int RoomSessionRowsPerConversation = 1000;
+    private readonly object _countsSync = new();
+    private string? _countsAccount;
+    private Dictionary<XmppConversation, int>? _counts;
     private readonly SemaphoreSlim _databaseGate = new(1);
     private SqliteConnection? _database;
     private int _disposed;
@@ -68,7 +80,24 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
             );
             """;
         await command.ExecuteNonQueryAsync(token);
+        await EnsureGeneratedColumnsAsync(db, "main", token);
         await MergeSavedBroadcastCopiesAsync(db, token);
+        InvalidateCounts();
+    }
+
+    private static async Task EnsureGeneratedColumnsAsync(SqliteConnection db, string database, CancellationToken token)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var info = Create(db, null, $"PRAGMA {database}.table_xinfo(XmppMessage)"))
+        using (var reader = await info.ExecuteReaderAsync(token))
+            while (await reader.ReadAsync(token))
+                columns.Add(reader.GetString(1));
+        var sql = new StringBuilder();
+        if (!columns.Contains("FeedAlert")) sql.Append($"ALTER TABLE {database}.XmppMessage ADD COLUMN {FeedAlertColumnSql};\n");
+        if (!columns.Contains("Outgoing")) sql.Append($"ALTER TABLE {database}.XmppMessage ADD COLUMN {OutgoingColumnSql};\n");
+        sql.Append($"CREATE INDEX IF NOT EXISTS {database}.IX_XmppMessage_FeedAlert ON XmppMessage(Account, FeedAlert, Stamp);");
+        using var command = Create(db, null, sql.ToString());
+        await command.ExecuteNonQueryAsync(token);
     }
 
     private static async Task MergeSavedBroadcastCopiesAsync(SqliteConnection db, CancellationToken token)
@@ -144,7 +173,8 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
     private static string MessageSchema(string database) => $"""
         CREATE TABLE IF NOT EXISTS {database}.XmppMessage (
             Id INTEGER PRIMARY KEY AUTOINCREMENT, Account TEXT NOT NULL, Kind INTEGER NOT NULL,
-            Address TEXT NOT NULL, Stamp INTEGER NOT NULL, Unread INTEGER NOT NULL, Value TEXT NOT NULL
+            Address TEXT NOT NULL, Stamp INTEGER NOT NULL, Unread INTEGER NOT NULL, Value TEXT NOT NULL,
+            {FeedAlertColumnSql}, {OutgoingColumnSql}
         );
         CREATE INDEX IF NOT EXISTS {database}.IX_XmppMessage_Account_Stamp ON XmppMessage(Account, Stamp);
         CREATE INDEX IF NOT EXISTS {database}.IX_XmppMessage_Conversation ON XmppMessage(Account, Kind, Address, Stamp);
@@ -220,6 +250,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         }
 
         var inserted = existingId is null;
+        var unreadInserted = false;
         if (existingId is null)
         {
             var unread = message.Unread;
@@ -243,6 +274,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 ("$address", message.Conversation.Jid), ("$stamp", stamp),
                 ("$unread", unread ? 1 : 0), ("$value", JsonSerializer.Serialize(message)));
             existingId = (long)(await insert.ExecuteScalarAsync(token))!;
+            unreadInserted = unread;
         }
 
         foreach (var key in keys)
@@ -266,36 +298,38 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         }
 
         await transaction.CommitAsync(token);
+        if (inserted && unreadInserted) AdjustCount(account, message.Conversation, 1);
         return inserted;
     }
 
+    /// <param name="limit">
+    /// Row cap when <paramref name="from"/> is given (newest rows win). Defaults to
+    /// <see cref="MaxFromPages"/> pages; pass -1 for no cap.
+    /// </param>
     public async Task<IReadOnlyList<XmppMessage>> ReadAsync(string account, XmppConversation? conversation,
         bool pingsOnly, DateTimeOffset? before, CancellationToken token = default, long beforeId = 0,
-        XmppMessage? from = null)
+        XmppMessage? from = null, int? limit = null)
     {
         var directorbot = XmppAddresses.Directorbot(account);
         if (pingsOnly) conversation = null;
+        // Choose the filter in SQL text (not via a bound flag) so SQLite can pick the feed / conversation index.
+        var conversationSql = conversation is null ? "1" : "Kind = $kind AND Address = $jid";
+        var mainFilter = pingsOnly ? MainFeedSql : conversationSql;
+        var sessionFilter = pingsOnly ? FeedAlertSql : conversationSql;
+        var cutoff = pingsOnly ? $"AND Stamp > {FeedCutoffSql}" : "";
         using var lease = await OpenAsync(token);
         var db = lease.Connection;
         using var command = Create(db, null, $$"""
             SELECT Value, Unread, LocalId FROM (
                 SELECT Value, Unread, Id AS LocalId, Stamp FROM main.XmppMessage
-                WHERE Account = $account
-                  AND (
-                    ($pings = 0 AND ($kind IS NULL OR (Kind = $kind AND Address = $jid)))
-                    OR ($pings = 1 AND {{MainFeedSql}})
-                  )
+                WHERE Account = $account AND {{mainFilter}}
                 UNION ALL
                 SELECT Value, Unread, -Id AS LocalId, Stamp FROM roomSession.XmppMessage
-                WHERE Account = $account
-                  AND (
-                    ($pings = 0 AND ($kind IS NULL OR (Kind = $kind AND Address = $jid)))
-                    OR ($pings = 1 AND {{FeedAlertSql}})
-                  )
+                WHERE Account = $account AND {{sessionFilter}}
             )
             WHERE (Stamp < $before OR (Stamp = $before AND LocalId < $beforeId))
               AND (Stamp > $from OR (Stamp = $from AND LocalId >= $fromId))
-              AND ($pings = 0 OR Stamp > {{FeedCutoffSql}})
+              {{cutoff}}
             ORDER BY Stamp DESC, LocalId DESC LIMIT $limit
             """, new (string Key, object Value)[]
             {
@@ -309,7 +343,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 ("$beforeId", beforeId),
                 ("$from", from?.Timestamp.ToUnixTimeMilliseconds() ?? long.MinValue),
                 ("$fromId", from?.LocalId ?? 0),
-                ("$limit", from is null ? 250 : -1)
+                ("$limit", from is null ? PageSize : limit ?? PageSize * MaxFromPages)
             }.Concat(FeedCutoffArgs()).ToArray());
         using var reader = await command.ExecuteReaderAsync(token);
         var messages = new List<XmppMessage>();
@@ -347,6 +381,11 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
 
     public async Task<IReadOnlyDictionary<XmppConversation, int>> CountsAsync(string account, CancellationToken token = default)
     {
+        lock (_countsSync)
+        {
+            if (_counts is not null && _countsAccount == account)
+                return new Dictionary<XmppConversation, int>(_counts);
+        }
         using var lease = await OpenAsync(token);
         var db = lease.Connection;
         using var command = Create(db, null, """
@@ -360,31 +399,35 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         var counts = new Dictionary<XmppConversation, int>();
         while (await reader.ReadAsync(token))
             counts[new((XmppConversationKind)reader.GetInt32(0), reader.GetString(1))] = reader.GetInt32(2);
+        // Still holding the database gate: no write can slip in between the query and caching it.
+        lock (_countsSync)
+        {
+            _countsAccount = account;
+            _counts = new Dictionary<XmppConversation, int>(counts);
+        }
         return counts;
     }
 
     public async Task<bool> HasEarlierAsync(string account, XmppConversation conversation, bool pingsOnly, XmppMessage before)
     {
         var directorbot = XmppAddresses.Directorbot(account);
+        const string conversationSql = "Kind = $kind AND Address = $jid";
+        var mainFilter = pingsOnly ? MainFeedSql : conversationSql;
+        var sessionFilter = pingsOnly ? FeedAlertSql : conversationSql;
+        var cutoff = pingsOnly ? $"AND Stamp > {FeedCutoffSql}" : "";
         using var lease = await OpenAsync(CancellationToken.None);
         var db = lease.Connection;
         using var command = Create(db, null, $$"""
             SELECT 1 FROM main.XmppMessage
             WHERE Account = $account
               AND (Stamp < $stamp OR (Stamp = $stamp AND Id < $id))
-              AND ($pings = 0 OR Stamp > {{FeedCutoffSql}})
-              AND (
-                ($pings = 0 AND Kind = $kind AND Address = $jid)
-                OR ($pings = 1 AND {{MainFeedSql}})
-              )
+              {{cutoff}}
+              AND {{mainFilter}}
             UNION ALL SELECT 1 FROM roomSession.XmppMessage
             WHERE Account = $account
               AND (Stamp < $stamp OR (Stamp = $stamp AND -Id < $id))
-              AND ($pings = 0 OR Stamp > {{FeedCutoffSql}})
-              AND (
-                ($pings = 0 AND Kind = $kind AND Address = $jid)
-                OR ($pings = 1 AND {{FeedAlertSql}})
-              )
+              {{cutoff}}
+              AND {{sessionFilter}}
             LIMIT 1
             """, new (string Key, object Value)[]
             {
@@ -447,6 +490,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
             await position.ExecuteNonQueryAsync(token);
         }
         await transaction.CommitAsync(token);
+        if (changed > 0) AdjustCount(account, conversation, -changed);
         return changed;
     }
 
@@ -456,18 +500,62 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         GetCheckpointAsync(account, ReadKey(new(XmppConversationKind.Room, room)),
             DateTimeOffset.MinValue, token, clampToRetention: false);
 
-    public Task<int> MarkReadAsync(string account, XmppConversation conversation, CancellationToken token = default, long throughId = long.MaxValue) =>
-        ExecuteAsync("""
+    public async Task<int> MarkReadAsync(string account, XmppConversation conversation, CancellationToken token = default, long throughId = long.MaxValue)
+    {
+        var changed = await ExecuteAsync("""
             UPDATE XmppMessage SET Unread = 0
             WHERE Account = $account AND Kind = $kind AND Address = $address AND Unread = 1 AND Id <= $through
             """, token, ("$account", account), ("$kind", (int)conversation.Kind), ("$address", conversation.Jid), ("$through", throughId));
+        if (changed > 0) AdjustCount(account, conversation, -changed);
+        return changed;
+    }
 
-    public Task PruneAsync(CancellationToken token)
+    public async Task PruneAsync(CancellationToken token)
     {
-        if (MessageRetentionOrNull() is not { } retention)
-            return Task.CompletedTask;
-        return ExecuteAsync("DELETE FROM XmppMessage WHERE Stamp < $cutoff", token,
-            ("$cutoff", (DateTimeOffset.UtcNow - retention).ToUnixTimeMilliseconds()));
+        // The in-memory session archive only holds rows older than retention (room history pages),
+        // so cap it per conversation instead of by age.
+        var sql = $"""
+            DELETE FROM roomSession.XmppMessage WHERE Id IN (
+                SELECT Id FROM (
+                    SELECT Id, ROW_NUMBER() OVER (PARTITION BY Account, Kind, Address ORDER BY Stamp DESC, Id DESC) AS Rank
+                    FROM roomSession.XmppMessage
+                ) WHERE Rank > {RoomSessionRowsPerConversation}
+            );
+            """;
+        var parameters = Array.Empty<(string Key, object Value)>();
+        if (MessageRetentionOrNull() is { } retention)
+        {
+            sql += "DELETE FROM main.XmppMessage WHERE Stamp < $cutoff;";
+            parameters = [("$cutoff", (DateTimeOffset.UtcNow - retention).ToUnixTimeMilliseconds())];
+        }
+        await ExecuteAsync(sql, token, parameters);
+        InvalidateCounts();
+    }
+
+    private void InvalidateCounts()
+    {
+        lock (_countsSync)
+        {
+            _counts = null;
+            _countsAccount = null;
+        }
+    }
+
+    private void AdjustCount(string account, XmppConversation conversation, int delta)
+    {
+        lock (_countsSync)
+        {
+            if (_counts is null || _countsAccount != account) return;
+            var next = (_counts.TryGetValue(conversation, out var current) ? current : 0) + delta;
+            if (next < 0)
+            {
+                // Out of step with the database; requery next time.
+                _counts = null;
+                _countsAccount = null;
+                return;
+            }
+            _counts[conversation] = next;
+        }
     }
 
     public async Task ClearAsync(string account, CancellationToken token = default)
@@ -484,6 +572,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
             """, ("$account", account), ("$stamp", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         await command.ExecuteNonQueryAsync(token);
         await transaction.CommitAsync(token);
+        InvalidateCounts();
     }
 
     public async Task<DateTimeOffset> GetCheckpointAsync(string account, string archive, DateTimeOffset fallback,
@@ -542,9 +631,20 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 {
                     await db.OpenAsync(token);
                     using var command = db.CreateCommand();
+                    // WAL lets the frequent small history writes avoid rewriting the rollback journal.
+                    // The setting is persistent on the file; in-memory test databases keep "memory".
+                    // Best effort: another connection holding the file must not block chat history.
+                    try
+                    {
+                        using var wal = db.CreateCommand();
+                        wal.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
+                        await wal.ExecuteNonQueryAsync(token);
+                    }
+                    catch (SqliteException) { }
                     command.CommandText = "PRAGMA foreign_keys = ON; ATTACH DATABASE ':memory:' AS roomSession;"
                         + MessageSchema("roomSession");
                     await command.ExecuteNonQueryAsync(token);
+                    await EnsureGeneratedColumnsAsync(db, "roomSession", token);
                     _database = db;
                 }
                 catch

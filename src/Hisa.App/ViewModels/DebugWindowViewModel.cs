@@ -19,6 +19,12 @@ public sealed class DebugWindowViewModel : INotifyPropertyChanged
     private LogLevel? _selectedLevel;
     private bool _autoScroll = true;
     private readonly DispatcherTimer _esiUiTimer;
+    private readonly DispatcherTimer _flushTimer;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<AppLogEntry> _pendingEntries = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Hisa.Core.Models.EsiRequestMetric> _pendingMetrics = new();
+    private bool _active;
+    private const int MaxAllEntries = 5000;
+    private const int MaxVisibleEntries = 1500;
 
     public DebugWindowViewModel(AppLogStore store, IEsiMetricsStore esiMetricsStore, IAppLogFileService logFileService)
     {
@@ -40,29 +46,90 @@ public sealed class DebugWindowViewModel : INotifyPropertyChanged
         Entries = [];
         EsiEntries = [];
 
-        foreach (var entry in _store.Snapshot())
+        // Nothing is subscribed or ticking until the debug window is opened (see Activate).
+        _esiUiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _esiUiTimer.Tick += (_, _) => RaiseEsiRateProperties(includeGroup: true);
+        _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _flushTimer.Tick += (_, _) => FlushPending();
+    }
+
+    /// <summary>Starts listening to the log and ESI stores. Call on the UI thread when the window opens.</summary>
+    public void Activate()
+    {
+        if (_active)
         {
-            AddEntry(entry, refresh: false);
+            return;
         }
+
+        _active = true;
+        // Subscribe before taking the snapshot so nothing is missed; duplicates are dropped below.
+        _store.EntryAdded += OnEntryAdded;
+        _esiMetricsStore.MetricAdded += OnEsiMetricAdded;
+
+        var snapshot = _store.Snapshot();
+        _allEntries.Clear();
+        foreach (var entry in snapshot)
+        {
+            AddToAll(entry);
+        }
+
+        var known = new HashSet<AppLogEntry>(snapshot, ReferenceEqualityComparer.Instance);
+        var pending = new List<AppLogEntry>();
+        while (_pendingEntries.TryDequeue(out var entry))
+        {
+            if (!known.Contains(entry))
+            {
+                pending.Add(entry);
+            }
+        }
+
+        foreach (var entry in pending)
+        {
+            AddToAll(entry);
+        }
+
+        TrimAll();
         Refresh();
 
-        _store.EntryAdded += OnEntryAdded;
-        foreach (var metric in _esiMetricsStore.Snapshot())
+        var esiSnapshot = _esiMetricsStore.Snapshot();
+        var knownMetrics = new HashSet<Hisa.Core.Models.EsiRequestMetric>(esiSnapshot, ReferenceEqualityComparer.Instance);
+        EsiEntries.Clear();
+        foreach (var metric in esiSnapshot)
         {
             AddEsiMetric(metric);
         }
-        _esiMetricsStore.MetricAdded += OnEsiMetricAdded;
 
-        _esiUiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _esiUiTimer.Tick += (_, _) =>
+        while (_pendingMetrics.TryDequeue(out var metric))
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiRateSummary)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiTokenBar)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiTokenStats)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiNextRefresh)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiRateGroup)));
-        };
+            if (!knownMetrics.Contains(metric))
+            {
+                AddEsiMetric(metric);
+            }
+        }
+
+        RaiseEsiRateProperties(includeGroup: true);
+        _flushTimer.Start();
         _esiUiTimer.Start();
+    }
+
+    /// <summary>Stops listening and releases the display copies. Call when the window closes.</summary>
+    public void Deactivate()
+    {
+        if (!_active)
+        {
+            return;
+        }
+
+        _active = false;
+        _store.EntryAdded -= OnEntryAdded;
+        _esiMetricsStore.MetricAdded -= OnEsiMetricAdded;
+        _flushTimer.Stop();
+        _esiUiTimer.Stop();
+        _pendingEntries.Clear();
+        _pendingMetrics.Clear();
+        _allEntries.Clear();
+        Entries.Clear();
+        EsiEntries.Clear();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -134,10 +201,56 @@ public sealed class DebugWindowViewModel : INotifyPropertyChanged
 
     private void OnEntryAdded(object? sender, AppLogEntry entry)
     {
-        Dispatcher.UIThread.Post(() => AddEntry(entry, refresh: true));
+        // Coalesced into one UI update every 250 ms by _flushTimer.
+        _pendingEntries.Enqueue(entry);
     }
 
-    private void AddEntry(AppLogEntry entry, bool refresh)
+    private void OnEsiMetricAdded(object? sender, Hisa.Core.Models.EsiRequestMetric metric)
+    {
+        _pendingMetrics.Enqueue(metric);
+    }
+
+    private void FlushPending()
+    {
+        if (!_active)
+        {
+            return;
+        }
+
+        var addedVisible = false;
+        while (_pendingEntries.TryDequeue(out var entry))
+        {
+            var display = AddToAll(entry);
+            if (Matches(display))
+            {
+                Entries.Add(display);
+                addedVisible = true;
+            }
+        }
+
+        TrimAll();
+        if (addedVisible)
+        {
+            while (Entries.Count > MaxVisibleEntries)
+            {
+                Entries.RemoveAt(0);
+            }
+        }
+
+        var metricsAdded = false;
+        while (_pendingMetrics.TryDequeue(out var metric))
+        {
+            AddEsiMetric(metric);
+            metricsAdded = true;
+        }
+
+        if (metricsAdded)
+        {
+            RaiseEsiRateProperties(includeGroup: false);
+        }
+    }
+
+    private DisplayLogEntry AddToAll(AppLogEntry entry)
     {
         if (!CategoryOptions.Contains(entry.Category))
         {
@@ -148,30 +261,44 @@ public sealed class DebugWindowViewModel : INotifyPropertyChanged
             SourceOptions.Add(entry.SourceTag);
         }
 
-        _allEntries.Add(new DisplayLogEntry(entry));
-        if (_allEntries.Count > 5000)
+        var display = new DisplayLogEntry(entry);
+        _allEntries.Add(display);
+        return display;
+    }
+
+    private void TrimAll()
+    {
+        var excess = _allEntries.Count - MaxAllEntries;
+        if (excess <= 0)
         {
-            _allEntries.RemoveAt(0);
+            return;
         }
 
-        if (refresh)
+        // Entries is an ordered subset of _allEntries, so dropped items can only be at its front.
+        for (var i = 0; i < excess && Entries.Count > 0; i++)
         {
-            Refresh();
+            if (ReferenceEquals(Entries[0], _allEntries[i]))
+            {
+                Entries.RemoveAt(0);
+            }
+        }
+
+        _allEntries.RemoveRange(0, excess);
+    }
+
+    private void RaiseEsiRateProperties(bool includeGroup)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiRateSummary)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiTokenBar)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiTokenStats)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiNextRefresh)));
+        if (includeGroup)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiRateGroup)));
         }
     }
 
     private readonly List<DisplayLogEntry> _allEntries = [];
-    private void OnEsiMetricAdded(object? sender, Hisa.Core.Models.EsiRequestMetric metric)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            AddEsiMetric(metric);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiRateSummary)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiTokenBar)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiTokenStats)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EsiNextRefresh)));
-        });
-    }
 
     private void AddEsiMetric(Hisa.Core.Models.EsiRequestMetric metric)
     {
@@ -236,7 +363,12 @@ public sealed class DebugWindowViewModel : INotifyPropertyChanged
 
     private void Refresh()
     {
-        var filtered = _allEntries.Where(Matches).TakeLast(1500).ToList();
+        if (!_active)
+        {
+            return;
+        }
+
+        var filtered = _allEntries.Where(Matches).TakeLast(MaxVisibleEntries).ToList();
         Entries.Clear();
         foreach (var entry in filtered)
         {

@@ -33,7 +33,7 @@ public sealed partial class MapOverlayLayoutTests
             Assert.True(map.IsReportAgeTimerRunning);
             var first = map.BuildNodeOverlay(Node, 784);
             Assert.Contains(first.Elements, e => e.Text == "59s ago");
-            Assert.Contains(first.Elements, e => e.Text == "2m 05s ago");
+            Assert.Contains(first.Elements, e => e.Text == "2m ago");
             Assert.Same(first, map.BuildNodeOverlay(Node, 784));
             var bounds = Assert.Single(map.VisibleReportOverlays).Bounds;
             map.UpdateReportOverlayHover(bounds.Center);
@@ -43,8 +43,8 @@ public sealed partial class MapOverlayLayoutTests
             using (Paint(map)) { }
             var next = map.BuildNodeOverlay(Node, 784);
             Assert.NotSame(first, next);
-            Assert.Contains(next.Elements, e => e.Text == "1m 00s ago");
-            Assert.Contains(next.Elements, e => e.Text == "2m 06s ago");
+            Assert.Contains(next.Elements, e => e.Text == "1m ago");
+            Assert.Contains(next.Elements, e => e.Text == "2m ago");
             Assert.Equal(bounds, Assert.Single(map.VisibleReportOverlays).Bounds);
             map.SelectedNodeId = null;
             using (Paint(map)) { }

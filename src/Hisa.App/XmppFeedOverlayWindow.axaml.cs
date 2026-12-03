@@ -16,6 +16,7 @@ public partial class XmppFeedOverlayWindow : Window
     private IReadOnlyList<XmppFeedCardVm> _cards = [];
     private string? _cardsAccount;
     private bool _closed;
+    private bool _opened;
     private bool _refreshing;
     private bool _visibleChanged = true;
     private readonly XmppReadFocusDelay _readFocus = new();
@@ -45,11 +46,18 @@ public partial class XmppFeedOverlayWindow : Window
         PropertyChanged += (_, args) =>
         {
             if (args.Property == WindowStateProperty || args.Property == IsVisibleProperty)
+            {
                 UpdateReadFocus();
+                UpdateRefreshTimer();
+            }
         };
         FeedScroll.ScrollChanged += (_, _) => VisibleRowsChanged();
         _refreshTimer.Tick += RefreshTick;
-        Opened += (_, _) => _refreshTimer.Start();
+        Opened += (_, _) =>
+        {
+            _opened = true;
+            UpdateRefreshTimer();
+        };
         Closed += (_, _) =>
         {
             _closed = true;
@@ -62,6 +70,22 @@ public partial class XmppFeedOverlayWindow : Window
 
     private void OnClientStateChanged() => Interlocked.Exchange(ref _dirty, 1);
 
+    private bool Showing => IsVisible && WindowState != WindowState.Minimized;
+
+    /// <summary>Runs the refresh timer only while the overlay is on screen (or seen rows still await their read delay).</summary>
+    private void UpdateRefreshTimer()
+    {
+        if (!_opened || _closed) return;
+        if (!Showing)
+        {
+            // Rows already seen keep counting down to "read" after the overlay is hidden.
+            if (!_readFocus.HasPendingRows) _refreshTimer.Stop();
+            return;
+        }
+        // Dirty state accumulated while hidden is picked up by the first tick.
+        if (!_refreshTimer.IsEnabled) _refreshTimer.Start();
+    }
+
     private void OnMessageReceived(XmppMessage message)
     {
         if (message.ShowInFleetFeed || message.IsFleetPing || message.IsDelveBping)
@@ -71,15 +95,21 @@ public partial class XmppFeedOverlayWindow : Window
     private async void RefreshTick(object? sender, EventArgs e)
     {
         if (_refreshing || _closed) return;
-        var refresh = IsVisible && Interlocked.Exchange(ref _dirty, 0) != 0;
-        var ageDue = IsVisible && DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10);
+        var showing = Showing;
+        if (!showing && !_readFocus.HasPendingRows)
+        {
+            _refreshTimer.Stop();
+            return;
+        }
+        var refresh = showing && Interlocked.Exchange(ref _dirty, 0) != 0;
+        var ageDue = showing && DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10);
         UpdateReadFocus();
         if (!refresh && !_readFocus.HasDueRows && !ageDue) return;
         _refreshing = true;
         try
         {
             if (refresh) await RefreshAsync();
-            if (IsVisible && DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10))
+            if (showing && DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10))
             {
                 _feedAgeRendered = DateTime.UtcNow;
                 XmppFeedCards.RefreshAges(_cards);
@@ -107,6 +137,8 @@ public partial class XmppFeedOverlayWindow : Window
             .Where(card => !card.IsCollapseSummary && card.Message.Unread)
             .Select(card => card.Message);
         _readFocus.Observe(account, feed: true, unread);
+        // Seen rows must finish their read delay even if the overlay is hidden meanwhile.
+        if (_opened && !_closed && _readFocus.HasPendingRows && !_refreshTimer.IsEnabled) _refreshTimer.Start();
     }
 
     private void VisibleRowsChanged()

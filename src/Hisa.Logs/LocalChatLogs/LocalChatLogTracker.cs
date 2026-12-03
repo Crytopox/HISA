@@ -16,6 +16,7 @@ public sealed partial class LocalChatLogTracker : IDisposable
     private readonly TimeSpan _scanInterval = TimeSpan.FromSeconds(15);
     private TimeSpan _initialScanLookback = TimeSpan.FromHours(12);
     private HashSet<string> _startupSeedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _wake = new(0, 1);
 
     private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _cts;
@@ -99,7 +100,13 @@ public sealed partial class LocalChatLogTracker : IDisposable
                 }
 
                 await FlushDirtyFilesAsync(cancellationToken).ConfigureAwait(false);
-                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+
+                // Sleep until the watcher reports a change or the periodic rescan is due.
+                var untilScan = nextScanAtUtc - DateTime.UtcNow;
+                if (untilScan > TimeSpan.Zero && _dirtyFiles.IsEmpty)
+                {
+                    await _wake.WaitAsync(untilScan, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -222,63 +229,42 @@ public sealed partial class LocalChatLogTracker : IDisposable
     private void InitializeTrackedFile(TrackedCharacterFile tracked)
     {
         using var stream = OpenForRead(tracked.FilePath);
-        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+        tracked.Encoding = LogFileText.TryDetectEncoding(stream);
 
-        string? line;
-        var inHeader = false;
-        while ((line = reader.ReadLine()) is not null)
-        {
-            var normalized = NormalizeLine(line);
-            if (normalized.Length == 0)
-            {
-                continue;
-            }
-
-            if (normalized.StartsWith("------------------------------------------------------------", StringComparison.Ordinal))
-            {
-                inHeader = !inHeader;
-                if (!inHeader)
-                {
-                    break;
-                }
-
-                continue;
-            }
-
-            if (!inHeader)
-            {
-                continue;
-            }
-
-            var separator = normalized.IndexOf(':');
-            if (separator <= 0)
-            {
-                continue;
-            }
-
-            var key = normalized[..separator].Trim();
-            if (!string.Equals(key, "Listener", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            tracked.CharacterName = normalized[(separator + 1)..].Trim();
-        }
-
-        stream.Position = 0;
-        using var tailReader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        // One pass: the header names the listener, the body gives the latest system.
+        var headerState = 0; // 0 = before header, 1 = in header, 2 = done
         string? lastSystem = null;
         DateTime lastTimestamp = default;
-        while ((line = tailReader.ReadLine()) is not null)
+        tracked.ReadOffset = LogFileText.ReadCompleteLines(stream, 0, tracked.Encoding ?? LogFileEncoding.Utf8NoBom, line =>
         {
+            if (headerState < 2)
+            {
+                var normalized = NormalizeLine(line);
+                if (normalized.StartsWith("------------------------------------------------------------", StringComparison.Ordinal))
+                {
+                    headerState++;
+                    return;
+                }
+
+                if (headerState == 1)
+                {
+                    var separator = normalized.IndexOf(':');
+                    if (separator > 0 &&
+                        string.Equals(normalized[..separator].Trim(), "Listener", StringComparison.OrdinalIgnoreCase))
+                    {
+                        tracked.CharacterName = normalized[(separator + 1)..].Trim();
+                    }
+
+                    return;
+                }
+            }
+
             if (TryParseSystemChange(line, out var systemName, out var timestampUtc))
             {
                 lastSystem = systemName;
                 lastTimestamp = timestampUtc;
             }
-        }
-
-        tracked.ReadOffset = stream.Position;
+        });
 
         if (!string.IsNullOrWhiteSpace(lastSystem))
         {
@@ -299,16 +285,20 @@ public sealed partial class LocalChatLogTracker : IDisposable
         if (tracked.ReadOffset > stream.Length)
         {
             tracked.ReadOffset = 0;
+            tracked.Encoding = null;
         }
 
-        stream.Position = tracked.ReadOffset;
-        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
+        tracked.Encoding ??= LogFileText.TryDetectEncoding(stream);
+        if (tracked.Encoding is null)
+        {
+            return;
+        }
+
+        tracked.ReadOffset = LogFileText.ReadCompleteLines(stream, tracked.ReadOffset, tracked.Encoding, line =>
         {
             if (!TryParseSystemChange(line, out var systemName, out var timestampUtc))
             {
-                continue;
+                return;
             }
 
             Publish(new LocalCharacterSystemChange
@@ -319,9 +309,7 @@ public sealed partial class LocalChatLogTracker : IDisposable
                 TimestampUtc = timestampUtc,
                 SourceFilePath = tracked.FilePath
             });
-        }
-
-        tracked.ReadOffset = stream.Position;
+        });
     }
 
     private void Publish(LocalCharacterSystemChange change)
@@ -369,7 +357,7 @@ public sealed partial class LocalChatLogTracker : IDisposable
     {
         if (!string.IsNullOrWhiteSpace(e.FullPath))
         {
-            _dirtyFiles.AddOrUpdate(e.FullPath, 1, (_, old) => old == 1 ? (byte)1 : (byte)1);
+            MarkDirty(e.FullPath);
         }
     }
 
@@ -377,12 +365,12 @@ public sealed partial class LocalChatLogTracker : IDisposable
     {
         if (!string.IsNullOrWhiteSpace(e.OldFullPath))
         {
-            _dirtyFiles.AddOrUpdate(e.OldFullPath, 1, (_, old) => old == 1 ? (byte)1 : (byte)1);
+            MarkDirty(e.OldFullPath);
         }
 
         if (!string.IsNullOrWhiteSpace(e.FullPath))
         {
-            _dirtyFiles.AddOrUpdate(e.FullPath, 1, (_, old) => old == 1 ? (byte)1 : (byte)1);
+            MarkDirty(e.FullPath);
         }
     }
 
@@ -391,6 +379,7 @@ public sealed partial class LocalChatLogTracker : IDisposable
         if (_chatLogsDirectory is not null)
         {
             EnqueueAllKnownFiles(_chatLogsDirectory, treatNewestPerCharacterAsStartupSeed: false);
+            WakeWorker();
         }
     }
 
@@ -508,6 +497,29 @@ public sealed partial class LocalChatLogTracker : IDisposable
         return true;
     }
 
+    private void MarkDirty(string path)
+    {
+        _dirtyFiles[path] = 1;
+        WakeWorker();
+    }
+
+    private void WakeWorker()
+    {
+        if (_wake.CurrentCount > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _wake.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // Another event already woke the worker.
+        }
+    }
+
     private void StopInternal()
     {
         _cts?.Cancel();
@@ -543,5 +555,6 @@ public sealed partial class LocalChatLogTracker : IDisposable
         public required string FilePath { get; init; }
         public long ReadOffset { get; set; }
         public string? CharacterName { get; set; }
+        public LogFileEncoding? Encoding { get; set; }
     }
 }

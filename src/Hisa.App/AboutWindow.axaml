@@ -23,7 +23,7 @@
                   BorderBrush="#2B3C55"
                   BorderThickness="1"
                   CornerRadius="8">
-            <Image Source="avares://HISA/Assets/HISA-Logo.png"
+            <Image x:Name="LogoImage"
                    Margin="8"
                    Stretch="Uniform" />
           </Border>
@@ -124,7 +124,6 @@
                   BorderThickness="1"
                   CornerRadius="6">
             <Image x:Name="AuthorPortraitImage"
-                   Source="avares://HISA/Assets/HISA-Logo.png"
                    Stretch="UniformToFill" />
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">

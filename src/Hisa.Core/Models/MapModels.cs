@@ -61,6 +61,13 @@ public sealed class MapGraph
 {
     public required IReadOnlyList<MapNode> Nodes { get; init; }
     public required IReadOnlyList<MapLink> Links { get; init; }
+
+    /// <summary>
+    /// Identity of the node/link layout. Two graphs with the same non-null key have identical node ids,
+    /// order, positions, static metadata and links, and differ only in live overlay data (storms, sov,
+    /// incursions, activity...). Renderers use it to keep layout-derived caches across overlay refreshes.
+    /// </summary>
+    public object? LayoutKey { get; init; }
 }
 
 public sealed class MapNode

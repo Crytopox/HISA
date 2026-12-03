@@ -17,6 +17,8 @@ namespace Hisa.App;
 public partial class XmppWindow
 {
     private const int PageSize = 250;
+    /// <summary>How many pages a scrolled-up (not following) transcript may grow by before old rows are dropped.</summary>
+    private const int MaxGrowthPages = 4;
     private const string RoomsGroupKey = "rooms";
     private const string ContactsGroupKey = "contacts";
     private static readonly IBrush Primary = Brush.Parse("#E8EEF7");
@@ -113,6 +115,12 @@ public partial class XmppWindow
     private double _occupantWidth = DefaultOccupantWidth;
     private DateTime _saveAfter;
     private int _dirty = 1;
+    private int _presenceDirty;
+    private XmppDisplayPreferences? _renderedPreferences;
+    private IReadOnlyList<XmppAlertRule>? _renderedRules;
+    private IReadOnlyList<XmppRoom>? _renderedRooms;
+    private IReadOnlyList<XmppMessageFilter>? _renderedFilters;
+    private readonly HashSet<string> _unresolvedSenders = new(StringComparer.OrdinalIgnoreCase);
     private bool _visibleChanged = true;
     private readonly XmppReadFocusDelay _readFocus = new();
     private int _scrollGeneration;
@@ -163,6 +171,7 @@ public partial class XmppWindow
             LayoutAllTabStrips();
         };
         _client.StateChanged += Invalidate;
+        _client.PresenceChanged += InvalidatePresence;
         _client.MessageReceived += OnMessage;
         AddHandler(PointerPressedEvent, XmppLinkText.ClearSelectionOnOutsideClick, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnResizePointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -184,7 +193,7 @@ public partial class XmppWindow
                     _pendingNavigation = null;
                     Navigate(navigation.Conversation, navigation.Fleet, navigation.ScrollToLocalId);
                 }
-                _refreshTimer.Start();
+                UpdateRefreshTimer();
                 if (_client.Account is null) await ShowAccountAsync();
             });
         };
@@ -202,11 +211,13 @@ public partial class XmppWindow
             {
                 UpdateFeedPortraits();
                 UpdateReadFocus();
+                UpdateRefreshTimer();
             }
             if (args.Property == WindowStateProperty)
             {
                 ApplyChromeState();
                 UpdateReadFocus();
+                UpdateRefreshTimer();
             }
         };
         ApplyChromeState();
@@ -237,6 +248,7 @@ public partial class XmppWindow
             _tabLayoutTimer.Stop();
             CancelTabDrag();
             _client.StateChanged -= Invalidate;
+            _client.PresenceChanged -= InvalidatePresence;
             _client.MessageReceived -= OnMessage;
         };
         Opened += (_, _) =>
@@ -286,6 +298,32 @@ public partial class XmppWindow
 
     private void Invalidate() => Interlocked.Exchange(ref _dirty, 1);
 
+    private void InvalidatePresence() => Interlocked.Exchange(ref _presenceDirty, 1);
+
+    /// <summary>Visible on screen: shown and not minimized. Hidden or minimized windows skip all refresh work.</summary>
+    private bool Showing => IsVisible && WindowState != WindowState.Minimized;
+
+    /// <summary>
+    /// Runs the refresh timer only while the window is showing, or until rows already seen finish their
+    /// read delay. Messages keep landing in history while it is hidden or minimized; the refresh on
+    /// restore picks them up.
+    /// </summary>
+    private void UpdateRefreshTimer()
+    {
+        if (!_ready || _closed) return;
+        if (Showing)
+        {
+            if (_refreshTimer.IsEnabled) return;
+            _refreshTimer.Start();
+            Invalidate();
+            _ = RefreshNowAsync();
+            return;
+        }
+        if (!_refreshTimer.IsEnabled || _readFocus.HasPendingRows) return;
+        _refreshTimer.Stop();
+        if (_saveAfter != default) _ = SaveWorkspaceAsync();
+    }
+
     private void OnMessage(XmppMessage message)
     {
         Invalidate();
@@ -301,8 +339,9 @@ public partial class XmppWindow
 
     private async Task RefreshNowAsync()
     {
-        if (!_ready || _closed || _refreshing || !IsVisible) return;
+        if (!_ready || _closed || _refreshing || !Showing) return;
         Interlocked.Exchange(ref _dirty, 0);
+        Interlocked.Exchange(ref _presenceDirty, 0);
         _refreshing = true;
         try { await RefreshAsync(); }
         catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
@@ -314,24 +353,35 @@ public partial class XmppWindow
         if (!_ready || _closed || _refreshing) return;
         if (_saveAfter != default && DateTime.UtcNow >= _saveAfter) await SaveWorkspaceAsync();
         if (_closed || _refreshing) return;
-        var refresh = IsVisible && Interlocked.Exchange(ref _dirty, 0) != 0;
-        var ageDue = IsVisible && (TopicPanel.IsVisible || SplitTopicPanel.IsVisible) &&
+        var showing = Showing;
+        if (!showing && !_readFocus.HasPendingRows)
+        {
+            // Hidden or minimized and nothing left to mark read: idle until shown again.
+            _refreshTimer.Stop();
+            if (_saveAfter != default) await SaveWorkspaceAsync();
+            return;
+        }
+        var refresh = showing && Interlocked.Exchange(ref _dirty, 0) != 0;
+        // A full refresh covers presence too; otherwise presence only touches the roster, tabs and header.
+        var presence = showing && Interlocked.Exchange(ref _presenceDirty, 0) != 0 && !refresh;
+        var ageDue = showing && (TopicPanel.IsVisible || SplitTopicPanel.IsVisible) &&
             DateTime.UtcNow - _topicAgeRendered > TimeSpan.FromSeconds(30);
-        var feedAgeDue = IsVisible && FeedList.IsVisible &&
+        var feedAgeDue = showing && FeedList.IsVisible &&
             DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10);
         UpdateReadFocus();
+        if (presence) ApplyPresence();
         if (!refresh && !_readFocus.HasDueRows && !ageDue && !feedAgeDue) return;
         _refreshing = true;
         try
         {
             if (refresh) await RefreshAsync();
-            if (IsVisible && (TopicPanel.IsVisible || SplitTopicPanel.IsVisible) &&
+            if (showing && (TopicPanel.IsVisible || SplitTopicPanel.IsVisible) &&
                 DateTime.UtcNow - _topicAgeRendered > TimeSpan.FromSeconds(30))
             {
                 _topicAgeRendered = DateTime.UtcNow;
                 RefreshTopicAge();
             }
-            if (IsVisible && FeedList.IsVisible &&
+            if (showing && FeedList.IsVisible &&
                 DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10))
             {
                 _feedAgeRendered = DateTime.UtcNow;
@@ -342,6 +392,19 @@ public partial class XmppWindow
         }
         catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
         finally { _refreshing = false; }
+    }
+
+    private void ApplyPresence()
+    {
+        if (_client.Account is null) return;
+        try
+        {
+            UpdateOwnPresenceControl();
+            UpdateSidebar();
+            RenderTabs();
+            UpdateConversation();
+        }
+        catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
     }
 
     private async Task RestoreWorkspaceAsync()
@@ -453,9 +516,13 @@ public partial class XmppWindow
         var feedUnread = await _client.FeedUnreadCountAsync();
         var follow = tab.Follow && (_renderedTab != tab || NearBottom());
         var useLatestPage = first is null || (follow && !tab.HistoryExpanded);
-        var messages = await _client.ReadAsync(tab.Conversation, tab.Conversation is null, from: useLatestPage ? null : first);
+        // Reading "from the first rendered row" is capped so a scrolled-up transcript cannot grow forever.
+        int? limit = useLatestPage ? null : Math.Max(tab.LoadedCount, PageSize) + MaxGrowthPages * PageSize;
+        var messages = await _client.ReadAsync(tab.Conversation, tab.Conversation is null,
+            from: useLatestPage ? null : first, limit: limit);
+        var capped = !useLatestPage && messages.Count >= limit && messages[0].LocalId != first!.LocalId;
         var hasEarlier = useLatestPage ? messages.Count == PageSize :
-            tab.HasEarlier || await _client.HasEarlierAsync(tab.Conversation, tab.Conversation is null, first!);
+            capped || tab.HasEarlier || await _client.HasEarlierAsync(tab.Conversation, tab.Conversation is null, first!);
         if (_closed || tab != _active || feedClearVersion != _feedClearVersion ||
             account.Jid != _workspaceAccount || account.Jid != _client.Account?.Jid)
         {
@@ -470,7 +537,12 @@ public partial class XmppWindow
         RenderTabs();
         UpdateConversation();
         tab.HasEarlier = hasEarlier;
-        if (!SameTranscript(tab.Messages, messages) || noticed || _renderedTab != tab)
+        if (!noticed && _renderedTab == tab && !SameTranscript(tab.Messages, messages) &&
+            TryAppendTranscript(tab, messages, follow))
+        {
+            // New messages were appended to the rendered transcript.
+        }
+        else if (!SameTranscript(tab.Messages, messages) || noticed || _renderedTab != tab)
         {
             var anchor = _renderedTab == tab ? CaptureAnchor() : tab.Anchor;
             if (!follow && tab.Messages.LastOrDefault() is { } latest &&
@@ -974,7 +1046,9 @@ public partial class XmppWindow
             var shouldRefresh = _occupantJidSignature.Length > 0 ||
                 people.Any(occupant => !string.IsNullOrWhiteSpace(occupant.Jid));
             _occupantJidSignature = signature;
-            if (shouldRefresh && _selected?.Jid == jid && _renderedTab == _active && _active.Messages.Count > 0)
+            // Only re-render when an occupant JID makes a rendered sender clickable that was not before.
+            if (shouldRefresh && _selected?.Jid == jid && _renderedTab == _active && _active.Messages.Count > 0 &&
+                people.Any(occupant => !string.IsNullOrWhiteSpace(occupant.Jid) && _unresolvedSenders.Contains(occupant.Nick)))
                 RenderTranscript(_active, CaptureAnchor(), _active.Follow);
         }
 
@@ -2178,7 +2252,6 @@ public partial class XmppWindow
     {
         var maximized = WindowState == WindowState.Maximized;
         MaximizeButton.Content = maximized ? "❐" : "□";
-        ChromeBorder.CornerRadius = maximized ? default : new CornerRadius(6);
         foreach (var grip in new Control[]
                  {
                      ResizeNorth, ResizeSouth, ResizeWest, ResizeEast,
@@ -2396,6 +2469,8 @@ public partial class XmppWindow
         public bool NewMessages { get; set; }
         public bool HasEarlier { get; set; }
         public bool HistoryExpanded { get; set; }
+        /// <summary>Rows held after the last "Earlier messages" load; the read cap grows from here.</summary>
+        public int LoadedCount { get; set; }
         public bool InSplit { get; set; }
         public List<XmppMessage> TopicNotices { get; } = [];
         public Border? Header { get; set; }
@@ -2410,6 +2485,7 @@ public partial class XmppWindow
             Messages = [];
             Anchor = null;
             HasEarlier = NewMessages = HistoryExpanded = false;
+            LoadedCount = 0;
             Follow = true;
         }
     }

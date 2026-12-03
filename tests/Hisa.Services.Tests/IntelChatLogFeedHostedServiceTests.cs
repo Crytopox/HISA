@@ -676,6 +676,60 @@ public class IntelChatLogFeedHostedServiceTests
         Assert.Equal(["Askulen Akasa Soikutsu"], names);
     }
 
+    [Fact]
+    public async Task NetworkEnrichmentRunsOffTheReadLoopAndKeepsReportOrder()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "hisa-intel-enrich", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "Intel.txt");
+        var gate = new TaskCompletionSource();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            var now = DateTime.UtcNow;
+            await File.WriteAllTextAsync(path, "Channel Name: Intel\n" +
+                $"[ {now:yyyy.MM.dd HH:mm:ss} ] Scout > E-JCUS https://dscan.info/v/abc123\n" +
+                $"[ {now:yyyy.MM.dd HH:mm:ss} ] Scout > SHBF-V clear\n");
+            using var service = new IntelChatLogFeedHostedService(new NoopSettingsService(), new NoopSdeDatabase(),
+                new GatedHttpClientFactory(gate.Task), NullLogger<IntelChatLogFeedHostedService>.Instance);
+            var systems = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["E-JCUS"] = 1, ["SHBF-V"] = 2 };
+            typeof(IntelChatLogFeedHostedService).GetField("_systemIdByName", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(service, systems);
+            typeof(IntelChatLogFeedHostedService).GetField("_messageParser", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(service, new Hisa.Logs.IntelChatLogs.IntelChatMessageParser(systems));
+            var messages = new System.Collections.Concurrent.ConcurrentQueue<IntelChatReport>();
+            service.ChannelMessageReceived += (_, report) => messages.Enqueue(report);
+
+            var process = typeof(IntelChatLogFeedHostedService).GetMethod("ProcessFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await (Task)process.Invoke(service, [path, cts.Token])!;
+            // The link fetch is still blocked, yet reading finished; the plain line waits behind it.
+            Assert.Empty(messages);
+
+            var worker = (Task)typeof(IntelChatLogFeedHostedService).GetMethod("RunEnrichmentLoopAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(service, [cts.Token])!;
+            gate.SetResult();
+            while (messages.Count < 2 && !cts.IsCancellationRequested) await Task.Delay(20);
+            Assert.Equal(["E-JCUS https://dscan.info/v/abc123", "SHBF-V clear"], messages.Select(m => m.MessageText));
+            Assert.Equal(["E-JCUS"], messages.First().Systems);
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker);
+        }
+        finally { File.Delete(path); Directory.Delete(directory); }
+    }
+
+    private sealed class GatedHttpClientFactory(Task gate) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new GatedHandler(gate));
+
+        private sealed class GatedHandler(Task gate) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                await gate.WaitAsync(cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+        }
+    }
+
     private static IntelChatLogFeedHostedService CreateServiceWithSystems(NoopSettingsService? settings = null)
     {
         var service = new IntelChatLogFeedHostedService(

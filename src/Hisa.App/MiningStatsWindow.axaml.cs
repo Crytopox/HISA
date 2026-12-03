@@ -9,6 +9,7 @@ public partial class MiningStatsWindow : Window
     private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(5);
     private MiningCharacterBreakdownWindow? _characterBreakdownWindow;
     private readonly DispatcherTimer _autoRefreshTimer;
+    private bool _refreshSkippedWhileMinimized;
     private bool _isApplyingWindowPlacement;
 
     public MiningStatsWindow()
@@ -16,6 +17,13 @@ public partial class MiningStatsWindow : Window
         InitializeComponent();
         _autoRefreshTimer = new DispatcherTimer { Interval = AutoRefreshInterval };
         _autoRefreshTimer.Tick += OnAutoRefreshTick;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty && WindowState != WindowState.Minimized)
+            {
+                OnWindowStateRestored();
+            }
+        };
         Opened += OnOpened;
         Closing += OnClosing;
         Closed += OnClosed;
@@ -104,6 +112,24 @@ public partial class MiningStatsWindow : Window
             return;
         }
 
+        // Nobody can see the stats while minimized; catch up once on restore instead.
+        if (WindowState == WindowState.Minimized)
+        {
+            _refreshSkippedWhileMinimized = true;
+            return;
+        }
+
+        await vm.RefreshMiningStatsForSelectedRangeAsync();
+    }
+
+    private async void OnWindowStateRestored()
+    {
+        if (!_refreshSkippedWhileMinimized || DataContext is not MainWindowViewModel vm || vm.IsMiningStatsLoading)
+        {
+            return;
+        }
+
+        _refreshSkippedWhileMinimized = false;
         await vm.RefreshMiningStatsForSelectedRangeAsync();
     }
 

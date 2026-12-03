@@ -10,6 +10,7 @@ public sealed class SystemActivityStateService : ISystemActivityStateService
     private readonly IEsiPublicClient _esiPublicClient;
     private readonly ILogger<SystemActivityStateService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private byte[]? _lastPublishedFingerprint;
 
     public SystemActivityStateService(IEsiPublicClient esiPublicClient, ILogger<SystemActivityStateService> logger)
     {
@@ -36,8 +37,13 @@ public sealed class SystemActivityStateService : ISystemActivityStateService
                 JumpsBySystemId = jumps
             };
 
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new { kills, jumps }))
+            {
+                return;
+            }
+
             SystemActivitySnapshotUpdated?.Invoke(this, Current);
-            _logger.LogInformation(
+            _logger.LogDebug(
                 "System activity snapshot updated. Kills systems: {KillsCount}, jumps systems: {JumpsCount}.",
                 kills.Count,
                 jumps.Count);

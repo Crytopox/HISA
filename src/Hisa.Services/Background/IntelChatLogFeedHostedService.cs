@@ -21,9 +21,15 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 {
     private const long InitialReadTailBytes = 512 * 1024;
     private static readonly TimeSpan DirtyFlushDebounceDelay = TimeSpan.FromMilliseconds(125);
-    private static readonly TimeSpan KnownActiveFileSweepInterval = TimeSpan.FromMilliseconds(500);
+    // The watcher delivers changes with low latency. The stat sweeps only catch writers whose metadata
+    // lags (handles kept open): hot files often, the wider recent set occasionally.
+    private static readonly TimeSpan HotActiveFileSweepInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan KnownActiveFileSweepInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan HotActiveFileWindow = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan SnapshotExpirySweepInterval = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan ChannelFileSweepInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ChannelFileSweepInterval = TimeSpan.FromSeconds(60);
+    private const int CharacterNameResolutionCacheSoftLimit = 2048;
+    private const int CharacterNameResolutionCacheHardLimit = 8192;
     // Older inactive logs are checked by discovery; active/recent candidates get the fast poll.
     private static readonly TimeSpan ChannelFileRecencyWindow = TimeSpan.FromDays(2);
     private const string LogsRootSettingsKey = "Tracking.LogsRootPath";
@@ -224,8 +230,9 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         try
         {
             var intelLoop = RunIntelLogLoopAsync(_chatLogsDirectory, stoppingToken);
+            var enrichmentLoop = RunEnrichmentLoopAsync(stoppingToken);
             var zkillLoop = RunZkillLoopAsync(stoppingToken);
-            await Task.WhenAll(intelLoop, zkillLoop);
+            await Task.WhenAll(intelLoop, enrichmentLoop, zkillLoop);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -235,6 +242,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
     private async Task RunIntelLogLoopAsync(string? chatLogsDirectory, CancellationToken stoppingToken)
     {
+        var nextHotFileSweepUtc = DateTime.UtcNow + HotActiveFileSweepInterval;
         var nextKnownFileSweepUtc = DateTime.UtcNow + KnownActiveFileSweepInterval;
         var nextExpirySweepUtc = DateTime.UtcNow + SnapshotExpirySweepInterval;
         var nextChannelSweepUtc = DateTime.UtcNow + ChannelFileSweepInterval;
@@ -243,12 +251,13 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             try
             {
                 var nowUtc = DateTime.UtcNow;
+                var delayUntilHotFileSweep = nextHotFileSweepUtc - nowUtc;
                 var delayUntilKnownFileSweep = nextKnownFileSweepUtc - nowUtc;
                 var delayUntilExpirySweep = nextExpirySweepUtc - nowUtc;
                 var delayUntilChannelSweep = chatLogsDirectory is null
                     ? Timeout.InfiniteTimeSpan
                     : nextChannelSweepUtc - nowUtc;
-                var waitDelay = MinPositiveDelay(delayUntilKnownFileSweep, delayUntilExpirySweep, delayUntilChannelSweep);
+                var waitDelay = MinPositiveDelay(delayUntilHotFileSweep, delayUntilKnownFileSweep, delayUntilExpirySweep, delayUntilChannelSweep);
 
                 if (await _dirtySignal.WaitAsync(waitDelay, stoppingToken))
                 {
@@ -272,6 +281,12 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 {
                     EnqueueKnownActiveFiles();
                     nextKnownFileSweepUtc = nowUtc + KnownActiveFileSweepInterval;
+                    nextHotFileSweepUtc = nowUtc + HotActiveFileSweepInterval;
+                }
+                else if (_enabled && nowUtc >= nextHotFileSweepUtc)
+                {
+                    EnqueueHotActiveFiles();
+                    nextHotFileSweepUtc = nowUtc + HotActiveFileSweepInterval;
                 }
 
                 if (nowUtc >= nextExpirySweepUtc)
@@ -298,13 +313,19 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         }
     }
 
-    private void EnqueueKnownActiveFiles()
+    // Every file written in the last two days (or currently selected): the occasional wide sweep.
+    private void EnqueueKnownActiveFiles() => EnqueueActiveFiles(ChannelFileRecencyWindow);
+
+    // Files written in the last few minutes plus each channel's current source: the frequent sweep.
+    private void EnqueueHotActiveFiles() => EnqueueActiveFiles(HotActiveFileWindow);
+
+    private void EnqueueActiveFiles(TimeSpan window)
     {
         string[] knownFiles;
         lock (_gate)
         {
             var active = _activeChannelFiles.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var cutoff = DateTime.UtcNow - ChannelFileRecencyWindow;
+            var cutoff = DateTime.UtcNow - window;
             knownFiles = _channelFileCandidates.Values.Where(file => file.ActivityUtc >= cutoff || active.Contains(file.Path))
                 .Select(file => file.Path).ToArray();
         }
@@ -572,18 +593,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
     private void EnqueueAllKnownFiles(string chatLogsDirectory)
     {
-        string[] files;
-        try
-        {
-            files = Directory.EnumerateFiles(chatLogsDirectory, "*.txt", SearchOption.TopDirectoryOnly).ToArray();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Failed to enumerate chat log files in {Path}", chatLogsDirectory);
-            return;
-        }
-
-        foreach (var filePath in files) RefreshChannelFile(filePath);
+        RefreshAllChannelFiles(chatLogsDirectory);
         foreach (var file in SelectChannelFiles())
             if (NeedsChannelRead(file)) EnqueueDirtyFile(file.Path);
     }
@@ -709,7 +719,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             return;
         }
 
-        var channelName = await ReadHeaderChannelNameAsync(filePath, cancellationToken);
+        var channelName = await GetHeaderChannelNameAsync(filePath, cancellationToken);
         if (string.IsNullOrWhiteSpace(channelName) || !ShouldReadChannel(channelName))
         {
             return;
@@ -760,33 +770,19 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 continue;
             }
 
-            IntelChatReport report;
-            try
+            var work = new IntelLineWork(timestampUtc, channelName, reporter, message, filePath,
+                timestampUtc < _startedAtUtc, ParseMessage(message));
+            // Lines that need the network go to the enrichment worker so reading never waits on it.
+            // Once anything is queued, later lines queue behind it to keep reports in order.
+            if (Volatile.Read(ref _pendingEnrichmentCount) == 0 && !NeedsNetworkEnrichment(work))
             {
-                report = await ParseIntelReportAsync(timestampUtc, channelName, reporter, message, filePath, cancellationToken,
-                    isHistorical: timestampUtc < _startedAtUtc);
+                snapshotChanged |= await HandleIntelLineAsync(work, cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            else
             {
-                _logger.LogDebug(ex, "Unable to enrich intel message; retaining original text.");
-                report = new IntelChatReport
-                {
-                    IsHistorical = timestampUtc < _startedAtUtc,
-                    DedupeKey = BuildIntelReportDedupeKey(timestampUtc, reporter, message),
-                    TimestampUtc = timestampUtc, ChannelName = channelName, ReporterName = reporter,
-                    MessageText = message, SourceFilePath = filePath, Systems = [], ShipClasses = [],
-                    ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = []
-                };
+                Interlocked.Increment(ref _pendingEnrichmentCount);
+                _enrichmentQueue.Writer.TryWrite(work);
             }
-
-            ChannelMessageReceived?.Invoke(this, report);
-            if (report.Systems.Count == 0 || IsIgnoredIntelMessage(message))
-            {
-                continue;
-            }
-
-            ReportReceived?.Invoke(this, report);
-            snapshotChanged |= ApplyToSystemSnapshot(report);
         }
 
         lock (_gate)
@@ -798,6 +794,150 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         {
             SnapshotUpdated?.Invoke(this, Snapshot);
         }
+    }
+
+    private sealed record IntelLineWork(
+        DateTime TimestampUtc, string ChannelName, string Reporter, string Message, string FilePath,
+        bool IsHistorical, IntelParseResult Parsed);
+
+    private readonly System.Threading.Channels.Channel<IntelLineWork> _enrichmentQueue =
+        System.Threading.Channels.Channel.CreateUnbounded<IntelLineWork>(new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
+    private int _pendingEnrichmentCount;
+
+    private static readonly IntelParseResult EmptyParseResult = new()
+    {
+        Systems = [],
+        ShipClasses = [],
+        ShipNames = [],
+        Alerts = [],
+        HostileNames = [],
+        HostileNameCandidates = [],
+        IsClear = false,
+        HostileCount = 0,
+        ExplicitHostileCount = 0
+    };
+
+    private IntelParseResult ParseMessage(string message) =>
+        _messageParser?.Parse(RemoveExternalIntelLinks(message)) ?? EmptyParseResult;
+
+    // ESI name checks only run for messages that mention a system; dscan links are always fetched.
+    private bool NeedsNetworkEnrichment(IntelLineWork work)
+    {
+        if (ExternalIntelLinkRegex.IsMatch(work.Message))
+        {
+            return true;
+        }
+
+        if (work.Parsed.IsClear || work.Parsed.Systems.Count == 0 || work.Parsed.HostileNameCandidates.Count == 0)
+        {
+            return false;
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var candidate in work.Parsed.HostileNameCandidates)
+        {
+            var key = candidate.Trim();
+            if (key.Length is < 2 or > 96)
+            {
+                continue;
+            }
+
+            if (!_characterNameResolutionCache.TryGetValue(key, out var cached) || cached.ExpiresAtUtc <= now)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> HandleIntelLineAsync(IntelLineWork work, CancellationToken cancellationToken)
+    {
+        IntelChatReport report;
+        try
+        {
+            report = await ParseIntelReportAsync(work.TimestampUtc, work.ChannelName, work.Reporter, work.Message, work.FilePath,
+                cancellationToken, work.IsHistorical, work.Parsed);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Unable to enrich intel message; retaining original text.");
+            report = new IntelChatReport
+            {
+                IsHistorical = work.IsHistorical,
+                DedupeKey = BuildIntelReportDedupeKey(work.TimestampUtc, work.Reporter, work.Message),
+                TimestampUtc = work.TimestampUtc, ChannelName = work.ChannelName, ReporterName = work.Reporter,
+                MessageText = work.Message, SourceFilePath = work.FilePath, Systems = [], ShipClasses = [],
+                ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = []
+            };
+        }
+
+        ChannelMessageReceived?.Invoke(this, report);
+        if (report.Systems.Count == 0 || IsIgnoredIntelMessage(work.Message))
+        {
+            return false;
+        }
+
+        ReportReceived?.Invoke(this, report);
+        return ApplyToSystemSnapshot(report);
+    }
+
+    private async Task RunEnrichmentLoopAsync(CancellationToken stoppingToken)
+    {
+        var reader = _enrichmentQueue.Reader;
+        var snapshotChanged = false;
+        while (await reader.WaitToReadAsync(stoppingToken))
+        {
+            while (reader.TryRead(out var work))
+            {
+                try
+                {
+                    if (_enabled && ShouldReadChannel(work.ChannelName))
+                    {
+                        snapshotChanged |= await HandleIntelLineAsync(work, stoppingToken);
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Intel enrichment failed; continuing.");
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _pendingEnrichmentCount);
+                }
+            }
+
+            if (snapshotChanged)
+            {
+                snapshotChanged = false;
+                SnapshotUpdated?.Invoke(this, Snapshot);
+            }
+        }
+    }
+
+    private async Task<string?> GetHeaderChannelNameAsync(string filePath, CancellationToken cancellationToken)
+    {
+        var createdUtc = File.GetCreationTimeUtc(filePath);
+        lock (_gate)
+        {
+            if (_headerChannelNameByPath.TryGetValue(filePath, out var cached) && cached.CreatedUtc == createdUtc)
+            {
+                return cached.Name;
+            }
+        }
+
+        var name = await ReadHeaderChannelNameAsync(filePath, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            // A file whose header is not written yet is read again next time.
+            lock (_gate) _headerChannelNameByPath[filePath] = (createdUtc, name);
+        }
+
+        return name;
     }
 
     private bool ShouldReadChannel(string channelName)
@@ -891,28 +1031,17 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         return InGameKillmailLinkRegex.IsMatch(message.Trim());
     }
 
-    private async Task<IntelChatReport> ParseIntelReportAsync(DateTime timestampUtc, string channelName, string reporter, string message, string sourcePath, CancellationToken cancellationToken, bool isHistorical = false)
+    private async Task<IntelChatReport> ParseIntelReportAsync(DateTime timestampUtc, string channelName, string reporter, string message, string sourcePath, CancellationToken cancellationToken, bool isHistorical = false, IntelParseResult? preParsed = null)
     {
-        var sanitizedMessage = RemoveExternalIntelLinks(message);
-        var parsed = _messageParser?.Parse(sanitizedMessage) ?? new IntelParseResult
-        {
-            Systems = [],
-            ShipClasses = [],
-            ShipNames = [],
-            Alerts = [],
-            HostileNames = [],
-            HostileNameCandidates = [],
-            IsClear = false,
-            HostileCount = 0,
-            ExplicitHostileCount = 0
-        };
-        var reportedHostileNames = parsed.IsClear
-            ? (IReadOnlyList<string>)[]
-            : await ResolveReportedCharacterNamesAsync(parsed.HostileNameCandidates, cancellationToken);
+        var parsed = preParsed ?? ParseMessage(message);
         var linkedData = await TryLoadExternalIntelLinkDataAsync(message, cancellationToken);
         var mergedSystems = parsed.Systems.Count > 0
             ? parsed.Systems.ToHashSet(StringComparer.OrdinalIgnoreCase)
             : (linkedData?.Systems?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        // Character names only matter for reports placed on the map, so skip ESI without a system.
+        var reportedHostileNames = parsed.IsClear || mergedSystems.Count == 0
+            ? (IReadOnlyList<string>)[]
+            : await ResolveReportedCharacterNamesAsync(parsed.HostileNameCandidates, cancellationToken);
         var mergedShipNames = parsed.ShipNames.ToList();
         var mergedFriendlyShipNames = new List<string>();
         if (linkedData is not null)
@@ -981,6 +1110,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         }
 
         var now = DateTime.UtcNow;
+        SweepCharacterNameResolutionCache(now);
         var normalizedCandidates = candidates
             .Select(x => x.Trim())
             .Where(x => x.Length is >= 2 and <= 96)
@@ -1059,6 +1189,27 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 !string.Equals(name, other, StringComparison.OrdinalIgnoreCase) &&
                 ContainsWholeName(other, name)))
             .ToList();
+    }
+
+    private void SweepCharacterNameResolutionCache(DateTime nowUtc)
+    {
+        if (_characterNameResolutionCache.Count <= CharacterNameResolutionCacheSoftLimit)
+        {
+            return;
+        }
+
+        foreach (var pair in _characterNameResolutionCache)
+        {
+            if (pair.Value.ExpiresAtUtc <= nowUtc)
+            {
+                _characterNameResolutionCache.TryRemove(pair.Key, out _);
+            }
+        }
+
+        if (_characterNameResolutionCache.Count > CharacterNameResolutionCacheHardLimit)
+        {
+            _characterNameResolutionCache.Clear();
+        }
     }
 
     private static bool ContainsWholeName(string longerName, string shorterName)

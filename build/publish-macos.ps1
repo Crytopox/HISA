@@ -53,7 +53,7 @@ foreach ($runtime in $Runtimes) {
         -p:PublishSingleFile=true `
         -p:RequireXmppNative=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=true `
+        -p:EnableCompressionInSingleFile=false `
         -p:PublishTrimmed=false `
         -p:DebugType=none `
         -p:DebugSymbols=false `

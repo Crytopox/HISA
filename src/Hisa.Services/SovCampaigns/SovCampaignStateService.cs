@@ -31,6 +31,26 @@ public sealed class SovCampaignStateService : ISovCampaignStateService
         await RefreshSystemsAsync(cancellationToken);
     }
 
+    public IReadOnlySet<int> InterestSystemIds { get; private set; } = new HashSet<int>();
+    public long? FocusedCampaignId { get; private set; }
+    public event EventHandler? InterestChanged;
+
+    public bool WatchAllCampaigns { get; private set; }
+
+    public void SetInterest(IReadOnlySet<int> systemIds, long? focusedCampaignId, bool watchAllCampaigns = false)
+    {
+        if (focusedCampaignId == FocusedCampaignId && watchAllCampaigns == WatchAllCampaigns &&
+            InterestSystemIds.SetEquals(systemIds))
+        {
+            return;
+        }
+
+        InterestSystemIds = systemIds;
+        FocusedCampaignId = focusedCampaignId;
+        WatchAllCampaigns = watchAllCampaigns;
+        InterestChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task RefreshCampaignsAsync(CancellationToken cancellationToken = default)
     {
         await _refreshLock.WaitAsync(cancellationToken);
@@ -62,6 +82,8 @@ public sealed class SovCampaignStateService : ISovCampaignStateService
         }
     }
 
+    private byte[]? _lastPublishedFingerprint;
+
     private void PublishSnapshot(string source)
     {
         var activeSystemIds = _campaigns.Select(c => c.SolarSystemId).ToHashSet();
@@ -87,8 +109,13 @@ public sealed class SovCampaignStateService : ISovCampaignStateService
             SystemsNextFetchAtUtc = _esiPublicClient.SovereigntySystemsNextFetchAtUtc
         };
 
+        if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new { _campaigns, _claimsBySystemId }))
+        {
+            return;
+        }
+
         SovCampaignSnapshotUpdated?.Invoke(this, Current);
-        _logger.LogInformation(
+        _logger.LogDebug(
             "SOV campaign snapshot updated ({Source}). Campaigns: {CampaignCount}, claims: {ClaimCount}.",
             source,
             _campaigns.Count,

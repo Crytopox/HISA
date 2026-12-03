@@ -794,6 +794,86 @@ public sealed class XmppHistoryTests
     public void RoomNicknameMatchRespectsWordBoundaries(string body, bool expected) =>
         Assert.Equal(expected, XmppAddresses.Mentions(body, "Grey Pilot"));
 
+    [Fact]
+    public async Task CachedUnreadCountsFollowInsertsAndReadsAndMatchTheDatabase()
+    {
+        using var database = new TestDatabase();
+        using var history = new XmppHistoryStore(database.ConnectionString);
+        const string account = "pilot@example.org";
+        var token = CancellationToken.None;
+        await history.InitializeAsync(token);
+        var room = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        var first = CreateMessage("one", "count-1") with { Conversation = room, Sender = room.Jid + "/Scout", IsFleetPing = false };
+        Assert.True(await history.InsertAsync(account, first, token));
+        Assert.Equal(1, (await history.CountsAsync(account, token))[room]);
+
+        Assert.True(await history.InsertAsync(account, first with { Body = "two", IdentityKeys = ["count-2"] }, token));
+        Assert.True(await history.InsertAsync(account, first with { Body = "read", IdentityKeys = ["count-3"], Unread = false }, token));
+        Assert.False(await history.InsertAsync(account, first with { Body = "dupe" }, token));
+        Assert.Equal(2, (await history.CountsAsync(account, token))[room]);
+
+        var rows = await history.ReadAsync(account, room, false, null, token);
+        Assert.Equal(1, await history.MarkVisibleAsync(account, room, [rows[0]], token));
+        Assert.Equal(1, (await history.CountsAsync(account, token))[room]);
+        using (var fresh = new XmppHistoryStore(database.ConnectionString))
+            Assert.Equal(1, (await fresh.CountsAsync(account, token))[room]);
+
+        await history.MarkReadAsync(account, room, token);
+        Assert.Equal(0, (await history.CountsAsync(account, token))[room]);
+        await history.ClearAsync(account, token);
+        Assert.Empty(await history.CountsAsync(account, token));
+    }
+
+    [Fact]
+    public async Task ReadingFromAMessageIsCappedAndKeepsTheNewestRows()
+    {
+        using var database = new TestDatabase();
+        using var history = new XmppHistoryStore(database.ConnectionString);
+        const string account = "pilot@example.org";
+        var token = CancellationToken.None;
+        await history.InitializeAsync(token);
+        var start = DateTimeOffset.UtcNow.AddMinutes(-30);
+        foreach (var number in Enumerable.Range(1, 10))
+            Assert.True(await history.InsertAsync(account, CreateMessage($"m{number}", $"cap-{number}") with
+            {
+                Timestamp = start.AddMinutes(number), IsFleetPing = false
+            }, token));
+        var conversation = CreateMessage("", "").Conversation;
+        var all = await history.ReadAsync(account, conversation, false, null, token, from: (await history.ReadAsync(account,
+            conversation, false, null, token))[0]);
+        Assert.Equal(10, all.Count);
+        var capped = await history.ReadAsync(account, conversation, false, null, token, from: all[0], limit: 4);
+        Assert.Equal(new[] { "m7", "m8", "m9", "m10" }, capped.Select(message => message.Body));
+    }
+
+    [Fact]
+    public async Task PruneCapsTheSessionArchivePerConversationAndFeedReadsUseStoredColumns()
+    {
+        using var database = new TestDatabase();
+        using var history = new XmppHistoryStore(database.ConnectionString);
+        const string account = "pilot@example.org";
+        var token = CancellationToken.None;
+        await history.InitializeAsync(token);
+        history.ConfigureRetention(messageHistoryDays: 30, feedAutoClearDays: 0);
+        var room = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        var ancient = DateTimeOffset.UtcNow.AddDays(-60);
+        foreach (var number in Enumerable.Range(1, 1003))
+            Assert.True(await history.InsertAsync(account, CreateMessage($"old {number}", $"old-{number}") with
+            {
+                Conversation = room, Sender = room.Jid + "/Scout", Timestamp = ancient.AddSeconds(number),
+                IsFleetPing = false, ShowInFleetFeed = number == 1003
+            }, token, XmppHistoryDelivery.RoomArchive));
+        var floor = CreateMessage("", "") with { Conversation = room, Timestamp = ancient };
+        Assert.Equal(1003, (await history.ReadAsync(account, room, false, null, token, from: floor, limit: -1)).Count);
+        Assert.Equal("old 1003", Assert.Single(await history.ReadAsync(account, null, true, null, token)).Body);
+
+        await history.PruneAsync(token);
+        var kept = await history.ReadAsync(account, room, false, null, token, from: floor, limit: -1);
+        Assert.Equal(1000, kept.Count);
+        Assert.Equal("old 4", kept[0].Body);
+        Assert.Equal("old 1003", kept[^1].Body);
+    }
+
     private static XmppMessage CreateMessage(string body, string key) =>
         new(new(XmppConversationKind.Direct, "directorbot@example.org"), "directorbot@example.org",
             body, DateTimeOffset.UtcNow, false, false, true, true, [key]);

@@ -193,7 +193,8 @@ public partial class SovUpgradesWindow : Window
         {
             var uri = new Uri($"avares://HISA/Assets/Icons/SOV Upgrades/{fileName}");
             using var stream = AssetLoader.Open(uri);
-            return new Bitmap(stream);
+            // Source icons are 256 px but drawn at 14-16 DIP: decode at 2x display size.
+            return Bitmap.DecodeToWidth(stream, 32, BitmapInterpolationMode.HighQuality);
         }
         catch
         {

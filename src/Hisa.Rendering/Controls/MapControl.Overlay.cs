@@ -55,7 +55,7 @@ public sealed partial class MapControl
             {
                 var row = new MapOverlayRow { PreferredWidth = 0 };
                 row.Elements.Add(new(new Rect(0, 0, width, 1), (context, rect) => context.FillRectangle(
-                    new SolidColorBrush(Color.Parse("#344052")), rect), Role: "separator"));
+                    ParsedColors.Brush("#344052"), rect), Role: "separator"));
                 return row;
             }, MapOverlayLayout.SectionGap);
         }
@@ -178,7 +178,7 @@ public sealed partial class MapControl
                 {
                     var rowHeight = row.Height;
                     row.Elements.Add(new(new Rect(0, 0, 2, rowHeight), (context, rect) =>
-                        context.FillRectangle(new SolidColorBrush(Color.Parse("#C77878")), rect), Role: "loss-accent"));
+                        context.FillRectangle(ParsedColors.Brush("#C77878"), rect), Role: "loss-accent"));
                 }
                 return row;
             });
@@ -332,7 +332,7 @@ public sealed partial class MapControl
             var lossLabel = $"Lost · {kill.VictimShipDisplayName}";
             if (!string.IsNullOrWhiteSpace(value))
                 lossLabel += $" | {value}" + (value.TrimEnd().EndsWith("ISK", StringComparison.OrdinalIgnoreCase) ? "" : " ISK");
-            AddText(lossLabel, brush: new SolidColorBrush(Color.Parse("#E8A0A0")));
+            AddText(lossLabel, brush: ParsedColors.Brush("#E8A0A0"));
             AddIdentity(new IntelMapHoverHostile { Name = kill.VictimName, CharacterId = kill.VictimCharacterId,
                 CorporationId = kill.VictimCorporationId, AllianceId = kill.VictimAllianceId,
                 ShipTypeId = kill.VictimShipTypeId, ShipDisplayName = kill.VictimShipDisplayName }, kill.VictimMembership, loss: true);
@@ -395,7 +395,7 @@ public sealed partial class MapControl
         const double height = 18;
         parts.Add((new Size(chip.Width + 8, height), (context, rect) =>
         {
-            context.FillRectangle(GetCachedBrush(Color.Parse(AnsiblexZones.ColorHex(line.Zone))), rect, 3);
+            context.FillRectangle(GetCachedBrush(ParsedColors.Color(AnsiblexZones.ColorHex(line.Zone))), rect, 3);
             context.DrawText(chip, new Point(rect.X + 4, rect.Y + (height - chip.Height) / 2));
         }));
         void AddTextPart(FormattedText? text)
@@ -430,7 +430,7 @@ public sealed partial class MapControl
         var parts = new List<(Size Size, Action<DrawingContext, Rect> Draw)>();
         void Part(string label, string color)
         {
-            var text = MapTypography.Create(label, MapTypography.BodySize, new SolidColorBrush(Color.Parse(color)), maxWidth: width);
+            var text = MapTypography.Create(label, MapTypography.BodySize, ParsedColors.Brush(color), maxWidth: width);
             parts.Add((new Size(text.Width, text.Height), (context, rect) => context.DrawText(text, rect.TopLeft)));
         }
         Part($"{wh.HubType}", "#EAF0F8");

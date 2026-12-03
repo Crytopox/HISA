@@ -2,9 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Hisa.App"
         x:Class="Hisa.App.XmppWindow" Title="HISA · Jabber" Width="960" Height="620"
-        MinWidth="490" MinHeight="380" Background="Transparent" FontFamily="Inter"
+        MinWidth="490" MinHeight="380" Background="#0E1520" FontFamily="Inter"
         SystemDecorations="None" CanResize="True" ExtendClientAreaToDecorationsHint="False"
-        TransparencyLevelHint="Transparent"
         Icon="avares://HISA/Assets/HISA-Logo.ico">
   <Window.Resources>
     <SolidColorBrush x:Key="XmppWindowBg">#0E1520</SolidColorBrush>
@@ -133,7 +132,7 @@
     </Style>
   </Window.Styles>
   <Grid>
-  <Border x:Name="ChromeBorder" BorderBrush="#304057" BorderThickness="1" CornerRadius="6"
+  <Border x:Name="ChromeBorder" BorderBrush="#304057" BorderThickness="1" CornerRadius="0"
           Background="{StaticResource XmppWindowBg}" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4,4,4,2" RowSpacing="2">
       <Grid x:Name="TitleBar" ColumnDefinitions="*,Auto" PointerPressed="OnTitleBarPressed">
@@ -365,16 +364,18 @@
                                         LinkActivated="OnLinkActivated"
                                         SenderActivated="MessageSenderActivated"
                                         ActionActivated="TranscriptAction" />
-                    <ItemsControl x:Name="FeedList" IsVisible="False" Margin="8,4,8,8"
+                    <!-- Virtualized through the enclosing TranscriptScroll's effective viewport. The panel has no
+                         Spacing, so each card carries a 6px bottom margin and the list margin drops by 6. -->
+                    <ItemsControl x:Name="FeedList" IsVisible="False" Margin="8,4,8,2"
                                   HorizontalAlignment="Stretch">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                          <StackPanel Spacing="6" />
+                          <VirtualizingStackPanel />
                         </ItemsPanelTemplate>
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="local:XmppFeedCardVm">
-                          <Border Background="{Binding CardBackground}" CornerRadius="5" Padding="0"
+                          <Border Background="{Binding CardBackground}" CornerRadius="5" Padding="0" Margin="0,0,0,6"
                                   BorderBrush="{Binding CardBorder}" BorderThickness="1"
                                   ClipToBounds="True">
                             <Grid ColumnDefinitions="Auto,*">

@@ -35,7 +35,9 @@ public sealed class TransferCharacterRow(string server,long id) : ProbeTransferR
     public Bitmap? Portrait {get=>portrait;private set{var old=portrait;portrait=value;Raise();Raise(nameof(HasPortrait));old?.Dispose();}}
     public bool HasPortrait=>Portrait is not null;
     internal bool PortraitAttempted {get;set;}
-    public void SetPortrait(byte[] bytes) {try{using var stream=new MemoryStream(bytes);Portrait=new Bitmap(stream);}catch(Exception ex)when(ex is ArgumentException or IOException or NotSupportedException){Portrait=null;}}
+    /// <summary>Portraits are drawn at up to 44 DIP; decode at 2x display size.</summary>
+    private const int PortraitDecodeWidth = 88;
+    public void SetPortrait(byte[] bytes) {try{using var stream=new MemoryStream(bytes);Portrait=Bitmap.DecodeToWidth(stream,PortraitDecodeWidth,BitmapInterpolationMode.HighQuality);}catch(Exception ex)when(ex is ArgumentException or IOException or NotSupportedException){Portrait=null;}}
     public void Dispose(){Portrait?.Dispose();portrait=null;}
 }
 public sealed class TransferTargetRow(EveSettingsAccount account,Action changed,Func<bool> locked) : ProbeTransferRow

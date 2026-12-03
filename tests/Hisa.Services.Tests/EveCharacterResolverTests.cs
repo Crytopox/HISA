@@ -28,6 +28,23 @@ public sealed class EveCharacterResolverTests
         Assert.Null((await resolver.ResolveAsync("singularity",90000001)).Name);Assert.Null((await resolver.ResolveAsync("unknown",90000001)).Name);Assert.Equal(1,handler.Calls);
     }
     [Fact]
+    public async Task PersistenceIsCoalescedAndFlushedOnDisposeWithNameIndex()
+    {
+        using var handler=new Handler((request,_)=>Task.FromResult(Name(request.RequestUri!.AbsolutePath.Contains("90000002")?"Second":"First")));
+        var settings=new ProbeMemorySettings();
+        var resolver=new EveCharacterResolver(new Factory(handler),settings,new EsiMetricsStore());
+        Assert.Equal("First",(await resolver.ResolveAsync("tranquility",90000001)).Name);
+        Assert.Equal("Second",(await resolver.ResolveAsync("tranquility",90000002)).Name);
+        // The second change is inside the 30 s window, so it is only written on dispose.
+        Assert.Equal(90000002,await resolver.ResolveIdByNameAsync("second"));
+        Assert.Equal(2,handler.Calls);
+        resolver.Dispose();
+        using var reloaded=new EveCharacterResolver(new Factory(handler),settings,new EsiMetricsStore());
+        Assert.Equal(90000001,await reloaded.ResolveIdByNameAsync("FIRST"));
+        Assert.Equal(90000002,await reloaded.ResolveIdByNameAsync("Second"));
+        Assert.Equal(2,handler.Calls);
+    }
+    [Fact]
     public async Task CacheRevalidationAndOfflineFallbackPreserveNames()
     {
         var call=0;using var handler=new Handler((request,_)=>{

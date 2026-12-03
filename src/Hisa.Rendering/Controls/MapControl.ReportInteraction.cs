@@ -33,7 +33,8 @@ public sealed partial class MapControl
     private sealed record OverlayDrag(OverlayScrollBar Bar, Point Start, double StartOffset);
     private sealed record MessageHit(long NodeId, string ReportId, Rect Bounds, double Maximum);
     private readonly MapReportPopupController _reportPopups = new();
-    private readonly DispatcherTimer _reportOverlayTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    // 20 fps; popup expiry and marquee scrolling are time-based, so speed is unaffected.
+    private readonly DispatcherTimer _reportOverlayTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly DispatcherTimer _reportAgeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     internal Func<DateTime> ReportOverlayUtcNow { get; set; } = () => DateTime.UtcNow;
     private long _reportAgeSecond = long.MinValue;
@@ -82,7 +83,7 @@ public sealed partial class MapControl
         _reportOverlayTimer.Tick += (_, _) =>
         {
             _reportPopups.Tick();
-            InvalidateInteractive();
+            InvalidateOverlays();
             UpdateReportOverlayTimer();
         };
     }
@@ -135,7 +136,7 @@ public sealed partial class MapControl
         _raisedPopupSystem = view?.Automatic == true ? view.SystemName : null;
         var dragging = _overlayDrag is null ? null : _nodeOverlayViews.LastOrDefault(v => v.NodeId == _overlayDrag.Bar.NodeId);
         _reportPopups.SetHovered((dragging ?? view)?.SystemName);
-        if (view is not null || _messageHits.Count > 0 || previousRaised != _raisedPopupSystem) InvalidateInteractive();
+        if (view is not null || _messageHits.Count > 0 || previousRaised != _raisedPopupSystem) InvalidateOverlays();
         UpdateReportOverlayTimer();
     }
 
@@ -283,7 +284,7 @@ public sealed partial class MapControl
                             var track = new Rect(bounds.X, bounds.Bottom - 3, bounds.Width, 3).Intersect(clip);
                             var thumbWidth = Math.Max(16, bounds.Width * bounds.Width / text.Width);
                             var thumb = new Rect(track.X + (track.Width - thumbWidth) * state.Offset / maxOffset, track.Y, thumbWidth, 3);
-                            context.FillRectangle(new SolidColorBrush(Color.Parse("#39465A")), track, 1);
+                            context.FillRectangle(ParsedColors.Brush("#39465A"), track, 1);
                             context.FillRectangle(OverlayMutedBrush, thumb, 1);
                             _overlayScrollBars.Add(new(node.Id, id, track, thumb, maxOffset));
                         }
@@ -323,7 +324,7 @@ public sealed partial class MapControl
         _reportPopups.Dismiss(view.SystemName);
         _raisedPopupSystem = null;
         _overlayDrag = null;
-        InvalidateInteractive();
+        InvalidateOverlays();
         UpdateReportOverlayTimer();
         return true;
     }
@@ -339,7 +340,7 @@ public sealed partial class MapControl
             var report = view.Layout.Reports.OrderBy(r => r.Value.Top).FirstOrDefault(r => r.Value.Bottom > offset + MapOverlayLayout.Padding);
             if (report.Key is not null) _overlayAnchors[nodeId] = (report.Key, offset - report.Value.Top);
         }
-        InvalidateInteractive();
+        InvalidateOverlays();
     }
 
     internal bool ScrollNodeOverlay(Point point, double delta)
@@ -359,7 +360,7 @@ public sealed partial class MapControl
             _messageScroll[message.ReportId].Seek(_messageScroll[message.ReportId].Offset - (shift ? y : x) * 36, message.Maximum);
         else ScrollNodeOverlay(point, y);
         UpdateReportOverlayHover(point);
-        InvalidateInteractive();
+        InvalidateOverlays();
         return true;
     }
 
@@ -389,7 +390,7 @@ public sealed partial class MapControl
         var value = drag.StartOffset + delta / Math.Max(1, length) * drag.Bar.Maximum;
         if (drag.Bar.ReportId is { } id) _messageScroll[id].Seek(value, drag.Bar.Maximum);
         else SetOverlayScroll(drag.Bar.NodeId, value, drag.Bar.Maximum);
-        InvalidateInteractive();
+        InvalidateOverlays();
         return true;
     }
 
