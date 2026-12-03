@@ -51,9 +51,20 @@ public sealed class IntelChatReport
     public IReadOnlyList<IntelShipClass> ReportedFriendlyShipClasses { get; init; } = [];
     public required IReadOnlyList<IntelAlertType> Alerts { get; init; }
     public required IReadOnlyList<string> ReportedHostileNames { get; init; }
+    public IReadOnlyList<IntelPilotShip> ReportedPilotShips { get; init; } = [];
     public bool IsClear { get; init; }
+    /// <summary>A question or other non-sighting chatter: shown in history, never placed on the map.</summary>
+    public bool IsQuery { get; init; }
     public int ReportedHostileCount { get; init; }
     public IntelKillmailDetails? Killmail { get; init; }
+}
+
+/// <summary>A ship the report ties to one named pilot, e.g. "Pilot Name (Sabre)".</summary>
+public sealed class IntelPilotShip
+{
+    public required string PilotName { get; init; }
+    public required string ShipName { get; init; }
+    public int? ShipTypeId { get; init; }
 }
 
 public sealed class IntelKillmailDetails

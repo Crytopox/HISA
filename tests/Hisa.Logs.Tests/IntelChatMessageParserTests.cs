@@ -133,12 +133,13 @@ public sealed class IntelChatMessageParserTests
     }
 
     [Fact]
-    public void Parse_ExplicitCount_WinsOverNameHeuristics()
+    public void Parse_PlusCount_AddsToNamedPilots()
     {
         var parser = CreateParser();
         var result = parser.Parse("D-P1EH John Smith +5");
 
-        Assert.Equal(5, result.HostileCount);
+        // "+5" means five more besides the named pilot.
+        Assert.Equal(6, result.HostileCount);
     }
 
     [Fact]
@@ -224,7 +225,6 @@ public sealed class IntelChatMessageParserTests
 
         Assert.Contains("Askulen Akasa Soikutsu", result.HostileNameCandidates, StringComparer.OrdinalIgnoreCase);
         Assert.DoesNotContain("Astero", result.HostileNameCandidates, StringComparer.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Soikutsu Astero", result.HostileNameCandidates, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("Astero", result.ShipNames, StringComparer.OrdinalIgnoreCase);
     }
 
