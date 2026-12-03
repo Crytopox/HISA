@@ -14,6 +14,7 @@
   <Window.Resources>
     <converters:MapCoordinateModeDisplayConverter x:Key="MapCoordinateModeDisplayConverter" />
     <converters:MapNodeColorModeDisplayConverter x:Key="MapNodeColorModeDisplayConverter" />
+    <converters:PercentToGridLengthConverter x:Key="PercentToGridLengthConverter" />
   </Window.Resources>
   <Window.Styles>
     <Style Selector="ToggleButton.view-mode">
@@ -482,6 +483,10 @@
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
                               AlwaysShowHubWormholes="{Binding AlwaysShowHubWormholes}"
                               AlwaysShowIncursions="{Binding AlwaysShowIncursions}"
+                              ShowSovCampaigns="{Binding ShowSovCampaignsOnMap}"
+                              FocusedSovCampaignId="{Binding FocusedSovCampaignId}"
+                              FocusedSovCampaignConstellationId="{Binding FocusedSovCampaignConstellationId}"
+                              FocusedSovCampaignSystemIds="{Binding FocusedSovCampaignSystemIds}"
                               ShowNpcStationShapes="{Binding ShowNpcStationShapes}"
                               ShowUserSystemMarks="{Binding ShowUserSystemMarks}"
                               UserSystemMarksByNodeId="{Binding UserSystemMarksByNodeIdForView}"
@@ -751,10 +756,37 @@
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowSovCampaignsOnMap}">
+                    <Border Width="16" Height="16" Background="#B24C8DFF" BorderBrush="#E04545" BorderThickness="1" CornerRadius="3">
+                      <Image Source="avares://HISA/Assets/Icons/sov_campaign.png" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="SOV campaign rings (blue defender / red attacker)"
+                               Foreground="#C7D6EA"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
                 </StackPanel>
               </Border>
             </ToolTip.Tip>
           </Button>
+          <ToggleButton Width="27"
+                        Height="27"
+                        Padding="0"
+                        CornerRadius="7"
+                        Background="#B01E3147"
+                        BorderBrush="#805D83B5"
+                        BorderThickness="1"
+                        HorizontalAlignment="Right"
+                        IsVisible="{Binding IsSovCampaignQuickToggleVisible}"
+                        IsChecked="{Binding SovCampaignsVisible, Mode=TwoWay}"
+                        ToolTip.Tip="Toggle SOV campaign highlights"
+                        ToolTip.ShowDelay="80"
+                        ToolTip.Placement="Left">
+            <Image Source="avares://HISA/Assets/Icons/sov_campaign.png"
+                   Width="15"
+                   Height="15"
+                   Stretch="Uniform" />
+          </ToggleButton>
           <Button Width="27"
                   Height="27"
                   Padding="0"
@@ -1029,6 +1061,106 @@
               </ItemsControl>
             </ScrollViewer>
             <TextBlock Text="No incursions available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoIncursionOverlayData}" />
+          </StackPanel>
+        </Border>
+
+        <Border HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Margin="12,12,12,40"
+                Width="380"
+                MaxHeight="460"
+                Padding="10"
+                Background="#D2101826"
+                BorderBrush="#4E6B92C5"
+                BorderThickness="1"
+                CornerRadius="8"
+                IsVisible="{Binding IsSovCampaignsOverlayOpen}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0" Text="{Binding SovCampaignOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <CheckBox Grid.Column="1"
+                        Content="Current Region"
+                        IsChecked="{Binding LimitSovCampaignsToCurrentRegion, Mode=TwoWay}"
+                        Foreground="#BFD2EC"
+                        VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="Data source: ESI Sovereignty (campaigns + systems)" Foreground="#8FA5C4" FontSize="11" />
+            <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding SovCampaignCardsForView}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentHex}" />
+                      <Border Grid.Column="1"
+                              Padding="9,8"
+                              Background="#D01A2232"
+                              BorderThickness="1"
+                              BorderBrush="#3B4262"
+                              CornerRadius="0,7,7,0">
+                        <StackPanel Spacing="5">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <Button Grid.Column="0"
+                                    HorizontalAlignment="Left"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="0"
+                                    Cursor="Hand"
+                                    ClickMode="Press"
+                                    Click="OnActivityCardSystemClicked">
+                              <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="14">
+                                <Run Text="{Binding SystemName}" FontWeight="Bold" FontSize="14"/>
+                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
+                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
+                              </TextBlock>
+                            </Button>
+                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#241C35" BorderThickness="1" BorderBrush="{Binding EventTypeColorHex}">
+                              <TextBlock Text="{Binding EventTypeLabel}" Foreground="{Binding EventTypeColorHex}" FontSize="10" FontWeight="Bold" />
+                            </Border>
+                          </Grid>
+
+                          <TextBlock Text="{Binding DefenderLabel}" Foreground="#D7E6FF" FontSize="11" FontWeight="SemiBold" />
+
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                            <Grid Grid.Column="0" Height="8" Background="#2A3344">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{Binding AttackersScorePercent, Converter={StaticResource PercentToGridLengthConverter}}" />
+                                <ColumnDefinition Width="{Binding DefenderScorePercent, Converter={StaticResource PercentToGridLengthConverter}}" />
+                              </Grid.ColumnDefinitions>
+                              <Border Grid.Column="0" Background="#E04545" />
+                              <Border Grid.Column="1" Background="#4C8DFF" />
+                            </Grid>
+                            <TextBlock Grid.Column="1" Text="{Binding AttackersScoreLabel}" Foreground="#FF8F8F" FontSize="10" FontWeight="Bold" />
+                            <TextBlock Grid.Column="2" Text="{Binding DefenderScoreLabel}" Foreground="#8FBAFF" FontSize="10" FontWeight="Bold" />
+                          </Grid>
+
+                          <WrapPanel>
+                            <Border Background="#2A2340" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="{Binding TimingColorHex}">
+                              <TextBlock Text="{Binding TimingLabel}" Foreground="{Binding TimingColorHex}" FontSize="10" FontWeight="SemiBold" />
+                            </Border>
+                            <Border Background="#2A2340" BorderBrush="#4D3C73" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
+                              <TextBlock Text="{Binding VulnerabilityLabel}" Foreground="#EBDFFF" FontSize="10" FontWeight="SemiBold" />
+                            </Border>
+                            <Border Background="#2E2642" BorderBrush="#594D7F" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
+                              <TextBlock Text="{Binding AdmLabel}" Foreground="#EBDFFF" FontSize="10" FontWeight="Bold" />
+                            </Border>
+                            <Button Content="{Binding FocusButtonLabel}" Click="OnSovCampaignFocusClicked"
+                                    Padding="6,2" Margin="0,0,4,4" FontSize="11" />
+                          </WrapPanel>
+
+                          <TextBlock Text="{Binding ParticipantsLabel}"
+                                     Foreground="#A9B9D2"
+                                     FontSize="10"
+                                     TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Text="No sovereignty campaigns available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoSovCampaignOverlayData}" />
           </StackPanel>
         </Border>
 
@@ -1881,6 +2013,14 @@
                         Background="#24172F"
                         BorderBrush="#5B3D7A"
                         Foreground="#E6D9FF" />
+          <ToggleButton Classes="activity-strip"
+                        Content="SOV"
+                        ToolTip.Tip="Sovereignty Campaigns"
+                        IsChecked="{Binding IsSovCampaignsOverlayOpen, Mode=TwoWay}"
+                        IsVisible="{Binding SovCampaignsEnabled}"
+                        Background="#1A2438"
+                        BorderBrush="#4C8DFF"
+                        Foreground="#D7E6FF" />
           <ToggleButton Classes="activity-strip"
                         Content="Storms"
                         IsChecked="{Binding IsStormsOverlayOpen, Mode=TwoWay}"

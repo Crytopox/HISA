@@ -48,6 +48,11 @@ public static class ServiceCollectionExtensions
         {
             options.RefreshIntervalMinutes = 5;
         });
+        services.Configure<SovCampaignRefreshOptions>(options =>
+        {
+            options.CampaignRefreshSeconds = 5;
+            options.SystemsRefreshMinutes = 5;
+        });
         services.Configure<SystemActivityRefreshOptions>(options =>
         {
             options.RefreshIntervalMinutes = 60;
@@ -68,6 +73,8 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<HubWormholeRefreshHostedService>();
         services.AddSingleton<IIncursionStateService, IncursionStateService>();
         services.AddHostedService<IncursionRefreshHostedService>();
+        services.AddSingleton<ISovCampaignStateService, Hisa.Services.SovCampaigns.SovCampaignStateService>();
+        services.AddHostedService<SovCampaignRefreshHostedService>();
         services.AddSingleton<ISystemActivityStateService, SystemActivityStateService>();
         services.AddHostedService<SystemActivityRefreshHostedService>();
         services.AddSingleton<LocalCharacterLocationLogFeedHostedService>();

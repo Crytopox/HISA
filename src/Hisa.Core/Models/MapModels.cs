@@ -35,7 +35,8 @@ public enum MapNodeColorMode
     PodKills = 14,
     NpcKills = 15,
     AnsiblexZone = 16,
-    PharoluxCynoBeacon = 17
+    PharoluxCynoBeacon = 17,
+    SovCampaigns = 18
 }
 
 public sealed class HostileColorSettings
@@ -87,6 +88,11 @@ public sealed class MapNode
     public IReadOnlyList<HubWormholeConnection> HubWormholeConnections { get; init; } = [];
     public IReadOnlyList<SovUpgradeEntry> SovUpgrades { get; init; } = [];
     public bool HasActiveIncursion { get; init; }
+    public bool HasActiveSovCampaign { get; init; }
+    /// <summary>Defender-positive bias in [-1, 1] when a SOV campaign is active in this system.</summary>
+    public double SovCampaignScoreBias { get; init; }
+    public long? SovCampaignDefenderAllianceId { get; init; }
+    public DateTimeOffset? SovCampaignStartTimeUtc { get; init; }
     public bool HasPharoluxCynoBeacon { get; init; }
     public int SystemJumps { get; init; }
     public int ShipKills { get; init; }

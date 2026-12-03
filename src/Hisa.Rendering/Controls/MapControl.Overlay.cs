@@ -194,6 +194,19 @@ public sealed partial class MapControl
         {
             if (InfoBoxShowStarClass) AddText(GetStarClassDisplayValue(node), muted: true);
             if (InfoBoxShowIncursionIcon && node.HasActiveIncursion) AddText("Incursion: Active");
+            if (ShowSovCampaigns && node.HasActiveSovCampaign)
+            {
+                var defenderPct = (int)Math.Round(Math.Clamp((node.SovCampaignScoreBias + 1.0) * 50.0, 0, 100));
+                AddText($"SOV Campaign: Def {defenderPct}% / Atk {100 - defenderPct}%");
+                if (node.SovCampaignStartTimeUtc is { } starts)
+                {
+                    var now = new DateTimeOffset(ReportOverlayUtcNow(), TimeSpan.Zero);
+                    var startLabel = starts.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                    var duration = FormatSovCampaignDuration(starts, now);
+                    AddText($"Start: {startLabel}", muted: true);
+                    AddText(starts > now ? $"Starts in {duration}" : $"Live for {duration}", muted: true);
+                }
+            }
             if (InfoBoxShowPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) AddText("Pharolux Cyno Beacon");
             if (ShowUserSystemMarks && UserSystemMarksByNodeId?.TryGetValue(node.Id, out var mark) == true)
                 AddText($"System label: {(mark.ShowLabel && !string.IsNullOrWhiteSpace(mark.Label) ? mark.Label : mark.IconKind is { } kind ? SystemMarkIcons.GetDisplayName(kind) : "Present")}");

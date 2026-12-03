@@ -83,14 +83,15 @@ public sealed partial class MapControl : Control
     private static readonly Pen HighlightedSameConstellationPen = new(new ImmutableSolidColorBrush(Color.Parse("#7FA7E3")), 2.2);
     private static readonly Pen HighlightedSameRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#63C2B2")), 2.2);
     private static readonly Pen HighlightedCrossRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#C28ABB")), 2.2);
-    private static readonly Pen HighlightedSearchConstellationPen = new(new ImmutableSolidColorBrush(Color.Parse("#E8B75E")), 2.4);
+    private static readonly Color SelectionAccent = Color.Parse("#E8B75E");
+    private static readonly Pen HighlightedConstellationPen = new(new ImmutableSolidColorBrush(SelectionAccent), 2.4);
 
     private static readonly Pen RegionEmphasisDefaultPen = new(new ImmutableSolidColorBrush(Color.Parse("#6F8FB6")), 1.8);
     private static readonly Pen RegionEmphasisSameConstellationPen = new(new ImmutableSolidColorBrush(Color.Parse("#6F97D2")), 1.8);
     private static readonly Pen RegionEmphasisSameRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#57AEA1")), 1.8);
     private static readonly Pen RegionEmphasisCrossRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#A2749E")), 1.8);
 
-    private static readonly IBrush SelectedBrush = new ImmutableSolidColorBrush(Color.Parse("#E8B75E"));
+    private static readonly IBrush SelectedBrush = new ImmutableSolidColorBrush(SelectionAccent);
     private static readonly IBrush HoveredBrush = new ImmutableSolidColorBrush(Color.Parse("#7CC8FF"));
     private static readonly IBrush RegionSelectedBrush = new ImmutableSolidColorBrush(Color.Parse("#6BC1B5"));
     private static readonly IBrush EditorMissingConnectionBrush = new ImmutableSolidColorBrush(Color.Parse("#FF6B6B"));
@@ -173,7 +174,14 @@ public sealed partial class MapControl : Control
     private static readonly Lazy<Bitmap?> StormUnknownIcon = new(() => LoadIcon("storm_unknown.png"));
     private static readonly Lazy<Bitmap?> WormholeIcon = new(() => LoadIcon("wormhole.png"));
     private static readonly Lazy<Bitmap?> IncursionIcon = new(() => LoadIcon("incursion.png"));
+    private static readonly Lazy<Bitmap?> SovCampaignIcon = new(() => LoadIcon("sov_campaign.png"));
     private static readonly Lazy<Bitmap?> PharoluxCynoBeaconIcon = new(() => LoadIcon("Pharolux_Cyno_Beacon.png"));
+    private static readonly Color SovCampaignDefenderColor = Color.Parse("#4C8DFF");
+    private static readonly Color SovCampaignAttackerColor = Color.Parse("#E04545");
+    private static readonly Color SovCampaignNeutralColor = Color.Parse("#98A6B8");
+    private const double SovSideBadgeSize = 20;
+    private const double SovRingWidth = 2.4;
+    private const double FocusedSovRingWidth = 3.2;
     private static readonly Lazy<Bitmap?> SystemJumpsIcon = new(() => LoadIcon("jumps.png"));
     private static readonly Lazy<Bitmap?> ShipKillsIcon = new(() => LoadIcon("kills.png"));
     private static readonly Lazy<Bitmap?> PodKillsIcon = new(() => LoadIcon("pod.png"));
@@ -313,6 +321,14 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowHubWormholes), false);
     public static readonly StyledProperty<bool> AlwaysShowIncursionsProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(AlwaysShowIncursions), false);
+    public static readonly StyledProperty<bool> ShowSovCampaignsProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(ShowSovCampaigns), false);
+    public static readonly StyledProperty<long?> FocusedSovCampaignIdProperty =
+        AvaloniaProperty.Register<MapControl, long?>(nameof(FocusedSovCampaignId));
+    public static readonly StyledProperty<int?> FocusedSovCampaignConstellationIdProperty =
+        AvaloniaProperty.Register<MapControl, int?>(nameof(FocusedSovCampaignConstellationId));
+    public static readonly StyledProperty<IReadOnlySet<long>?> FocusedSovCampaignSystemIdsProperty =
+        AvaloniaProperty.Register<MapControl, IReadOnlySet<long>?>(nameof(FocusedSovCampaignSystemIds));
     public static readonly StyledProperty<bool> ShowNpcStationShapesProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowNpcStationShapes), true);
     public static readonly StyledProperty<bool> ShowUserSystemMarksProperty =
@@ -461,6 +477,7 @@ public sealed partial class MapControl : Control
     private const double EditorFitPadding = 60.0;
     private const double EditorFitPaddingWide = 40.0;
     private readonly DispatcherTimer _linkAnimationTimer;
+    private readonly DispatcherTimer _sovCampaignClock = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _universeIdleBakeTimer;
     private bool _isAttachedToVisualTree;
     private double _linkAnimationPhase;
@@ -502,6 +519,7 @@ public sealed partial class MapControl : Control
     private long? _highlightBuiltHovered;
     private long? _highlightBuiltSearchNode;
     private int? _highlightBuiltSearchConstellation;
+    private int? _highlightBuiltSovConstellation;
     private int? _highlightBuiltSearchRegion;
     private int? _highlightBuiltActiveRegion;
     private IEnumerable<long>? _highlightBuiltAdditional;
@@ -910,6 +928,30 @@ public sealed partial class MapControl : Control
         set => SetValue(AlwaysShowIncursionsProperty, value);
     }
 
+    public bool ShowSovCampaigns
+    {
+        get => GetValue(ShowSovCampaignsProperty);
+        set => SetValue(ShowSovCampaignsProperty, value);
+    }
+
+    public long? FocusedSovCampaignId
+    {
+        get => GetValue(FocusedSovCampaignIdProperty);
+        set => SetValue(FocusedSovCampaignIdProperty, value);
+    }
+
+    public int? FocusedSovCampaignConstellationId
+    {
+        get => GetValue(FocusedSovCampaignConstellationIdProperty);
+        set => SetValue(FocusedSovCampaignConstellationIdProperty, value);
+    }
+
+    public IReadOnlySet<long>? FocusedSovCampaignSystemIds
+    {
+        get => GetValue(FocusedSovCampaignSystemIdsProperty);
+        set => SetValue(FocusedSovCampaignSystemIdsProperty, value);
+    }
+
     public bool ShowNpcStationShapes
     {
         get => GetValue(ShowNpcStationShapesProperty);
@@ -1184,6 +1226,10 @@ public sealed partial class MapControl : Control
             OverlayPlanetFilterTypeIdsProperty,
             AlwaysShowHubWormholesProperty,
             AlwaysShowIncursionsProperty,
+            ShowSovCampaignsProperty,
+            FocusedSovCampaignIdProperty,
+            FocusedSovCampaignConstellationIdProperty,
+            FocusedSovCampaignSystemIdsProperty,
             ShowNpcStationShapesProperty,
             ShowUserSystemMarksProperty,
             UserSystemMarksByNodeIdProperty,
@@ -1236,6 +1282,11 @@ public sealed partial class MapControl : Control
             TimeSpan.FromMilliseconds(150),
             DispatcherPriority.Background,
             (_, _) => OnUniverseIdleBakeTick());
+        _sovCampaignClock.Tick += (_, _) =>
+        {
+            _staticLayerDirty = true;
+            InvalidateVisual();
+        };
         InitializeReportOverlays();
     }
 
@@ -1245,12 +1296,14 @@ public sealed partial class MapControl : Control
         _isAttachedToVisualTree = true;
         UpdateAnimationTimerState();
         UpdateReportOverlayTimer();
+        UpdateSovCampaignClock();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _isAttachedToVisualTree = false;
         _linkAnimationTimer.Stop();
+        _sovCampaignClock.Stop();
         _reportOverlayTimer.Stop();
         _reportAgeTimer.Stop();
         _reportPopups.SetHovered(null);
@@ -1275,6 +1328,12 @@ public sealed partial class MapControl : Control
     {
         base.OnPropertyChanged(change);
         OnReportOverlayPropertyChanged(change.Property);
+        if (change.Property == GraphProperty || change.Property == ShowSovCampaignsProperty ||
+            change.Property == ViewModeProperty)
+        {
+            UpdateSovCampaignClock();
+        }
+
         if (change.Property == SelectedNodeIdProperty) InvalidateInteractive();
         if (change.Property != SuspendAnimationsProperty &&
             change.Property != SelectedNodeIdProperty)
@@ -1322,6 +1381,19 @@ public sealed partial class MapControl : Control
         }
 
         _linkAnimationTimer?.Start();
+    }
+
+    private void UpdateSovCampaignClock()
+    {
+        if (_isAttachedToVisualTree && ShowSovCampaigns && ViewMode != MapViewMode.UniverseRegions &&
+            Graph?.Nodes.Any(node => node.HasActiveSovCampaign && node.SovCampaignStartTimeUtc.HasValue) == true)
+        {
+            _sovCampaignClock.Start();
+        }
+        else
+        {
+            _sovCampaignClock.Stop();
+        }
     }
 
     private void InvalidateMap()
@@ -1393,6 +1465,11 @@ public sealed partial class MapControl : Control
          (NodeColorMode == MapNodeColorMode.SovUpgrades || NodeBackgroundColorMode == MapNodeColorMode.SovUpgrades)) ||
         (property == AnsiblexZonesByNodeIdProperty &&
          (NodeColorMode == MapNodeColorMode.AnsiblexZone || NodeBackgroundColorMode == MapNodeColorMode.AnsiblexZone)) ||
+        ((property == ShowSovCampaignsProperty ||
+          property == FocusedSovCampaignIdProperty ||
+          property == FocusedSovCampaignConstellationIdProperty ||
+          property == FocusedSovCampaignSystemIdsProperty) &&
+         (NodeColorMode == MapNodeColorMode.SovCampaigns || NodeBackgroundColorMode == MapNodeColorMode.SovCampaigns)) ||
         property == AnsiblexLinkOpacityPercentProperty ||
         property == ShowNpcStationShapesProperty;
 
@@ -1813,12 +1890,12 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        if (!TryBlitStaticLayer(context, bounds))
+        if (ShouldAnimateAnyLink() || !TryBlitStaticLayer(context, bounds))
         {
             DrawStaticScene(context, bounds);
         }
 
-        DrawAnimatedOverlays(context, bounds);
+        DrawAnimatedIntelIcons(context, bounds);
         if (ViewMode == MapViewMode.UniverseRegions)
         {
             DrawRegionsOverviewLabels(context, bounds);
@@ -2156,7 +2233,7 @@ public sealed partial class MapControl : Control
         if (_universeTiles.Count == 0)
         {
             DrawStaticScene(context, bounds);
-            DrawAnimatedOverlays(context, bounds);
+            DrawAnimatedIntelIcons(context, bounds);
             DrawReportOverlays(context);
             if (NeedsUniverseRebake() && !_universeIdleBakeTimer.IsEnabled)
             {
@@ -2198,7 +2275,7 @@ public sealed partial class MapControl : Control
             {
                 _universeOverlayOnly = false;
             }
-            DrawAnimatedOverlays(context, bounds);
+            DrawAnimatedIntelIcons(context, bounds);
             DrawReportOverlays(context);
         }
 
@@ -2533,12 +2610,8 @@ public sealed partial class MapControl : Control
             var isHoveredLink = drawInteractive &&
                                 _hoveredNodeId is not null &&
                                 (link.FromId == _hoveredNodeId.Value || link.ToId == _hoveredNodeId.Value);
-            var isSearchConstellationLink = drawInteractive &&
-                                            _searchHighlightedConstellationId is not null &&
-                                            _nodeById.TryGetValue(link.FromId, out var fromNodeForSearchConstellation) &&
-                                            _nodeById.TryGetValue(link.ToId, out var toNodeForSearchConstellation) &&
-                                            fromNodeForSearchConstellation.ConstellationId == _searchHighlightedConstellationId.Value &&
-                                            toNodeForSearchConstellation.ConstellationId == _searchHighlightedConstellationId.Value;
+            var isHighlightedConstellationLink = drawInteractive &&
+                                                 IsHighlightedConstellationLink(Graph.Nodes[fromIndex], Graph.Nodes[toIndex]);
             var isSearchRegionLink = drawInteractive &&
                                      _searchHighlightedRegionId is not null &&
                                      _nodeById.TryGetValue(link.FromId, out var fromNodeForSearchRegion) &&
@@ -2553,8 +2626,8 @@ public sealed partial class MapControl : Control
                                (fromNodeForRegion.RegionId == activeRegionId.Value || toNodeForRegion.RegionId == activeRegionId.Value);
 
             var basePen = GetLinkPen(LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, link, _nodeById);
-            var pen = isSearchConstellationLink
-                ? HighlightedSearchConstellationPen
+            var pen = isHighlightedConstellationLink
+                ? HighlightedConstellationPen
                 : isSelectedLink || isHoveredLink || isSearchRegionLink
                     ? GetHighlightedPen(basePen, LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, HighlightedDefaultPen, HighlightedSameConstellationPen, HighlightedSameRegionPen, HighlightedCrossRegionPen)
                     : isRegionLink
@@ -2593,6 +2666,11 @@ public sealed partial class MapControl : Control
             }
         }
 
+        if (drawInteractive)
+        {
+            DrawAnimatedLinks(context, bounds);
+        }
+
         var labelBudget = GetLabelBudget();
         var shouldShowInlineLabels = ShouldShowInlineLabels(plot);
         foreach (var (fromIdx, toIdx, legColor) in _jumpRouteLegs)
@@ -2605,7 +2683,13 @@ public sealed partial class MapControl : Control
             return;
         }
 
+        var redrawUniverseNodeBodies = _universeOverlayOnly &&
+                                       (_highlightLinkBatches.Count > 0 || ShouldAnimateAnyLink() ||
+                                        ShowAnsiblexNetwork && AnsiblexLinks is not null);
         var labelsDrawn = 0;
+        Dictionary<long, double>? sovMarkerClearances = ShowSovCampaigns ? new() : null;
+        List<Rect>? sovBadgeBounds = ShowSovCampaigns && ViewMode == MapViewMode.Universe ? [] : null;
+        var now = DateTimeOffset.UtcNow;
 
         for (var i = 0; i < Graph.Nodes.Count; i++)
         {
@@ -2626,7 +2710,8 @@ public sealed partial class MapControl : Control
             var isInActiveRegion = activeRegionId is not null && node.RegionId == activeRegionId.Value;
             var isSelectedRegionNode = _selectedRegionId is not null && node.RegionId == _selectedRegionId.Value;
             var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
-            var brush = isSelected
+            var inFocusedSovConstellation = IsInFocusedSovConstellation(node);
+            var brush = isSelected || inFocusedSovConstellation
                 ? SelectedBrush
                 : isHovered
                     ? HoveredBrush
@@ -2640,15 +2725,10 @@ public sealed partial class MapControl : Control
                                         ? EditorCrossRegionConnectorBrush
                                         : GetCachedBrush(GetNodeBaseColor(node, NodeColorMode));
 
-            // Universe overlay skips most bodies (already in tiles), but ansiblex is drawn in this
-            // overlay pass — redraw every visible node so bodies stay above those links.
-            var ansiblexDrawnInOverlay = _universeOverlayOnly &&
-                                         ShowAnsiblexNetwork &&
-                                         ViewMode != MapViewMode.UniverseRegions &&
-                                         AnsiblexLinks is not null;
+            // Universe tiles already contain the bodies. Redraw them when live links are layered over the tiles.
             if (!_universeOverlayOnly || isSelected || isHovered ||
                 isSearchHighlighted || isInActiveRegion || isSelectedRegionNode ||
-                ansiblexDrawnInOverlay)
+                redrawUniverseNodeBodies || inFocusedSovConstellation)
             {
                 DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
             }
@@ -2657,6 +2737,26 @@ public sealed partial class MapControl : Control
             var hasHostileScore = IntelHostileScoresByNodeId is not null &&
                                   IntelHostileScoresByNodeId.TryGetValue(node.Id, out hostileScoreForNode) &&
                                   hostileScoreForNode > 0;
+            if (sovMarkerClearances is not null && node.HasActiveSovCampaign)
+            {
+                var clearance = radius + 5;
+                if (hasHostileScore)
+                {
+                    clearance = Math.Max(clearance, GetIntelAlertOuterRadius(radius));
+                }
+
+                var hasRegionLabel = ViewMode != MapViewMode.Universe && drawInteractive &&
+                                     !isSelected && !isHovered && shouldShowInlineLabels;
+                if (GetSovCampaignRingRadius(node, p, radius, hasHostileScore, hasRegionLabel) is { } ringRadius)
+                {
+                    var focusedSystem = FocusedSovCampaignSystemIds?.Contains(node.Id) == true;
+                    DrawSovCampaignScoreRing(context, p, ringRadius, node.SovCampaignScoreBias, focusedSystem);
+                    clearance = ringRadius + FocusedSovRingWidth / 2;
+                }
+
+                sovMarkerClearances[node.Id] = clearance;
+            }
+
             if (hasHostileScore)
             {
                 IReadOnlyList<string> intelRingIcons = ["crosshair"];
@@ -2792,6 +2892,33 @@ public sealed partial class MapControl : Control
 
                 DrawIncursionBeacon(context, new Point(incursionX, badgeY));
             }
+            var hasIncursionBadge = AlwaysShowIncursions && node.HasActiveIncursion;
+            if (sovMarkerClearances?.TryGetValue(node.Id, out var clearance) == true)
+            {
+                var badgeRight = p.X - radius - NodeBadgeGap;
+                if (hasHubWormholeBadge)
+                {
+                    var wormholeSize = MeasureHubWormholeBadge(node);
+                    badgeRight -= NodeBadgeGap + wormholeSize.Width;
+                }
+                if (hasIncursionBadge)
+                {
+                    badgeRight -= NodeBadgeGap + 12.0;
+                }
+
+                badgeRight = Math.Min(badgeRight, p.X - clearance - NodeBadgeGap);
+                var attacker = new Rect(badgeRight - SovSideBadgeSize, badgeY, SovSideBadgeSize, SovSideBadgeSize);
+                var defender = GetSovDefenderBadgeBounds(node, p, radius, clearance, badgeY);
+                sovBadgeBounds?.Add(attacker);
+                sovBadgeBounds?.Add(defender);
+                DrawSovCampaignBadges(context, attacker, defender, node);
+                if (node.SovCampaignStartTimeUtc is { } starts)
+                {
+                    var bottom = Math.Min(p.Y - clearance, Math.Min(attacker.Top, defender.Top)) - NodeBadgeGap;
+                    var timerBounds = DrawSovCampaignTimer(context, p.X, bottom, starts, now);
+                    sovBadgeBounds?.Add(timerBounds);
+                }
+            }
             if (ShowIndicatorCharacterPresence &&
                 CharacterPresenceCountsByNodeId is not null &&
                 CharacterPresenceCountsByNodeId.TryGetValue(node.Id, out var localCharacterCount) &&
@@ -2818,7 +2945,7 @@ public sealed partial class MapControl : Control
 
         if (ViewMode == MapViewMode.Universe && drawInteractive)
         {
-            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels, labelBudget);
+            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels, labelBudget, sovMarkerClearances, sovBadgeBounds);
         }
 
         if (!drawInteractive)
@@ -3114,6 +3241,18 @@ public sealed partial class MapControl : Control
             return false;
         }
 
+        if (NodeBackgroundColorMode == MapNodeColorMode.SovCampaigns)
+        {
+            var isContested = ShowSovCampaigns && node.HasActiveSovCampaign;
+            var isFocusedConstellation = ShowSovCampaigns &&
+                                         FocusedSovCampaignConstellationId is { } focusedConstellationId &&
+                                         node.ConstellationId == focusedConstellationId;
+            if (!isContested && !isFocusedConstellation)
+            {
+                return false;
+            }
+        }
+
         if (NodeBackgroundColorMode == MapNodeColorMode.PharoluxCynoBeacon && !node.HasPharoluxCynoBeacon)
         {
             return false;
@@ -3171,10 +3310,12 @@ public sealed partial class MapControl : Control
     private void EnsureUniverseHighlightOverlay()
     {
         var activeRegionId = _selectedRegionId ?? _hoveredRegionId;
+        var sovConstellationId = ShowSovCampaigns ? FocusedSovCampaignConstellationId : null;
         if (_highlightBuiltSelected == SelectedNodeId &&
             _highlightBuiltHovered == _hoveredNodeId &&
             _highlightBuiltSearchNode == _searchHighlightedNodeId &&
             _highlightBuiltSearchConstellation == _searchHighlightedConstellationId &&
+            _highlightBuiltSovConstellation == sovConstellationId &&
             _highlightBuiltSearchRegion == _searchHighlightedRegionId &&
             _highlightBuiltActiveRegion == activeRegionId &&
             ReferenceEquals(_highlightBuiltAdditional, AdditionalSelectedNodeIds) &&
@@ -3188,6 +3329,7 @@ public sealed partial class MapControl : Control
         _highlightBuiltHovered = _hoveredNodeId;
         _highlightBuiltSearchNode = _searchHighlightedNodeId;
         _highlightBuiltSearchConstellation = _searchHighlightedConstellationId;
+        _highlightBuiltSovConstellation = sovConstellationId;
         _highlightBuiltSearchRegion = _searchHighlightedRegionId;
         _highlightBuiltActiveRegion = activeRegionId;
         _highlightBuiltAdditional = AdditionalSelectedNodeIds;
@@ -3249,26 +3391,23 @@ public sealed partial class MapControl : Control
                              (link.FromId == SelectedNodeId.Value || link.ToId == SelectedNodeId.Value);
         var isHoveredLink = _hoveredNodeId is not null &&
                             (link.FromId == _hoveredNodeId.Value || link.ToId == _hoveredNodeId.Value);
-        var isSearchConstellationLink = _searchHighlightedConstellationId is not null &&
-                                        fromNode.ConstellationId == _searchHighlightedConstellationId.Value &&
-                                        toNode.ConstellationId == _searchHighlightedConstellationId.Value;
+        if (IsHighlightedConstellationLink(fromNode, toNode))
+        {
+            return HighlightedConstellationPen;
+        }
+
         var isSearchRegionLink = _searchHighlightedRegionId is not null &&
                                  (fromNode.RegionId == _searchHighlightedRegionId.Value ||
                                   toNode.RegionId == _searchHighlightedRegionId.Value);
         var activeRegionId = _selectedRegionId ?? _hoveredRegionId;
         var isRegionLink = activeRegionId is not null &&
                            (fromNode.RegionId == activeRegionId.Value || toNode.RegionId == activeRegionId.Value);
-        if (!isSelectedLink && !isHoveredLink && !isSearchConstellationLink && !isSearchRegionLink && !isRegionLink)
+        if (!isSelectedLink && !isHoveredLink && !isSearchRegionLink && !isRegionLink)
         {
             return null;
         }
 
         var basePen = GetLinkPen(LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, link, _nodeById);
-        if (isSearchConstellationLink)
-        {
-            return HighlightedSearchConstellationPen;
-        }
-
         if (isSelectedLink || isHoveredLink || isSearchRegionLink)
         {
             return GetHighlightedPen(basePen, LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, HighlightedDefaultPen, HighlightedSameConstellationPen, HighlightedSameRegionPen, HighlightedCrossRegionPen);
@@ -3277,21 +3416,48 @@ public sealed partial class MapControl : Control
         return GetHighlightedPen(basePen, LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, RegionEmphasisDefaultPen, RegionEmphasisSameConstellationPen, RegionEmphasisSameRegionPen, RegionEmphasisCrossRegionPen);
     }
 
-    private void DrawAnimatedOverlays(DrawingContext context, Rect bounds)
+    private void DrawAnimatedLinks(DrawingContext context, Rect bounds)
     {
-        if (Graph is null || Graph.Nodes.Count == 0)
+        if (!EnableLinkAnimations || Graph is null)
         {
             return;
         }
 
-        var plot = GetPlotMetrics();
-        var shouldShowInlineLabels = ShouldShowInlineLabels(plot);
-        if (EnableLinkAnimations)
+        var anchorNodeId = _hoveredNodeId ?? SelectedNodeId;
+        if (anchorNodeId is not null)
         {
-            var anchorNodeId = _hoveredNodeId ?? SelectedNodeId;
-            if (anchorNodeId is not null)
+            foreach (var link in Graph.Links)
             {
-                foreach (var link in Graph.Links)
+                if (link.FromId != anchorNodeId.Value && link.ToId != anchorNodeId.Value)
+                {
+                    continue;
+                }
+
+                if (!_nodeIndexById.TryGetValue(link.FromId, out var fromIndex) ||
+                    !_nodeIndexById.TryGetValue(link.ToId, out var toIndex))
+                {
+                    continue;
+                }
+
+                var from = _screenPositions[fromIndex];
+                var to = _screenPositions[toIndex];
+                if (!IsSegmentPotentiallyVisible(from, to, bounds, 48))
+                {
+                    continue;
+                }
+
+                var basePen = GetLinkPen(LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, link, _nodeById);
+                var color = IsHighlightedConstellationLink(Graph.Nodes[fromIndex], Graph.Nodes[toIndex])
+                    ? SelectionAccent
+                    : GetAnimatedRegularLinkColor(basePen);
+                DrawAnimatedRegularLinkEffect(context, from, to, color, link);
+            }
+
+            if (ShowAnsiblexNetwork &&
+                ViewMode != MapViewMode.UniverseRegions &&
+                AnsiblexLinks is not null)
+            {
+                foreach (var link in AnsiblexLinks)
                 {
                     if (link.FromId != anchorNodeId.Value && link.ToId != anchorNodeId.Value)
                     {
@@ -3306,82 +3472,55 @@ public sealed partial class MapControl : Control
 
                     var from = _screenPositions[fromIndex];
                     var to = _screenPositions[toIndex];
-                    if (!IsSegmentPotentiallyVisible(from, to, bounds, 48))
+                    if (!IsSegmentPotentiallyVisible(from, to, bounds, 64))
                     {
                         continue;
                     }
 
-                    var basePen = GetLinkPen(LinksPen, SameConstellationPen, SameRegionPen, CrossRegionPen, link, _nodeById);
-                    DrawAnimatedRegularLinkEffect(context, from, to, GetAnimatedRegularLinkColor(basePen), link);
-                }
-
-                if (ShowAnsiblexNetwork &&
-                    ViewMode != MapViewMode.UniverseRegions &&
-                    AnsiblexLinks is not null)
-                {
-                    foreach (var link in AnsiblexLinks)
-                    {
-                        if (link.FromId != anchorNodeId.Value && link.ToId != anchorNodeId.Value)
-                        {
-                            continue;
-                        }
-
-                        if (!_nodeIndexById.TryGetValue(link.FromId, out var fromIndex) ||
-                            !_nodeIndexById.TryGetValue(link.ToId, out var toIndex))
-                        {
-                            continue;
-                        }
-
-                        var from = _screenPositions[fromIndex];
-                        var to = _screenPositions[toIndex];
-                        if (!IsSegmentPotentiallyVisible(from, to, bounds, 64))
-                        {
-                            continue;
-                        }
-
-                        DrawCurvedAnsiblexLink(context, from, to, link, highlighted: true, animate: true);
-                    }
+                    DrawCurvedAnsiblexLink(context, from, to, link, highlighted: true, animate: true);
                 }
             }
-
-            // Animated link passes draw after the static scene; put node bodies back on top.
-            DrawVisibleMapNodeBodiesAboveLinks(context, bounds);
         }
+    }
 
-        if (EnableIntelRingAnimations && shouldShowInlineLabels && IntelHostileScoresByNodeId is not null)
+    private void DrawAnimatedIntelIcons(DrawingContext context, Rect bounds)
+    {
+        if (Graph is null || !EnableIntelRingAnimations ||
+            !ShouldShowInlineLabels(GetPlotMetrics()) || IntelHostileScoresByNodeId is null)
         {
-            for (var i = 0; i < Graph.Nodes.Count; i++)
-            {
-                var node = Graph.Nodes[i];
-                var p = _screenPositions[i];
-                if (!IsPointVisible(p, bounds, 24))
-                {
-                    continue;
-                }
-
-                if (!IntelHostileScoresByNodeId.TryGetValue(node.Id, out var hostileScore) || hostileScore <= 0)
-                {
-                    continue;
-                }
-
-                IReadOnlyList<string> intelRingIcons = ["crosshair"];
-                if (IntelIconKeysByNodeId is not null &&
-                    IntelIconKeysByNodeId.TryGetValue(node.Id, out var configuredIcons) &&
-                    configuredIcons.Count > 0)
-                {
-                    intelRingIcons = configuredIcons;
-                }
-
-                var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
-                var isHovered = _hoveredNodeId == node.Id;
-                var isSearchHighlighted = _searchHighlightedNodeId == node.Id ||
-                                          (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId.Value) ||
-                                          (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId.Value);
-                var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
-                DrawIntelOrbitIcons(context, p, radius, intelRingIcons);
-            }
+            return;
         }
 
+        for (var i = 0; i < Graph.Nodes.Count; i++)
+        {
+            var node = Graph.Nodes[i];
+            var p = _screenPositions[i];
+            if (!IsPointVisible(p, bounds, 24))
+            {
+                continue;
+            }
+
+            if (!IntelHostileScoresByNodeId.TryGetValue(node.Id, out var hostileScore) || hostileScore <= 0)
+            {
+                continue;
+            }
+
+            IReadOnlyList<string> intelRingIcons = ["crosshair"];
+            if (IntelIconKeysByNodeId is not null &&
+                IntelIconKeysByNodeId.TryGetValue(node.Id, out var configuredIcons) &&
+                configuredIcons.Count > 0)
+            {
+                intelRingIcons = configuredIcons;
+            }
+
+            var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
+            var isHovered = _hoveredNodeId == node.Id;
+            var isSearchHighlighted = _searchHighlightedNodeId == node.Id ||
+                                      (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId.Value) ||
+                                      (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId.Value);
+            var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
+            DrawIntelOrbitIcons(context, p, radius, intelRingIcons);
+        }
     }
 
     private double GetLabelZoomThreshold()
@@ -3431,7 +3570,9 @@ public sealed partial class MapControl : Control
         };
     }
 
-    private void DrawUniverseSystemLabels(DrawingContext context, Rect bounds, bool showOrdinaryLabels, int budget)
+    private void DrawUniverseSystemLabels(
+        DrawingContext context, Rect bounds, bool showOrdinaryLabels, int budget,
+        IReadOnlyDictionary<long, double>? sovMarkerClearances, IReadOnlyList<Rect>? sovBadgeBounds)
     {
         if (Graph is null)
         {
@@ -3455,7 +3596,8 @@ public sealed partial class MapControl : Control
                                       (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId) ||
                                       (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId);
             var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
-            obstacles.Add(new UniverseNodeObstacle(point, radius));
+            var obstacleRadius = sovMarkerClearances?.GetValueOrDefault(node.Id, radius) ?? radius;
+            obstacles.Add(new UniverseNodeObstacle(point, obstacleRadius));
             if (SelectedNodeId == node.Id || isHovered ||
                 (!showOrdinaryLabels && !isSelected && _searchHighlightedNodeId != node.Id))
             {
@@ -3468,12 +3610,16 @@ public sealed partial class MapControl : Control
                 _jumpRouteOrderByNodeId.ContainsKey(node.Id);
             var priority = isSelected || isSearchHighlighted ? 0 : hasImportantIndicator ? 1 : 2;
             candidates.Add(new UniverseLabelCandidate(node.Id, point,
-                MeasureIndicatorLabelSize(node), radius, priority));
+                MeasureIndicatorLabelSize(node), obstacleRadius, priority));
         }
 
         var reservedRects = new List<Rect>(_systemMarkClusterHits.Count + _regionCentroids.Count);
         reservedRects.AddRange(_systemMarkClusterHits.Select(hit => hit.Bounds));
         reservedRects.AddRange(BuildUniverseRegionLabelLayouts().Select(layout => layout.Rect));
+        if (sovBadgeBounds is not null)
+        {
+            reservedRects.AddRange(sovBadgeBounds);
+        }
 
         foreach (var placement in UniverseLabelPlacement.Place(candidates, obstacles, bounds, budget, reservedRects))
         {
@@ -3638,48 +3784,6 @@ public sealed partial class MapControl : Control
                (isSelected || isHovered || isSearchHighlighted)
             ? Math.Max(5.0, radius)
             : radius;
-    }
-
-    private void DrawVisibleMapNodeBodiesAboveLinks(DrawingContext context, Rect bounds)
-    {
-        if (Graph is null || ViewMode == MapViewMode.UniverseRegions)
-        {
-            return;
-        }
-
-        for (var i = 0; i < Graph.Nodes.Count; i++)
-        {
-            var node = Graph.Nodes[i];
-            var p = _screenPositions[i];
-            if (!IsPointVisible(p, bounds, 24))
-            {
-                continue;
-            }
-
-            var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
-            var isHovered = _hoveredNodeId == node.Id;
-            var isSearchHighlighted = _searchHighlightedNodeId == node.Id ||
-                                      (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId.Value) ||
-                                      (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId.Value);
-            var activeRegionId = _selectedRegionId ?? _hoveredRegionId;
-            var isInActiveRegion = activeRegionId is not null && node.RegionId == activeRegionId.Value;
-            var isSelectedRegionNode = _selectedRegionId is not null && node.RegionId == _selectedRegionId.Value;
-            var radius = GetMapNodeRadius(isSelected, isHovered, isSearchHighlighted);
-            var brush = isSelected
-                ? SelectedBrush
-                : isHovered
-                    ? HoveredBrush
-                    : isSearchHighlighted
-                        ? SelectedBrush
-                        : isSelectedRegionNode
-                            ? SelectedBrush
-                            : isInActiveRegion
-                                ? RegionSelectedBrush
-                                : ShowEditorGrid && _crossRegionConnectorSet.Contains(node.Id)
-                                    ? EditorCrossRegionConnectorBrush
-                                    : GetCachedBrush(GetNodeBaseColor(node, NodeColorMode));
-            DrawMapNodeBody(context, brush, NodeOutlinePen, p, radius, node);
-        }
     }
 
     private void DrawMapNodeBody(
@@ -5705,6 +5809,7 @@ public sealed partial class MapControl : Control
             MapNodeColorMode.Wormholes => GetHubWormholeColor(node),
             MapNodeColorMode.SovUpgrades => GetSovUpgradeColor(GetVisibleSovUpgrades(node.SovUpgrades, IndicatorSovUpgradeFilterKeys).ToList()),
             MapNodeColorMode.Incursions => node.HasActiveIncursion ? Color.Parse("#A77BFF") : Color.Parse("#98A6B8"),
+            MapNodeColorMode.SovCampaigns => GetSovCampaignColor(node),
             MapNodeColorMode.PharoluxCynoBeacon => node.HasPharoluxCynoBeacon ? Color.Parse("#3EE0FF") : Color.Parse("#98A6B8"),
             MapNodeColorMode.SystemJumps => GetActivityHeatColor(MapNodeColorMode.SystemJumps, node.SystemJumps),
             MapNodeColorMode.ShipKills => GetActivityHeatColor(MapNodeColorMode.ShipKills, node.ShipKills),
@@ -7367,6 +7472,219 @@ public sealed partial class MapControl : Control
         context.FillRectangle(bg, rect, 3);
         context.DrawRectangle(border, rect, 3);
         DrawBitmap(context, icon, new Point(rect.X + 1, rect.Y + 1), size - 2);
+    }
+
+    private Color GetSovCampaignColor(MapNode node)
+    {
+        if (!ShowSovCampaigns)
+        {
+            return SovCampaignNeutralColor;
+        }
+
+        if (IsInFocusedSovConstellation(node))
+        {
+            return SelectionAccent;
+        }
+
+        if (node.HasActiveSovCampaign)
+        {
+            return BlendSovCampaignColors(node.SovCampaignScoreBias);
+        }
+
+        return SovCampaignNeutralColor;
+    }
+
+    private static Color BlendSovCampaignColors(double scoreBias)
+    {
+        var t = Math.Clamp((scoreBias + 1.0) * 0.5, 0.0, 1.0);
+        // t=0 attacker red, t=1 defender blue
+        byte Lerp(byte a, byte b) => (byte)Math.Round(a + ((b - a) * t));
+        return Color.FromRgb(
+            Lerp(SovCampaignAttackerColor.R, SovCampaignDefenderColor.R),
+            Lerp(SovCampaignAttackerColor.G, SovCampaignDefenderColor.G),
+            Lerp(SovCampaignAttackerColor.B, SovCampaignDefenderColor.B));
+    }
+
+    private bool IsInFocusedSovConstellation(MapNode node) =>
+        ShowSovCampaigns && FocusedSovCampaignConstellationId is { } constellationId &&
+        node.ConstellationId == constellationId;
+
+    private bool IsHighlightedConstellationLink(MapNode from, MapNode to) =>
+        (IsInFocusedSovConstellation(from) && IsInFocusedSovConstellation(to)) ||
+        (_searchHighlightedConstellationId is { } searchId &&
+         from.ConstellationId == searchId && to.ConstellationId == searchId);
+
+    private double? GetSovCampaignRingRadius(
+        MapNode node, Point center, double nodeRadius, bool hasAlert, bool hasRegionLabel)
+    {
+        if (nodeRadius < 4 ||
+            AlwaysShowHubWormholes && node.HubWormholeConnections.Count > 0 ||
+            AlwaysShowIncursions && node.HasActiveIncursion ||
+            TryGetCharacterPresenceCount(node.Id, out _) ||
+            ShowUserSystemMarks && UserSystemMarksByNodeId?.ContainsKey(node.Id) == true ||
+            _jumpRangeOriginNodeIds.Contains(node.Id) || _jumpRangeOverlapByNodeId.ContainsKey(node.Id) ||
+            _lyCoveredSet.Contains(node.Id) || _lyUncoveredSet.Contains(node.Id) ||
+            _jumpRouteOrderByNodeId.ContainsKey(node.Id) || _jumpRouteSkippedSet.Contains(node.Id) ||
+            ShowAnsiblexNetwork && ShowAnsiblexCapitalRing && AnsiblexCapitalSystemId == node.Id)
+        {
+            return null;
+        }
+
+        var ringRadius = Math.Max(nodeRadius * 2.35, nodeRadius + 6);
+        if (hasAlert)
+        {
+            ringRadius = Math.Max(ringRadius, GetIntelAlertOuterRadius(nodeRadius) + 2 + FocusedSovRingWidth / 2);
+        }
+
+        var outerRadius = ringRadius + FocusedSovRingWidth / 2;
+        var labelDistance = Math.Sqrt(NodeLabelOffset.X * NodeLabelOffset.X + NodeLabelOffset.Y * NodeLabelOffset.Y);
+        if (ringRadius > nodeRadius * 4.2 || (hasRegionLabel && outerRadius + 1 >= labelDistance))
+        {
+            return null;
+        }
+
+        var spacing = outerRadius + 2 * nodeRadius;
+        var spacingSquared = spacing * spacing;
+        for (var i = 0; i < Graph!.Nodes.Count; i++)
+        {
+            var offset = _screenPositions[i] - center;
+            if (Graph.Nodes[i].Id != node.Id && offset.X * offset.X + offset.Y * offset.Y < spacingSquared)
+            {
+                return null;
+            }
+        }
+
+        return ringRadius;
+    }
+
+    private static double GetIntelAlertOuterRadius(double nodeRadius)
+    {
+        // Include the full orbit at the largest icon size, regardless of animation phase.
+        var orbitRadius = nodeRadius * 2.2;
+        var iconSize = Math.Clamp(nodeRadius * 3.1, 11, 33);
+        var glow = Math.Max(0.9, nodeRadius * 0.25) + Math.Max(0.9, nodeRadius * 0.31) / 2;
+        return orbitRadius + Math.Max(glow, iconSize / Math.Sqrt(2));
+    }
+
+    private Rect GetSovDefenderBadgeBounds(MapNode node, Point center, double radius, double clearance, double top)
+    {
+        var x = center.X + clearance + NodeBadgeGap;
+        if (TryGetCharacterPresenceCount(node.Id, out var count))
+        {
+            x = Math.Max(x, GetCharacterPresenceRect(center, radius, count).Right + NodeBadgeGap);
+        }
+
+        var badge = new Rect(x, top, SovSideBadgeSize, SovSideBadgeSize);
+        foreach (var mark in _systemMarkClusterHits)
+        {
+            if (badge.Intersects(mark.Bounds))
+            {
+                top = Math.Min(top, mark.Bounds.Top - SovSideBadgeSize - NodeBadgeGap);
+            }
+        }
+
+        return new Rect(x, top, SovSideBadgeSize, SovSideBadgeSize);
+    }
+
+    private void DrawSovCampaignBadges(DrawingContext context, Rect attacker, Rect defender, MapNode node)
+    {
+        DrawSovSideBadge(context, attacker, SovCampaignAttackerColor, SovCampaignIcon.Value);
+
+        if (node.SovCampaignDefenderAllianceId is > 0 and <= int.MaxValue)
+        {
+            DrawOrganizationLogoChip(context, defender.X, defender.Y, defender.Width, "alliances",
+                (int)node.SovCampaignDefenderAllianceId.Value);
+            context.DrawRectangle(_penCache.Get(SovCampaignDefenderColor, 1), defender, 3);
+        }
+        else
+        {
+            DrawSovSideBadge(context, defender, SovCampaignDefenderColor, SovCampaignIcon.Value);
+        }
+    }
+
+    private void DrawSovSideBadge(DrawingContext context, Rect rect, Color color, Bitmap? icon)
+    {
+        context.FillRectangle(GetCachedBrush(Color.FromArgb(190, color.R, color.G, color.B)), rect, 3);
+        if (icon is not null)
+        {
+            DrawBitmap(context, icon, new Point(rect.X + 2, rect.Y + 2), rect.Width - 4);
+        }
+
+        context.DrawRectangle(_penCache.Get(color, 1), rect, 3);
+    }
+
+    private Rect DrawSovCampaignTimer(
+        DrawingContext context, double x, double bottom, DateTimeOffset start, DateTimeOffset now)
+    {
+        var upcoming = start > now;
+        var duration = FormatSovCampaignDuration(start, now);
+        var accent = upcoming ? Color.Parse("#9ACBFF") : SelectionAccent;
+        var text = CreateMapText(upcoming ? $"In {duration}" : $"Live {duration}", 10,
+            GetCachedBrush(accent), FontWeight.SemiBold);
+        var rect = new Rect(x - text.Width / 2 - 4, bottom - text.Height - 4, text.Width + 8, text.Height + 4);
+        context.FillRectangle(BackgroundBrush, rect, 3);
+        context.DrawRectangle(_penCache.Get(accent, 1), rect, 3);
+        context.DrawText(text, new Point(rect.X + 4, rect.Y + 2));
+        return rect;
+    }
+
+    private static string FormatSovCampaignDuration(DateTimeOffset start, DateTimeOffset now)
+    {
+        var minutes = start > now
+            ? (long)Math.Ceiling((start - now).TotalMinutes)
+            : (long)(now - start).TotalMinutes;
+        return minutes >= 60 ? $"{minutes / 60}h {minutes % 60:00}m" : $"{minutes}m";
+    }
+
+    private static void DrawSovCampaignScoreRing(
+        DrawingContext context,
+        Point center,
+        double ringRadius,
+        double scoreBias,
+        bool focused)
+    {
+        var thickness = focused ? FocusedSovRingWidth : SovRingWidth;
+        var defenderShare = Math.Clamp((scoreBias + 1.0) * 0.5, 0.0, 1.0);
+        var attackerShare = 1.0 - defenderShare;
+
+        var attackerPen = new Pen(
+            new ImmutableSolidColorBrush(Color.FromArgb(focused ? (byte)230 : (byte)190, SovCampaignAttackerColor.R, SovCampaignAttackerColor.G, SovCampaignAttackerColor.B)),
+            thickness);
+        var defenderPen = new Pen(
+            new ImmutableSolidColorBrush(Color.FromArgb(focused ? (byte)230 : (byte)190, SovCampaignDefenderColor.R, SovCampaignDefenderColor.G, SovCampaignDefenderColor.B)),
+            thickness);
+
+        // Center each arc on its side's badge while preserving the score split.
+        var attackerSweep = attackerShare * 360.0;
+        var attackerStart = 180.0 - attackerSweep / 2;
+        DrawScoreArc(context, center, ringRadius, attackerStart, attackerSweep, attackerPen);
+        DrawScoreArc(context, center, ringRadius, attackerStart + attackerSweep, defenderShare * 360.0, defenderPen);
+    }
+
+    private static void DrawScoreArc(
+        DrawingContext context,
+        Point center,
+        double radius,
+        double startDegrees,
+        double sweepDegrees,
+        Pen pen)
+    {
+        if (sweepDegrees <= 0.5)
+        {
+            return;
+        }
+
+        const int segmentsPerCircle = 48;
+        var segments = Math.Max(1, (int)Math.Ceiling(segmentsPerCircle * (sweepDegrees / 360.0)));
+        var step = sweepDegrees / segments;
+        for (var i = 0; i < segments; i++)
+        {
+            var a0 = (startDegrees + (step * i)) * Math.PI / 180.0;
+            var a1 = (startDegrees + (step * (i + 1))) * Math.PI / 180.0;
+            var p0 = new Point(center.X + (Math.Cos(a0) * radius), center.Y + (Math.Sin(a0) * radius));
+            var p1 = new Point(center.X + (Math.Cos(a1) * radius), center.Y + (Math.Sin(a1) * radius));
+            context.DrawLine(pen, p0, p1);
+        }
     }
 
     private static Rect GetCharacterPresenceRect(Point nodePoint, double nodeRadius, int count)

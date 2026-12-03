@@ -14,6 +14,11 @@ public interface IEsiPublicClient
     Task<IReadOnlyList<IncursionInfo>> GetIncursionsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<int, SystemKillInfo>> GetSystemKillsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<int, SystemJumpInfo>> GetSystemJumpsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SovCampaignInfo>> GetSovereigntyCampaignsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<int, SovSystemClaimInfo>> GetSovereigntySystemsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<long, string>> ResolveUniverseNamesAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default);
+    DateTimeOffset SovereigntyCampaignsNextFetchAtUtc { get; }
+    DateTimeOffset SovereigntySystemsNextFetchAtUtc { get; }
 }
 
 public sealed class EsiPublicClient : IEsiPublicClient
@@ -36,6 +41,25 @@ public sealed class EsiPublicClient : IEsiPublicClient
     private string? _systemJumpsEtag;
     private DateTimeOffset _systemJumpsNextFetchAtUtc = DateTimeOffset.MinValue;
     private IReadOnlyDictionary<int, SystemJumpInfo> _cachedSystemJumps = new Dictionary<int, SystemJumpInfo>();
+    private string? _sovCampaignsEtag;
+    private DateTimeOffset _sovCampaignsNextFetchAtUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _sovCampaignsRetryUntilUtc = DateTimeOffset.MinValue;
+    private IReadOnlyList<SovCampaignInfo> _cachedSovCampaigns = [];
+    private string? _sovSystemsEtag;
+    private DateTimeOffset _sovSystemsNextFetchAtUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _sovSystemsRetryUntilUtc = DateTimeOffset.MinValue;
+    private IReadOnlyDictionary<int, SovSystemClaimInfo> _cachedSovSystems = new Dictionary<int, SovSystemClaimInfo>();
+    private static readonly Uri SovereigntySystemsUri = new("https://esi.evetech.net/sovereignty/systems");
+
+    public DateTimeOffset SovereigntyCampaignsNextFetchAtUtc =>
+        _sovCampaignsRetryUntilUtc > _sovCampaignsNextFetchAtUtc
+            ? _sovCampaignsRetryUntilUtc
+            : _sovCampaignsNextFetchAtUtc;
+
+    public DateTimeOffset SovereigntySystemsNextFetchAtUtc =>
+        _sovSystemsRetryUntilUtc > _sovSystemsNextFetchAtUtc
+            ? _sovSystemsRetryUntilUtc
+            : _sovSystemsNextFetchAtUtc;
 
     public EsiPublicClient(
         HttpClient httpClient,
@@ -410,6 +434,394 @@ public sealed class EsiPublicClient : IEsiPublicClient
         {
             _lock.Release();
         }
+    }
+
+    public async Task<IReadOnlyList<SovCampaignInfo>> GetSovereigntyCampaignsAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            if (now < _sovCampaignsRetryUntilUtc || now < _sovCampaignsNextFetchAtUtc)
+            {
+                AddCacheMetric("/sovereignty/campaigns", "sovereignty", _sovCampaignsEtag, now);
+                return _cachedSovCampaigns;
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, "sovereignty/campaigns/");
+            if (!string.IsNullOrWhiteSpace(_sovCampaignsEtag))
+            {
+                request.Headers.TryAddWithoutValidation("If-None-Match", _sovCampaignsEtag);
+            }
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            sw.Stop();
+
+            var errorRemain = ParseIntHeader(response, "X-ESI-Error-Limit-Remain");
+            var errorReset = ParseIntHeader(response, "X-ESI-Error-Limit-Reset");
+            var rateRemain = ParseIntHeader(response, "X-Ratelimit-Remaining");
+            var rateReset = ParseIntHeader(response, "X-Ratelimit-Reset");
+            _sovCampaignsEtag = response.Headers.ETag?.Tag ?? response.Headers.ETag?.ToString() ?? _sovCampaignsEtag;
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                ApplyRetryBackoff(response, ref _sovCampaignsRetryUntilUtc, now, TimeSpan.FromSeconds(30));
+                _metricsStore.Add(new EsiRequestMetric
+                {
+                    TimestampUtc = now,
+                    Route = "/sovereignty/campaigns",
+                    RateLimitGroup = "sovereignty",
+                    FromCache = true,
+                    StatusCode = (int)response.StatusCode,
+                    ErrorLimitRemain = errorRemain,
+                    ErrorLimitResetSeconds = errorReset,
+                    RateLimitRemain = rateRemain,
+                    RateLimitResetSeconds = rateReset,
+                    ETag = _sovCampaignsEtag,
+                    Duration = sw.Elapsed,
+                    Message = $"rate-limited:retry-until:{_sovCampaignsRetryUntilUtc:O}"
+                });
+                return _cachedSovCampaigns;
+            }
+
+            var ttl = Math.Clamp(ResolveTtlSeconds(response, 5), 5, 15);
+
+            if (response.StatusCode == HttpStatusCode.NotModified)
+            {
+                _sovCampaignsNextFetchAtUtc = now.AddSeconds(ttl);
+                _metricsStore.Add(new EsiRequestMetric
+                {
+                    TimestampUtc = now,
+                    Route = "/sovereignty/campaigns",
+                    RateLimitGroup = "sovereignty",
+                    FromCache = true,
+                    StatusCode = (int)response.StatusCode,
+                    ErrorLimitRemain = errorRemain,
+                    ErrorLimitResetSeconds = errorReset,
+                    RateLimitRemain = rateRemain,
+                    RateLimitResetSeconds = rateReset,
+                    ETag = _sovCampaignsEtag,
+                    Duration = sw.Elapsed,
+                    Message = "not-modified"
+                });
+                return _cachedSovCampaigns;
+            }
+
+            response.EnsureSuccessStatusCode();
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var dto = await JsonSerializer.DeserializeAsync<List<EsiSovCampaignDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            _cachedSovCampaigns = dto.Select(MapCampaign).ToList();
+            _sovCampaignsNextFetchAtUtc = now.AddSeconds(ttl);
+            _sovCampaignsRetryUntilUtc = DateTimeOffset.MinValue;
+
+            _metricsStore.Add(new EsiRequestMetric
+            {
+                TimestampUtc = now,
+                Route = "/sovereignty/campaigns",
+                RateLimitGroup = "sovereignty",
+                FromCache = false,
+                StatusCode = (int)response.StatusCode,
+                ErrorLimitRemain = errorRemain,
+                ErrorLimitResetSeconds = errorReset,
+                RateLimitRemain = rateRemain,
+                RateLimitResetSeconds = rateReset,
+                ETag = _sovCampaignsEtag,
+                Duration = sw.Elapsed,
+                Message = $"fetched:{_cachedSovCampaigns.Count}"
+            });
+            return _cachedSovCampaigns;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<int, SovSystemClaimInfo>> GetSovereigntySystemsAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            if (now < _sovSystemsRetryUntilUtc || now < _sovSystemsNextFetchAtUtc)
+            {
+                AddCacheMetric("/sovereignty/systems", "sovereignty", _sovSystemsEtag, now);
+                return _cachedSovSystems;
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, SovereigntySystemsUri);
+            if (!string.IsNullOrWhiteSpace(_sovSystemsEtag))
+            {
+                request.Headers.TryAddWithoutValidation("If-None-Match", _sovSystemsEtag);
+            }
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            sw.Stop();
+
+            var errorRemain = ParseIntHeader(response, "X-ESI-Error-Limit-Remain");
+            var errorReset = ParseIntHeader(response, "X-ESI-Error-Limit-Reset");
+            var rateRemain = ParseIntHeader(response, "X-Ratelimit-Remaining");
+            var rateReset = ParseIntHeader(response, "X-Ratelimit-Reset");
+            _sovSystemsEtag = response.Headers.ETag?.Tag ?? response.Headers.ETag?.ToString() ?? _sovSystemsEtag;
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                ApplyRetryBackoff(response, ref _sovSystemsRetryUntilUtc, now, TimeSpan.FromMinutes(1));
+                _metricsStore.Add(new EsiRequestMetric
+                {
+                    TimestampUtc = now,
+                    Route = "/sovereignty/systems",
+                    RateLimitGroup = "sovereignty",
+                    FromCache = true,
+                    StatusCode = (int)response.StatusCode,
+                    ErrorLimitRemain = errorRemain,
+                    ErrorLimitResetSeconds = errorReset,
+                    RateLimitRemain = rateRemain,
+                    RateLimitResetSeconds = rateReset,
+                    ETag = _sovSystemsEtag,
+                    Duration = sw.Elapsed,
+                    Message = $"rate-limited:retry-until:{_sovSystemsRetryUntilUtc:O}"
+                });
+                return _cachedSovSystems;
+            }
+
+            var ttl = Math.Clamp(ResolveTtlSeconds(response, 300), 60, 600);
+
+            if (response.StatusCode == HttpStatusCode.NotModified)
+            {
+                _sovSystemsNextFetchAtUtc = now.AddSeconds(ttl);
+                _metricsStore.Add(new EsiRequestMetric
+                {
+                    TimestampUtc = now,
+                    Route = "/sovereignty/systems",
+                    RateLimitGroup = "sovereignty",
+                    FromCache = true,
+                    StatusCode = (int)response.StatusCode,
+                    ErrorLimitRemain = errorRemain,
+                    ErrorLimitResetSeconds = errorReset,
+                    RateLimitRemain = rateRemain,
+                    RateLimitResetSeconds = rateReset,
+                    ETag = _sovSystemsEtag,
+                    Duration = sw.Elapsed,
+                    Message = "not-modified"
+                });
+                return _cachedSovSystems;
+            }
+
+            response.EnsureSuccessStatusCode();
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var root = await JsonSerializer.DeserializeAsync<EsiSovSystemsRootDto>(stream, _jsonOptions, cancellationToken)
+                       ?? new EsiSovSystemsRootDto();
+            _cachedSovSystems = root.SolarSystems
+                .Select(MapSystemClaim)
+                .GroupBy(x => x.SolarSystemId)
+                .ToDictionary(g => g.Key, g => g.First());
+            _sovSystemsNextFetchAtUtc = now.AddSeconds(ttl);
+            _sovSystemsRetryUntilUtc = DateTimeOffset.MinValue;
+
+            _metricsStore.Add(new EsiRequestMetric
+            {
+                TimestampUtc = now,
+                Route = "/sovereignty/systems",
+                RateLimitGroup = "sovereignty",
+                FromCache = false,
+                StatusCode = (int)response.StatusCode,
+                ErrorLimitRemain = errorRemain,
+                ErrorLimitResetSeconds = errorReset,
+                RateLimitRemain = rateRemain,
+                RateLimitResetSeconds = rateReset,
+                ETag = _sovSystemsEtag,
+                Duration = sw.Elapsed,
+                Message = $"fetched:{_cachedSovSystems.Count}"
+            });
+            return _cachedSovSystems;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<long, string>> ResolveUniverseNamesAsync(
+        IReadOnlyCollection<long> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var result = new Dictionary<long, string>();
+        const int batchSize = 1000;
+        var distinct = ids.Where(id => id > 0).Distinct().ToList();
+        for (var i = 0; i < distinct.Count; i += batchSize)
+        {
+            var batch = distinct.Skip(i).Take(batchSize).ToList();
+            using var request = new HttpRequestMessage(HttpMethod.Post, "universe/names/")
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(batch),
+                    System.Text.Encoding.UTF8,
+                    "application/json")
+            };
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            sw.Stop();
+
+            var errorRemain = ParseIntHeader(response, "X-ESI-Error-Limit-Remain");
+            var errorReset = ParseIntHeader(response, "X-ESI-Error-Limit-Reset");
+            var rateRemain = ParseIntHeader(response, "X-Ratelimit-Remaining");
+            var rateReset = ParseIntHeader(response, "X-Ratelimit-Reset");
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _metricsStore.Add(new EsiRequestMetric
+                {
+                    TimestampUtc = DateTimeOffset.UtcNow,
+                    Route = "/universe/names/",
+                    RateLimitGroup = "universe.names",
+                    FromCache = false,
+                    StatusCode = (int)response.StatusCode,
+                    ErrorLimitRemain = errorRemain,
+                    ErrorLimitResetSeconds = errorReset,
+                    RateLimitRemain = rateRemain,
+                    RateLimitResetSeconds = rateReset,
+                    ETag = null,
+                    Duration = sw.Elapsed,
+                    Message = $"failed:batch:{batch.Count}"
+                });
+                _logger.LogWarning("Universe names resolve failed with {Status} for {Count} ids.", response.StatusCode, batch.Count);
+                continue;
+            }
+
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var entries = await JsonSerializer.DeserializeAsync<List<EsiUniverseNameDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            foreach (var entry in entries)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.Name))
+                {
+                    result[entry.Id] = entry.Name;
+                }
+            }
+
+            _metricsStore.Add(new EsiRequestMetric
+            {
+                TimestampUtc = DateTimeOffset.UtcNow,
+                Route = "/universe/names/",
+                RateLimitGroup = "universe.names",
+                FromCache = false,
+                StatusCode = (int)response.StatusCode,
+                ErrorLimitRemain = errorRemain,
+                ErrorLimitResetSeconds = errorReset,
+                RateLimitRemain = rateRemain,
+                RateLimitResetSeconds = rateReset,
+                ETag = null,
+                Duration = sw.Elapsed,
+                Message = $"resolved:{entries.Count}"
+            });
+        }
+
+        return result;
+    }
+
+    private void AddCacheMetric(string route, string group, string? etag, DateTimeOffset now)
+    {
+        _metricsStore.Add(new EsiRequestMetric
+        {
+            TimestampUtc = now,
+            Route = route,
+            RateLimitGroup = group,
+            FromCache = true,
+            StatusCode = 200,
+            ErrorLimitRemain = null,
+            ErrorLimitResetSeconds = null,
+            RateLimitRemain = null,
+            RateLimitResetSeconds = null,
+            ETag = etag,
+            Duration = TimeSpan.Zero,
+            Message = "served-from-cache"
+        });
+    }
+
+    private static void ApplyRetryBackoff(
+        HttpResponseMessage response,
+        ref DateTimeOffset retryUntilUtc,
+        DateTimeOffset now,
+        TimeSpan fallback)
+    {
+        var header = response.Headers.RetryAfter;
+        TimeSpan delay;
+        if (header?.Delta is { } delta)
+        {
+            delay = delta;
+        }
+        else if (header?.Date is { } date)
+        {
+            delay = date - now;
+        }
+        else
+        {
+            delay = fallback;
+        }
+
+        if (delay < TimeSpan.FromSeconds(1))
+        {
+            delay = fallback;
+        }
+
+        retryUntilUtc = now.Add(delay);
+    }
+
+    private static SovCampaignInfo MapCampaign(EsiSovCampaignDto dto)
+    {
+        var participants = (dto.Participants ?? [])
+            .Select(p => new SovCampaignParticipant
+            {
+                AllianceId = p.AllianceId,
+                Score = p.Score
+            })
+            .ToList();
+
+        return new SovCampaignInfo
+        {
+            CampaignId = dto.CampaignId,
+            StructureId = dto.StructureId,
+            SolarSystemId = (int)dto.SolarSystemId,
+            ConstellationId = (int)dto.ConstellationId,
+            EventType = dto.EventType,
+            StartTimeUtc = dto.StartTime,
+            DefenderId = dto.DefenderId,
+            DefenderScore = dto.DefenderScore,
+            AttackersScore = dto.AttackersScore,
+            Participants = participants
+        };
+    }
+
+    private static SovSystemClaimInfo MapSystemClaim(EsiSovSystemDto dto)
+    {
+        var alliance = dto.Claim?.Alliance;
+        var faction = dto.Claim?.Faction;
+        var isUnclaimed = dto.Claim?.Unclaimed is not null || (alliance is null && faction is null);
+        return new SovSystemClaimInfo
+        {
+            SolarSystemId = (int)dto.SolarSystemId,
+            AllianceId = alliance?.AllianceId,
+            CorporationId = alliance?.CorporationId,
+            FactionId = faction?.FactionId,
+            IsUnclaimed = isUnclaimed,
+            IsCapitalSystem = alliance?.IsCapitalSystem ?? false,
+            ClaimedSinceUtc = alliance?.ClaimedSince,
+            SovereigntyHubId = alliance?.SovereigntyHub?.Id,
+            VulnerabilityStartUtc = alliance?.SovereigntyHub?.VulnerabilityWindow?.Start,
+            VulnerabilityEndUtc = alliance?.SovereigntyHub?.VulnerabilityWindow?.End,
+            ActivityDefenseMultiplier = alliance?.Development?.ActivityDefenseMultiplier,
+            MilitaryLevel = alliance?.Development?.MilitaryLevel,
+            IndustrialLevel = alliance?.Development?.IndustrialLevel,
+            StrategicLevel = alliance?.Development?.StrategicLevel
+        };
     }
 
     private static int ResolveTtlSeconds(HttpResponseMessage response, int fallbackSeconds)
