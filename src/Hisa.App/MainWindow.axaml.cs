@@ -41,6 +41,9 @@ public partial class MainWindow : Window
     private AlertPopupSettingsWindow? _alertPopupSettingsWindow;
     private AlertPopupWindow? _alertPopupWindow;
     private IntelHistoryWindow? _intelHistoryWindow;
+    private ThreatTrackerWindow? _threatTrackerWindow;
+    private double? _threatTrackerResizeStartX;
+    private double _threatTrackerResizeStartWidth;
     private AlertPopupSettings _alertPopupSettings = new();
     private bool _isAlertPopupDragMode;
     private CharactersWindow? _charactersWindow;
@@ -226,6 +229,14 @@ public partial class MainWindow : Window
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.AlertTriggered += OnAlertTriggered;
         vm.CharacterSystemChanged += OnCharacterSystemChanged;
+        vm.ThreatTrackerModeChanged += (_, _) => SyncThreatTrackerWindow();
+        vm.ThreatTracker.SystemNavigationRequested += (_, systemId) => OnAlertPopupSystemNavigationRequested(systemId);
+        DockedThreatTracker.DockRequested += floating =>
+        {
+            if (floating) vm.DockThreatTracker();
+            else vm.PopOutThreatTracker();
+        };
+        DockedThreatTracker.HideRequested += vm.HideThreatTracker;
         _alertPopupSettings = vm.GetAlertPopupSettingsSnapshot();
         _alertPopupCleanupTimer.Tick += (_, _) => CleanupExpiredAlertPopupCards();
         Opened += OnCheckForUpdatesOnStartup;
@@ -2294,6 +2305,43 @@ public partial class MainWindow : Window
 
         Dispatcher.UIThread.Post(RestoreMiningOverlayOnStartup, DispatcherPriority.Background);
         if (_boundVm.ShouldRestoreIntelHistoryVisible) await ShowIntelHistoryAsync();
+        SyncThreatTrackerWindow();
+    }
+
+    private async void SyncThreatTrackerWindow()
+    {
+        if (_boundVm is null || _isClosingApp) return;
+        if (_boundVm.ThreatTrackerMode == ThreatTrackerMode.Floating)
+        {
+            _threatTrackerWindow ??= new ThreatTrackerWindow(_boundVm);
+            await _threatTrackerWindow.ShowTrackerAsync();
+        }
+        else
+        {
+            _threatTrackerWindow?.Hide();
+        }
+    }
+
+    private void OnThreatTrackerResizePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_boundVm is null || sender is not Control handle) return;
+        _threatTrackerResizeStartX = e.GetPosition(this).X;
+        _threatTrackerResizeStartWidth = _boundVm.ThreatTrackerDockWidth;
+        e.Pointer.Capture(handle);
+        e.Handled = true;
+    }
+
+    private void OnThreatTrackerResizeMoved(object? sender, PointerEventArgs e)
+    {
+        if (_boundVm is null || _threatTrackerResizeStartX is not { } startX) return;
+        _boundVm.ThreatTrackerDockWidth = _threatTrackerResizeStartWidth + (e.GetPosition(this).X - startX);
+    }
+
+    private void OnThreatTrackerResizeReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_threatTrackerResizeStartX is not null) _boundVm?.PersistThreatTrackerDockWidth();
+        _threatTrackerResizeStartX = null;
+        e.Pointer.Capture(null);
     }
 
     private void RestoreMiningOverlayOnStartup()
@@ -2489,6 +2537,7 @@ public partial class MainWindow : Window
     private void CloseAuxiliaryWindows()
     {
         _intelHistoryWindow?.Shutdown();
+        _threatTrackerWindow?.Shutdown();
         static void TryClose(Window? window)
         {
             if (window is null)

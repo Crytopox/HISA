@@ -432,7 +432,8 @@ public sealed class IntelHistoryTests
                 Stub<ISovUpgradeStateService>(), Stub<IMiningSiteTrackerService>(), Stub<IAnsiblexNetworkStateService>(),
                 Stub<IPharoluxCynoBeaconStateService>(),
                 Stub<IIncursionStateService>(), Stub<ISovCampaignStateService>(), Stub<ISystemActivityStateService>(), Stub<ILocalCharacterLocationFeed>(),
-                Feed, Stub<IMiningSessionFeed>(), new AlertRuleEngine(new DijkstraRouteDistanceService()));
+                Feed, Stub<IMiningSessionFeed>(), new AlertRuleEngine(new DijkstraRouteDistanceService()),
+                Stub<IHostileTracker>(), Stub<IPilotProfileService>());
             typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.CurrentGraph))!.SetValue(Vm,
                 new MapGraph { Nodes = [new() { Id = 1, Name = "E-JCUS", X = 0, Y = 0 }], Links = [] });
             typeof(MainWindowViewModel).GetField("_alertRules", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Vm,

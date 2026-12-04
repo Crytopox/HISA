@@ -354,6 +354,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDatabaseInitializer>(_ => new SqliteDatabaseInitializer(connectionString));
         services.AddSingleton<ISettingsService>(_ => new SqliteSettingsService(connectionString));
         services.AddSingleton(_ => new XmppHistoryStore(connectionString));
+        services.AddSingleton<IHostileSightingStore>(_ => new ThreatIntelStore(connectionString));
         services.AddSingleton<IMapLayoutDataService>(_ => new SqliteMapLayoutDataService(connectionString));
         services.AddSingleton<IMapLayoutEditorService>(sp =>
             new SqliteMapLayoutEditorService(connectionString, sp.GetRequiredService<ISdeDatabase>()));

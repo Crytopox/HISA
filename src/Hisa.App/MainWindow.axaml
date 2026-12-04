@@ -414,8 +414,15 @@
             Foreground="#AFC6E2" ToolTip.Tip="Show top navigation" />
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-      <Grid Grid.Column="0">
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+      <Grid Grid.Column="0" ColumnDefinitions="*,Auto" IsVisible="{Binding IsThreatTrackerDocked}">
+        <vm:ThreatTrackerPanel x:Name="DockedThreatTracker" Grid.Column="0" DataContext="{Binding ThreatTracker}"
+                               Width="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ThreatTrackerDockWidth}" />
+        <Border Grid.Column="1" x:Name="ThreatTrackerResizeHandle" Width="4" Background="#263244" Cursor="SizeWestEast"
+                PointerPressed="OnThreatTrackerResizePressed" PointerMoved="OnThreatTrackerResizeMoved"
+                PointerReleased="OnThreatTrackerResizeReleased" ToolTip.Tip="Drag to resize" />
+      </Grid>
+      <Grid Grid.Column="1">
         <rendering:MapControl x:Name="MainMapControl"
                               Focusable="True"
                               Graph="{Binding CurrentGraph}"
@@ -478,6 +485,8 @@
                               ReportPopupsShowInUniverse="{Binding MapReportPopupsShowInUniverse}"
                               ZkillRecentReportsByNodeId="{Binding ZkillRecentReportsByNodeIdForView}"
                               IntelHostileScoresByNodeId="{Binding IntelHostileScoresByNodeIdForView}"
+                              IntelThreatByNodeId="{Binding IntelThreatByNodeIdForView}"
+                              ShowThreatBadges="{Binding ShowThreatBadgesOnMap}"
                               HostileColorSettings="{Binding HostileColorSettings}"
                               OverlaySovUpgradeFilterKeys="{Binding SelectedOverlaySovUpgradeKeys}"
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
@@ -1636,7 +1645,7 @@
         </Border>
       </Grid>
 
-      <Border Grid.Column="1"
+      <Border Grid.Column="2"
               Width="300"
               Background="#121A26"
               BorderBrush="#263244"
@@ -1994,6 +2003,14 @@
                 Click="OnUpdateReminderClicked" />
         <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" IsVisible="{Binding IsDebugBuild}" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+          <ToggleButton Classes="activity-strip"
+                        Content="Threats"
+                        ToolTip.Tip="Threat Tracker: profiled hostiles from intel and killmails"
+                        IsChecked="{Binding IsThreatTrackerOpen, Mode=TwoWay}"
+                        IsVisible="{Binding ThreatIntelEnabled}"
+                        Background="#2C1820"
+                        BorderBrush="#8A3448"
+                        Foreground="#FFD9E1" />
           <ToggleButton Classes="activity-strip"
                         Content="System Labels"
                         IsChecked="{Binding IsSystemMarksOverlayOpen, Mode=TwoWay}"

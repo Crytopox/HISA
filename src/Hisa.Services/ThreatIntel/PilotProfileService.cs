@@ -1,0 +1,314 @@
+using System.Collections.Concurrent;
+using Hisa.Core.Abstractions;
+using Hisa.Core.Models;
+using Hisa.Core.ThreatIntel;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Hisa.Services.ThreatIntel;
+
+/// <summary>
+/// Builds pilot threat profiles in two passes: zKill stats + ESI character (fast), then a deep pass over recent
+/// ESI killmails (cyno fits, black ops / capital drops, companions). Profiles are cached in memory and SQLite.
+/// </summary>
+public sealed class PilotProfileService : BackgroundService, IPilotProfileService
+{
+    public const string EnabledSettingsKey = "ThreatIntel.Enabled";
+    public const string DeepAnalysisSettingsKey = "ThreatIntel.DeepAnalysis";
+    internal static readonly TimeSpan StatsLifetime = TimeSpan.FromHours(6);
+    internal static readonly TimeSpan DeepLifetime = TimeSpan.FromHours(24);
+    private const int DeepKillCount = 25;
+    private const int DeepLossCount = 15;
+    private static readonly TimeSpan CompanionWindow = TimeSpan.FromDays(30);
+
+    private readonly IHostileSightingStore _store;
+    private readonly ZkillboardApiClient _zkill;
+    private readonly ThreatIntelEsiClient _esi;
+    private readonly ShipTypeCatalog _ships;
+    private readonly ISettingsService _settings;
+    private readonly ILogger<PilotProfileService> _logger;
+    private readonly ConcurrentDictionary<long, PilotThreatProfile> _profiles = new();
+    private readonly PriorityQueue<(long Id, string Name), int> _queue = new();
+    private readonly Dictionary<long, int> _queuedPriority = [];
+    private readonly object _queueGate = new();
+    private readonly SemaphoreSlim _queueSignal = new(0, int.MaxValue);
+    private long _sequence;
+
+    public PilotProfileService(
+        IHostileSightingStore store,
+        ZkillboardApiClient zkill,
+        ThreatIntelEsiClient esi,
+        ShipTypeCatalog ships,
+        ISettingsService settings,
+        ILogger<PilotProfileService> logger)
+    {
+        _store = store;
+        _zkill = zkill;
+        _esi = esi;
+        _ships = ships;
+        _settings = settings;
+        _logger = logger;
+    }
+
+    public event EventHandler<PilotThreatProfile>? ProfileUpdated;
+
+    public PilotThreatProfile? GetCached(long characterId) => _profiles.TryGetValue(characterId, out var p) ? p : null;
+
+    public void RequestProfile(long characterId, string name, int priority = 0)
+    {
+        if (characterId <= 0) return;
+        if (_profiles.TryGetValue(characterId, out var cached) && IsFresh(cached, deepWanted: false, DateTime.UtcNow)
+            && cached.DeepAnalysisComplete && DateTime.UtcNow - cached.DeepFetchedUtc < DeepLifetime)
+        {
+            return;
+        }
+
+        lock (_queueGate)
+        {
+            if (_queuedPriority.TryGetValue(characterId, out var existing) && existing >= priority) return;
+            _queuedPriority[characterId] = priority;
+            // Higher priority first; among equals, the most recent request first.
+            _queue.Enqueue((characterId, name), -priority * 1_000_000 - (int)(Interlocked.Increment(ref _sequence) % 1_000_000));
+        }
+
+        _queueSignal.Release();
+    }
+
+    public ThreatScoreResult Rescore(PilotThreatProfile profile, int recentLocalSightings, DateTime nowUtc) =>
+        ThreatScoreCalculator.Compute(new ThreatScoreInput(
+            profile.Stats,
+            new ThreatClassification { Archetypes = profile.Archetypes },
+            profile.DeepAnalysisComplete,
+            profile.DeepKillmailCount,
+            recentLocalSightings,
+            nowUtc));
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await _store.InitializeAsync(stoppingToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Failed to initialize threat intel store.");
+            return;
+        }
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            await _queueSignal.WaitAsync(stoppingToken);
+            (long Id, string Name) next;
+            lock (_queueGate)
+            {
+                if (!_queue.TryDequeue(out next, out _)) continue;
+                // Stale duplicate entry (re-queued at a higher priority) — the newest one wins.
+                if (!_queuedPriority.Remove(next.Id)) continue;
+            }
+
+            try
+            {
+                await ProcessAsync(next.Id, next.Name, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to build threat profile for {Name} ({Id}).", next.Name, next.Id);
+            }
+        }
+    }
+
+    internal async Task ProcessAsync(long characterId, string name, CancellationToken cancellationToken)
+    {
+        if (!(await _settings.GetAsync<bool?>(EnabledSettingsKey, cancellationToken) ?? true)) return;
+        var deepWanted = await _settings.GetAsync<bool?>(DeepAnalysisSettingsKey, cancellationToken) ?? true;
+        var now = DateTime.UtcNow;
+
+        if (!_profiles.TryGetValue(characterId, out var profile))
+        {
+            profile = await _store.GetProfileAsync(characterId, cancellationToken);
+            if (profile is not null)
+            {
+                _profiles[characterId] = profile;
+                ProfileUpdated?.Invoke(this, profile);
+            }
+        }
+
+        if (profile is null || now - profile.StatsFetchedUtc >= StatsLifetime)
+        {
+            var stats = await _zkill.GetCharacterStatsAsync(characterId, cancellationToken);
+            var character = await _esi.GetCharacterAsync(characterId, cancellationToken);
+            var classification = ThreatClassifier.Classify(stats, [], [], character, id => _ships.GroupOf(id), now);
+            // A failed zKill request retries in ~15 minutes instead of waiting out the full stats lifetime.
+            var fetchedAt = stats is null ? now - StatsLifetime + TimeSpan.FromMinutes(15) : now;
+            profile = Build(characterId, name, stats, character, classification, [], deepDone: false, deepAt: null, fetchedAt);
+            await PublishAsync(profile, cancellationToken);
+        }
+
+        if (!deepWanted || (profile.DeepAnalysisComplete && now - profile.DeepFetchedUtc < DeepLifetime))
+        {
+            return;
+        }
+
+        if (profile.Stats is not { HasData: true })
+        {
+            // Nothing on the killboard: mark the deep pass done so we don't keep asking.
+            await PublishAsync(Copy(profile, deepDone: true, deepAt: now), cancellationToken);
+            return;
+        }
+
+        var killRefs = (await _zkill.GetKillmailRefsAsync(characterId, losses: false, cancellationToken)).Take(DeepKillCount).ToList();
+        var lossRefs = (await _zkill.GetKillmailRefsAsync(characterId, losses: true, cancellationToken)).Take(DeepLossCount).ToList();
+        var summaries = new List<KillmailSummary>();
+        foreach (var reference in killRefs.Concat(lossRefs))
+        {
+            var json = await LoadKillmailAsync(reference, cancellationToken);
+            if (json is null) continue;
+            var moduleGroups = reference.IsLoss ? await ResolveModuleGroupsAsync(json, cancellationToken) : new Dictionary<int, int>();
+            var summary = ZkillParsing.Summarize(json, characterId, id => _ships.GroupOf(id),
+                id => moduleGroups.TryGetValue(id, out var g) ? g : null);
+            if (summary is not null) summaries.Add(summary);
+        }
+
+        await RecordCompanionsAsync(characterId, summaries, now, cancellationToken);
+
+        var characterInfo = new CharacterPublicInfo
+        {
+            Name = profile.Name,
+            BirthdayUtc = profile.BirthdayUtc,
+            SecurityStatus = profile.SecurityStatus,
+            CorporationId = profile.CorporationId,
+            AllianceId = profile.AllianceId
+        };
+        var deepClassification = ThreatClassifier.Classify(profile.Stats, killRefs.Concat(lossRefs).ToList(), summaries,
+            characterInfo, id => _ships.GroupOf(id), now);
+        var deepProfile = Build(characterId, profile.Name, profile.Stats, characterInfo, deepClassification, summaries,
+            deepDone: true, deepAt: now, profile.StatsFetchedUtc);
+        await PublishAsync(deepProfile, cancellationToken);
+    }
+
+    private async Task<string?> LoadKillmailAsync(ZkillKillmailRef reference, CancellationToken cancellationToken)
+    {
+        var json = await _store.GetKillmailJsonAsync(reference.KillmailId, cancellationToken);
+        if (json is not null) return json;
+        json = await _esi.GetKillmailJsonAsync(reference.KillmailId, reference.Hash, cancellationToken);
+        if (json is not null)
+        {
+            await _store.SaveKillmailJsonAsync(reference.KillmailId, reference.Hash, json, cancellationToken);
+        }
+
+        return json;
+    }
+
+    private async Task<Dictionary<int, int>> ResolveModuleGroupsAsync(string killmailJson, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<int, int>();
+        foreach (var typeId in ZkillParsing.VictimFittedTypeIds(killmailJson))
+        {
+            if (ZkillParsing.KnownModuleGroups.TryGetValue(typeId, out var known))
+            {
+                result[typeId] = known;
+                continue;
+            }
+
+            var group = await _store.GetTypeGroupAsync(typeId, cancellationToken);
+            if (group is null)
+            {
+                group = await _esi.GetTypeGroupAsync(typeId, cancellationToken);
+                if (group is { } g) await _store.SaveTypeGroupAsync(typeId, g, cancellationToken);
+            }
+
+            if (group is { } resolved) result[typeId] = resolved;
+        }
+
+        return result;
+    }
+
+    private async Task RecordCompanionsAsync(long characterId, IReadOnlyList<KillmailSummary> summaries, DateTime now, CancellationToken cancellationToken)
+    {
+        var coSightings = summaries
+            .Where(s => !s.IsLoss && now - s.TimeUtc < CompanionWindow)
+            .SelectMany(s => s.OtherAttackerCharacterIds.Select(other => new HostileCoSighting(characterId, other, s.TimeUtc, HostileSightingSource.Killmail)))
+            .ToList();
+        if (coSightings.Count > 0)
+        {
+            await _store.AddSightingsAsync([], coSightings, cancellationToken);
+        }
+    }
+
+    private async Task PublishAsync(PilotThreatProfile profile, CancellationToken cancellationToken)
+    {
+        _profiles[profile.CharacterId] = profile;
+        await _store.SaveProfileAsync(profile, cancellationToken);
+        ProfileUpdated?.Invoke(this, profile);
+    }
+
+    private static bool IsFresh(PilotThreatProfile profile, bool deepWanted, DateTime now) =>
+        now - profile.StatsFetchedUtc < StatsLifetime
+        && (!deepWanted || (profile.DeepAnalysisComplete && now - profile.DeepFetchedUtc < DeepLifetime));
+
+    internal static PilotThreatProfile Build(
+        long characterId,
+        string name,
+        ZkillCharacterStats? stats,
+        CharacterPublicInfo? character,
+        ThreatClassification classification,
+        IReadOnlyList<KillmailSummary> summaries,
+        bool deepDone,
+        DateTime? deepAt,
+        DateTime statsFetchedUtc)
+    {
+        var score = ThreatScoreCalculator.Compute(new ThreatScoreInput(
+            stats, classification, deepDone, summaries.Count, 0, DateTime.UtcNow));
+        return new PilotThreatProfile
+        {
+            CharacterId = characterId,
+            Name = string.IsNullOrWhiteSpace(character?.Name) ? name : character!.Name,
+            CorporationId = character?.CorporationId ?? 0,
+            AllianceId = character?.AllianceId,
+            BirthdayUtc = character?.BirthdayUtc,
+            SecurityStatus = character?.SecurityStatus,
+            Archetypes = classification.Archetypes,
+            Score = score.Score,
+            Confidence = score.Confidence,
+            Level = score.Level,
+            Reasons = score.Reasons,
+            Signals = classification.Signals,
+            DeepKillmailCount = summaries.Count,
+            TopShips = stats?.TopShips ?? [],
+            TopSystems = stats?.TopSystems ?? [],
+            ActivityByHour = stats?.ActivityByHour ?? [],
+            KillsLast7Days = stats?.ActivePvpKills ?? 0,
+            KillsLast90Days = stats?.KillsLast90Days ?? 0,
+            ShipsDestroyed = stats?.ShipsDestroyed ?? 0,
+            ShipsLost = stats?.ShipsLost ?? 0,
+            DangerRatio = stats?.DangerRatio ?? 0,
+            SoloRatio = classification.SoloRatio,
+            MedianGangSize = classification.MedianGangSize,
+            CynoFitSeen = classification.CynoFitSeen,
+            BlackOpsDropShare = classification.BlackOpsDropShare,
+            CapitalDropShare = classification.CapitalDropShare,
+            LastKillmailUtc = summaries.Count == 0 ? null : summaries.Max(s => s.TimeUtc),
+            StatsFetchedUtc = statsFetchedUtc,
+            DeepFetchedUtc = deepAt,
+            DeepAnalysisComplete = deepDone,
+            Stats = stats
+        };
+    }
+
+    private static PilotThreatProfile Copy(PilotThreatProfile p, bool deepDone, DateTime deepAt) => new()
+    {
+        CharacterId = p.CharacterId, Name = p.Name, CorporationId = p.CorporationId, AllianceId = p.AllianceId,
+        BirthdayUtc = p.BirthdayUtc, SecurityStatus = p.SecurityStatus, Archetypes = p.Archetypes, Score = p.Score,
+        Confidence = p.Confidence, Level = p.Level, Reasons = p.Reasons, Signals = p.Signals,
+        DeepKillmailCount = p.DeepKillmailCount, TopShips = p.TopShips, TopSystems = p.TopSystems,
+        ActivityByHour = p.ActivityByHour, KillsLast7Days = p.KillsLast7Days, KillsLast90Days = p.KillsLast90Days,
+        ShipsDestroyed = p.ShipsDestroyed, ShipsLost = p.ShipsLost, DangerRatio = p.DangerRatio, SoloRatio = p.SoloRatio,
+        MedianGangSize = p.MedianGangSize, CynoFitSeen = p.CynoFitSeen, BlackOpsDropShare = p.BlackOpsDropShare,
+        CapitalDropShare = p.CapitalDropShare, LastKillmailUtc = p.LastKillmailUtc, StatsFetchedUtc = p.StatsFetchedUtc,
+        DeepFetchedUtc = deepAt, DeepAnalysisComplete = deepDone, Stats = p.Stats
+    };
+}

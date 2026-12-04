@@ -306,6 +306,14 @@ public sealed partial class MapControl
         }
 
         var intelReports = IntelRecentReportsByNodeId?.GetValueOrDefault(node.Id) ?? [];
+        if (ShowThreatBadges && IntelThreatByNodeId?.TryGetValue(node.Id, out var threat) == true && threat.Score > 0)
+        {
+            var tags = string.Join(", ", Hisa.Core.ThreatIntel.ThreatClassifier.Ordered(threat.Archetypes)
+                .Take(3).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe));
+            AddHeading($"Threat {threat.Score} · {threat.Level}", threat.TopPilotName,
+                GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(threat.Level))));
+            AddText(tags, muted: true);
+        }
         var killReports = ZkillRecentReportsByNodeId?.GetValueOrDefault(node.Id) ?? [];
         void AddIntel(IntelMapHoverReport intel)
         {
