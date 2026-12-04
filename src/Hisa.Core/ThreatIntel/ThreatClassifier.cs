@@ -30,6 +30,35 @@ public static class EveShipGroups
     public const int ForceAuxiliary = 1538;
     public const int LancerDreadnought = 4594;
 
+    public const int Capsule = 29;
+    public const int Shuttle = 31;
+    public const int MiningBarge = 463;
+    public const int Exhumer = 543;
+    public const int CapitalIndustrial = 883;
+    public const int IndustrialCommand = 941;
+    public const int ExpeditionCommand = 4902;
+
+    /// <summary>Mining hulls by group: barges, exhumers, expedition frigates, Orca/Porpoise/Rorqual.</summary>
+    public static readonly IReadOnlySet<int> MiningHulls = new HashSet<int>
+    {
+        MiningBarge, Exhumer, ExpeditionFrigate, IndustrialCommand, CapitalIndustrial, ExpeditionCommand
+    };
+
+    /// <summary>Mining ships whose group is shared with combat hulls (Venture, Pioneer), matched by type.</summary>
+    public static readonly IReadOnlySet<int> MiningTypeIds = new HashSet<int> { 32880, 89240, 95192 };
+
+    public static bool IsMiningShip(int? typeId, int? groupId) =>
+        (groupId is { } g && MiningHulls.Contains(g)) || (typeId is { } t && MiningTypeIds.Contains(t));
+
+    /// <summary>
+    /// Hulls a pilot almost never lights a cyno from: pods and shuttles can't fit one, and these combat hulls are
+    /// rarely fitted with one. Seeing a known dropper confirmed in one means they are not the cyno right now.
+    /// </summary>
+    public static readonly IReadOnlySet<int> CynoUnlikelyHulls = new HashSet<int>
+    {
+        Capsule, Shuttle, Interceptor, AssaultFrigate, TacticalDestroyer, Interdictor, HeavyAssaultCruiser
+    };
+
     public static readonly IReadOnlySet<int> Capitals = new HashSet<int>
     {
         Titan, Dreadnought, Carrier, Supercarrier, ForceAuxiliary, LancerDreadnought
@@ -228,6 +257,14 @@ public static class ThreatClassifier
             signals.Add("Highsec ganking pattern");
         }
 
+        // ---- mining hunter: a real share of recent kills are mining ships
+        var miningKills = kills.Count(k => IsMiningKill(k));
+        if (miningKills >= 3 && kills.Count > 0 && (double)miningKills / kills.Count >= 0.3)
+        {
+            archetypes |= ThreatArchetype.MiningHunter;
+            signals.Add($"{miningKills} of {kills.Count} recent kills were mining ships");
+        }
+
         // ---- inactive
         if (stats is not null && stats.HasData && stats.ActivePvpKills == 0 && stats.KillsLast90Days == 0)
         {
@@ -265,6 +302,8 @@ public static class ThreatClassifier
         return best;
     }
 
+    private static bool IsMiningKill(KillmailSummary k) => EveShipGroups.IsMiningShip(k.VictimShipTypeId, k.VictimShipGroupId);
+
     private static double Median(List<double> values)
     {
         values.Sort();
@@ -289,6 +328,7 @@ public static class ThreatClassifier
         ThreatArchetype.Pve => "PvE",
         ThreatArchetype.Inactive => "Inactive",
         ThreatArchetype.NewCharacter => "New char",
+        ThreatArchetype.MiningHunter => "Hunts miners",
         _ => archetype.ToString()
     };
 
@@ -298,7 +338,7 @@ public static class ThreatClassifier
         ThreatArchetype[] order =
         [
             ThreatArchetype.HotDropper, ThreatArchetype.BlackOps, ThreatArchetype.Capital, ThreatArchetype.CynoAlt,
-            ThreatArchetype.Hunter, ThreatArchetype.NanoGang, ThreatArchetype.Solo, ThreatArchetype.SmallGang,
+            ThreatArchetype.Hunter, ThreatArchetype.MiningHunter, ThreatArchetype.NanoGang, ThreatArchetype.Solo, ThreatArchetype.SmallGang,
             ThreatArchetype.MediumGang, ThreatArchetype.LargeFleet, ThreatArchetype.Ganker, ThreatArchetype.Explorer,
             ThreatArchetype.Pve, ThreatArchetype.NewCharacter, ThreatArchetype.Inactive
         ];

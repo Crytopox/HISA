@@ -127,6 +127,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ZkillboardApiClient>();
         services.AddSingleton<ThreatIntelEsiClient>();
         services.AddSingleton<ShipTypeCatalog>();
+        services.AddSingleton<IThreatWatchlist, ThreatWatchlistService>();
         services.AddSingleton<PilotProfileService>();
         services.AddSingleton<IPilotProfileService>(sp => sp.GetRequiredService<PilotProfileService>());
         services.AddHostedService(sp => sp.GetRequiredService<PilotProfileService>());

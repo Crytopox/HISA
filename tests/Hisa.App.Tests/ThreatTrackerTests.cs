@@ -4,7 +4,7 @@ namespace Hisa.App.Tests;
 
 public sealed class ThreatTrackerTests
 {
-    private static TrackedHostile Hostile(string name, int? score, long systemId, int reported = 1) => new()
+    private static TrackedHostile Hostile(string name, int? score, long systemId, int reported = 1, double minutesAgo = 0) => new()
     {
         Name = name,
         CharacterId = name.GetHashCode() & 0x7fffffff,
@@ -14,14 +14,14 @@ public sealed class ThreatTrackerTests
             : null,
         LastSighting = new HostileSighting
         {
-            Name = name, SystemId = systemId, SystemName = $"S{systemId}", TimestampUtc = DateTime.UtcNow,
+            Name = name, SystemId = systemId, SystemName = $"S{systemId}", TimestampUtc = DateTime.UtcNow.AddMinutes(-minutesAgo),
             Source = HostileSightingSource.Intel, ReportKey = name, ReportedCount = reported
         },
         RecentSightings =
         [
             new HostileSighting
             {
-                Name = name, SystemId = systemId, SystemName = $"S{systemId}", TimestampUtc = DateTime.UtcNow,
+                Name = name, SystemId = systemId, SystemName = $"S{systemId}", TimestampUtc = DateTime.UtcNow.AddMinutes(-minutesAgo),
                 Source = HostileSightingSource.Intel, ReportKey = name, ReportedCount = reported
             }
         ]
@@ -49,6 +49,51 @@ public sealed class ThreatTrackerTests
         vm.MaxJumps = 5;
         Assert.Equal(["Near"], vm.Rows.Select(r => r.Name));
         Assert.Same(near, vm.Rows[0]);
+    }
+
+    [Fact]
+    public void Update_SortsByLastSeenThenScore()
+    {
+        var vm = new ThreatTrackerViewModel();
+        vm.Update([Hostile("OldHigh", 90, 1, minutesAgo: 30), Hostile("NewLow", 20, 1), Hostile("NewHigh", 60, 1)],
+            new Dictionary<long, int>(), DateTime.UtcNow);
+
+        Assert.Equal(["NewHigh", "NewLow", "OldHigh"], vm.Rows.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void CurrentMapOption_ShowsOnlySystemsInTheOpenMap()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var hostiles = new[] { Hostile("Inside", 50, 1), Hostile("Outside", 50, 2) };
+
+        vm.CurrentMapFilter = id => id == 1;
+        vm.MaxJumps = ThreatTrackerViewModel.CurrentMapJumps;
+        vm.Update(hostiles, new Dictionary<long, int>(), DateTime.UtcNow);
+        Assert.Equal(["Inside"], vm.Rows.Select(r => r.Name));
+
+        // Universe mode passes no filter: everything matches.
+        vm.CurrentMapFilter = null;
+        vm.Update(hostiles, new Dictionary<long, int>(), DateTime.UtcNow);
+        Assert.Equal(2, vm.Rows.Count);
+    }
+
+    [Fact]
+    public void ExpandTrailAlongGates_NumbersStopsAndFillsGateRoute()
+    {
+        var now = DateTime.UtcNow;
+        HostileSighting At(long system, int minutesAgo) => new()
+        {
+            Name = "P", SystemId = system, TimestampUtc = now.AddMinutes(-minutesAgo), Source = HostileSightingSource.Intel, ReportKey = $"{system}{minutesAgo}"
+        };
+        var graph = new Hisa.Core.ThreatIntel.JumpGraph([(1, 2), (2, 3), (3, 4)]);
+
+        var trail = MainWindowViewModel.ExpandTrailAlongGates([At(1, 30), At(1, 25), At(4, 10)], graph);
+
+        Assert.Equal(new long[] { 1, 2, 3, 4 }, trail.Select(p => p.SystemId).ToArray());
+        Assert.Equal(new[] { true, false, false, true }, trail.Select(p => p.IsStop).ToArray());
+        Assert.Equal(1, trail[0].StopNumber);
+        Assert.Equal(2, trail[3].StopNumber);
     }
 
     [Fact]

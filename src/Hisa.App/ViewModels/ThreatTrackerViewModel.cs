@@ -37,7 +37,28 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     public Func<int, string?>? ShipNameResolver { get; set; }
 
     public static IReadOnlyList<int> WindowOptions { get; } = [15, 30, 60, 180, 720, 1440];
-    public static IReadOnlyList<int> JumpOptions { get; } = [0, 3, 5, 10, 15];
+    /// <summary>"Within" value meaning "systems of the open map" (whole universe in universe views).</summary>
+    public const int CurrentMapJumps = -1;
+    public static IReadOnlyList<int> JumpOptions { get; } = [0, CurrentMapJumps, 3, 5, 10, 15];
+    public static Avalonia.Data.Converters.FuncValueConverter<int, string> JumpLabelConverter { get; } =
+        new(v => v switch { CurrentMapJumps => "Map", 0 => "Any", _ => $"{v}j" });
+
+    /// <summary>Membership test for the open map; null means every system matches (universe views).</summary>
+    public Func<long, bool>? CurrentMapFilter { get; set; }
+
+    /// <summary>Raised when a row asks to add (mode) or remove (null) a pilot from the watchlist.</summary>
+    public event EventHandler<(ThreatTrackerRow Row, ThreatWatchMode? Mode)>? WatchlistRequested;
+    public event EventHandler? WatchlistEditorRequested;
+
+    internal void RequestWatchlist(ThreatTrackerRow row, ThreatWatchMode? mode) => WatchlistRequested?.Invoke(this, (row, mode));
+    public void OpenWatchlistEditor() => WatchlistEditorRequested?.Invoke(this, EventArgs.Empty);
+
+    private bool PassesDistance(long systemId, int? jumps) => _maxJumps switch
+    {
+        0 => true,
+        CurrentMapJumps => CurrentMapFilter is null || CurrentMapFilter(systemId),
+        _ => jumps is not null && jumps <= _maxJumps
+    };
     public static IReadOnlyList<int> ScoreOptions { get; } = [0, 25, 50, 75];
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -102,7 +123,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     public int MaxJumps
     {
         get => _maxJumps;
-        set { if (Set(ref _maxJumps, Math.Max(0, value))) { Reapply(); PreferencesChanged?.Invoke(this, EventArgs.Empty); } }
+        set { if (Set(ref _maxJumps, Math.Max(CurrentMapJumps, value))) { Reapply(); PreferencesChanged?.Invoke(this, EventArgs.Empty); } }
     }
 
     public bool AlwaysOnTop
@@ -134,7 +155,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         foreach (var group in groups)
         {
             int? jumps = jumpsBySystemId.TryGetValue(group.LastSighting.SystemId, out var j) ? j : null;
-            if (_maxJumps > 0 && (jumps is null || jumps > _maxJumps)) continue;
+            if (!PassesDistance(group.LastSighting.SystemId, jumps)) continue;
             if (group.MaxScore < _minimumScore) continue;
             if (!_groupsByKey.TryGetValue(group.Key, out var row))
             {
@@ -144,6 +165,12 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
             row.Update(group, jumps, nowUtc);
             visible.Add(row);
         }
+
+        // Newest sighting first; ties (same minute) by threat.
+        visible = visible
+            .OrderByDescending(r => TruncateToMinute(r.Group!.LastSighting.TimestampUtc))
+            .ThenByDescending(r => r.Score)
+            .ToList();
 
         for (var i = Groups.Count - 1; i >= 0; i--)
         {
@@ -170,7 +197,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     {
         _minimumScore = Math.Clamp(preferences.MinimumScore, 0, 100);
         _windowMinutes = Math.Clamp(preferences.WindowMinutes, 5, 1440);
-        _maxJumps = Math.Clamp(preferences.MaxJumps, 0, 50);
+        _maxJumps = Math.Clamp(preferences.MaxJumps, CurrentMapJumps, 50);
         _alwaysOnTop = preferences.AlwaysOnTop;
         _showGroups = preferences.ShowGroups;
         OnPropertyChanged(nameof(ShowGroups));
@@ -221,7 +248,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
             int? jumps = _jumpsBySystemId.TryGetValue(hostile.LastSighting.SystemId, out var j) ? j : null;
             var score = hostile.Profile?.Score ?? 0;
             if (score < _minimumScore) continue;
-            if (_maxJumps > 0 && (jumps is null || jumps > _maxJumps)) continue;
+            if (!PassesDistance(hostile.LastSighting.SystemId, jumps)) continue;
 
             if (!_rowsByName.TryGetValue(hostile.Name, out var row))
             {
@@ -231,6 +258,12 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
             row.Update(hostile, jumps, nowUtc);
             visible.Add(row);
         }
+
+        // Newest sighting first; ties (same minute) by threat.
+        visible = visible
+            .OrderByDescending(r => TruncateToMinute(r.LastSeenUtc))
+            .ThenByDescending(r => r.Score)
+            .ToList();
 
         // Sync the observable collection in place to avoid resetting scroll/expansion.
         for (var i = Rows.Count - 1; i >= 0; i--)
@@ -254,6 +287,8 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(Summary));
     }
+
+    private static DateTime TruncateToMinute(DateTime t) => new(t.Ticks - t.Ticks % TimeSpan.TicksPerMinute, t.Kind);
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
@@ -323,6 +358,18 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public string ConfidenceText => Profile is null ? string.Empty
         : $"{(Profile.DeepAnalysisComplete ? "Deep" : "Quick")} · {Profile.Confidence:P0} confidence";
     public long LastSystemId => _hostile?.LastSighting.SystemId ?? 0;
+    public DateTime LastSeenUtc => _hostile?.LastSighting.TimestampUtc ?? DateTime.MinValue;
+    public ThreatWatchEntry? Watch => _hostile?.Watch;
+    public bool IsWatchlisted => _hostile?.Watch is not null;
+    public string WatchText => _hostile?.Watch is { } w ? (w.Label.Length > 0 ? $"★ {w.Label}" : "★") : string.Empty;
+    public string JumpTooltip => $"Show {LastSystemName} on the map";
+    public string CynoText => _hostile?.CynoSuspect is { } s
+        ? $"{(s.Strength == CynoSuspicionStrength.Strong ? "Likely" : "Possible")} cyno for {s.LinkedTo}: {string.Join("; ", s.Evidence)}"
+        : string.Empty;
+    public bool HasCynoSuspect => _hostile?.CynoSuspect is not null;
+    public void AddToWatchlist() => _owner.RequestWatchlist(this, ThreatWatchMode.Priority);
+    public void IgnoreName() => _owner.RequestWatchlist(this, ThreatWatchMode.Ignore);
+    public void RemoveFromWatchlist() => _owner.RequestWatchlist(this, null);
     public string LastSystemName => _hostile?.LastSighting.SystemName ?? string.Empty;
     public int? Jumps { get; private set; }
     public string JumpsText => Jumps is { } j ? $"{j}j" : string.Empty;
@@ -419,11 +466,17 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         var maxCount = hostile.RecentSightings.Where(s => nowUtc - s.TimestampUtc < TimeSpan.FromHours(2))
             .Select(s => s.ReportedCount).DefaultIfEmpty(1).Max();
         GroupText = maxCount > 1 ? $"+{maxCount - 1} with them" : string.Empty;
-        Tags = Profile is null
-            ? []
+        var tags = Profile is null
+            ? new List<ThreatTrackerTag>()
             : ThreatClassifier.Ordered(Profile.Archetypes).Take(4)
                 .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), Background = TagBrush(a) })
                 .ToList();
+        if (hostile.CynoSuspect is { } suspect)
+        {
+            tags.Insert(0, new ThreatTrackerTag { Text = $"Cyno for {suspect.LinkedTo}?", Background = DangerTagBrush });
+        }
+
+        Tags = tags;
         var hours = Profile?.ActivityByHour;
         var peak = hours is { Count: 24 } ? Math.Max(1, hours.Max()) : 1;
         ActivityBars = hours is { Count: 24 } ? hours.Select(h => 2 + 22.0 * h / peak).ToList() : [];
@@ -459,7 +512,7 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     private static IBrush TagBrush(ThreatArchetype archetype) => archetype switch
     {
         ThreatArchetype.HotDropper or ThreatArchetype.BlackOps or ThreatArchetype.Capital or ThreatArchetype.CynoAlt
-            or ThreatArchetype.Hunter => DangerTagBrush,
+            or ThreatArchetype.Hunter or ThreatArchetype.MiningHunter => DangerTagBrush,
         ThreatArchetype.Solo or ThreatArchetype.SmallGang or ThreatArchetype.NanoGang or ThreatArchetype.MediumGang
             or ThreatArchetype.LargeFleet or ThreatArchetype.Ganker => GangTagBrush,
         ThreatArchetype.Explorer or ThreatArchetype.Pve => MildTagBrush,
@@ -512,6 +565,7 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public IReadOnlyList<ThreatTrackerTag> Tags { get; private set; } = [];
     public IReadOnlyList<ThreatTrackerSighting> Sightings { get; private set; } = [];
     public string TrailKey => $"g:{Key}";
+    public string JumpTooltip => $"Show {LastSystemName} on the map";
     public bool IsTrailShown => _owner.TrailFocusKey == TrailKey;
     public string TrailButtonText => IsTrailShown ? "Hide trail" : "Show trail";
 

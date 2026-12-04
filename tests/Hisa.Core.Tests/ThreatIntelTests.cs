@@ -21,8 +21,11 @@ public sealed class ThreatClassifierTests
 
     private static int? GroupOf(long typeId) => Groups.TryGetValue(typeId, out var g) ? g : null;
 
-    private static KillmailSummary Kill(int pilotShip, int attackers, params int[] otherGroups) => new()
+    private static KillmailSummary Kill(int pilotShip, int attackers, params int[] otherGroups) => KillOf(pilotShip, attackers, null, otherGroups);
+
+    private static KillmailSummary KillOf(int pilotShip, int attackers, int? victimGroup, params int[] otherGroups) => new()
     {
+        VictimShipGroupId = victimGroup,
         KillmailId = Random.Shared.NextInt64(1, long.MaxValue),
         TimeUtc = Now.AddDays(-1),
         PilotShipTypeId = pilotShip,
@@ -43,6 +46,20 @@ public sealed class ThreatClassifierTests
         Assert.True(result.Archetypes.HasFlag(ThreatArchetype.HotDropper));
         Assert.True(result.CovertCynoFitSeen);
         Assert.True(result.BlackOpsDropShare >= 0.99);
+    }
+
+    [Fact]
+    public void MostlyKillsMiningHulls_IsMiningHunter()
+    {
+        var stats = new ZkillCharacterStats { ShipsDestroyed = 80, ActivePvpKills = 6, KillsLast90Days = 20 };
+        var mining = Enumerable.Range(0, 4).Select(_ => KillOf(16236, 2, EveShipGroups.Exhumer)).ToList();
+        var other = Enumerable.Range(0, 4).Select(_ => KillOf(16236, 2, EveShipGroups.Destroyer)).ToList();
+
+        var hunter = ThreatClassifier.Classify(stats, [], [.. mining, .. other], null, GroupOf, Now);
+        var notHunter = ThreatClassifier.Classify(stats, [], [mining[0], .. other], null, GroupOf, Now);
+
+        Assert.True(hunter.Archetypes.HasFlag(ThreatArchetype.MiningHunter));
+        Assert.False(notHunter.Archetypes.HasFlag(ThreatArchetype.MiningHunter));
     }
 
     [Fact]
@@ -144,8 +161,10 @@ public sealed class ThreatScoreCalculatorTests
 {
     private static readonly DateTime Now = new(2026, 12, 3, 20, 0, 0, DateTimeKind.Utc);
 
-    private static ThreatScoreResult Score(ZkillCharacterStats? stats, ThreatArchetype archetypes, int localSightings = 0, bool deep = false) =>
-        ThreatScoreCalculator.Compute(new ThreatScoreInput(stats, new ThreatClassification { Archetypes = archetypes }, deep, deep ? 30 : 0, localSightings, Now));
+    private static ThreatScoreResult Score(ZkillCharacterStats? stats, ThreatArchetype archetypes, bool deep = false,
+        IReadOnlyList<DateTime>? killTimes = null) =>
+        ThreatScoreCalculator.Compute(new ThreatScoreInput(stats, new ThreatClassification { Archetypes = archetypes }, deep, deep ? 30 : 0,
+            killTimes ?? [], Now));
 
     [Fact]
     public void NoKillboardHistory_IsLowWithLowConfidence()
@@ -158,16 +177,16 @@ public sealed class ThreatScoreCalculatorTests
     }
 
     [Fact]
-    public void ActiveHotDropper_ScoresCritical()
+    public void ActiveHotDropper_CapabilityIsHighButNeverCriticalOnItsOwn()
     {
         var stats = new ZkillCharacterStats { ShipsDestroyed = 2000, ShipsLost = 100, DangerRatio = 95, ActivePvpKills = 15, KillsLast90Days = 120 };
 
-        var result = Score(stats, ThreatArchetype.HotDropper | ThreatArchetype.BlackOps, localSightings: 3, deep: true);
+        var result = Score(stats, ThreatArchetype.HotDropper | ThreatArchetype.BlackOps, deep: true, killTimes: [Now.AddHours(-1)]);
 
-        Assert.Equal(ThreatLevel.Critical, result.Level);
-        Assert.True(result.Score >= 75);
+        Assert.InRange(result.Score, 50, ThreatScoreCalculator.CapabilityMax);
         Assert.True(result.Confidence >= 0.9);
         Assert.Contains(result.Reasons, r => r.Contains("Hot dropper", StringComparison.Ordinal));
+        Assert.Contains(result.Reasons, r => r.Contains("last 3h", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -200,5 +219,143 @@ public sealed class ThreatScoreCalculatorTests
         Assert.True(ThreatScoreCalculator.IsActiveNow(hours, 20));
         Assert.False(ThreatScoreCalculator.IsActiveNow(hours, 8));
         Assert.False(ThreatScoreCalculator.IsActiveNow(new int[24], 20));
+    }
+}
+
+public sealed class ThreatSituationTests
+{
+    private static readonly DateTime Now = new(2026, 12, 3, 20, 0, 0, DateTimeKind.Utc);
+    private const ThreatArchetype Dropper = ThreatArchetype.HotDropper | ThreatArchetype.BlackOps;
+
+    private static ThreatScoreResult Apply(int capability, ThreatArchetype archetypes, ThreatSituation situation,
+        IReadOnlyList<DateTime>? killTimes = null, double confidence = 0.9) =>
+        ThreatScoreCalculator.ApplySituation(new ThreatScoreResult(capability, confidence, ThreatScoreCalculator.LevelFor(capability), []),
+            archetypes, killTimes ?? [], situation, Now);
+
+    [Fact]
+    public void DropperAlone_IsHighButCapped()
+    {
+        var low = Apply(30, Dropper, new ThreatSituation());
+        var high = Apply(60, Dropper, new ThreatSituation { IndependentReports = 2 });
+
+        Assert.InRange(low.Score, 55, 70);
+        Assert.InRange(high.Score, 55, 70);
+        Assert.Equal(ThreatLevel.High, low.Level);
+    }
+
+    [Fact]
+    public void DropperConfirmedInInterceptor_UsesSoloCap()
+    {
+        var result = Apply(60, Dropper, new ThreatSituation { IndependentReports = 2, ConfirmedShipGroupId = EveShipGroups.Interceptor });
+
+        Assert.True(result.Score <= 55);
+    }
+
+    [Fact]
+    public void CorroboratedDropperGroup_CanGoCritical()
+    {
+        var result = Apply(55, Dropper, new ThreatSituation { ObservedGroupSize = 10, GroupCorroborated = true, SeenOnKillmail = true });
+
+        Assert.Equal(ThreatLevel.Critical, result.Level);
+        Assert.True(result.Score < 90);
+    }
+
+    [Fact]
+    public void LargeCapitalFleetWithRecentKills_Reaches90()
+    {
+        var situation = new ThreatSituation { ObservedGroupSize = 20, GroupCorroborated = true, SeenOnKillmail = true };
+
+        var withKills = Apply(55, ThreatArchetype.Capital, situation, [Now.AddHours(-1)]);
+        var stale = Apply(55, ThreatArchetype.Capital, situation, [Now.AddHours(-10)]);
+
+        Assert.True(withKills.Score >= 90);
+        Assert.True(stale.Score < 90);
+    }
+
+    [Fact]
+    public void UncorroboratedGroupReport_HalvesBonusAndStaysAt60OrBelow()
+    {
+        var result = Apply(50, ThreatArchetype.Hunter, new ThreatSituation { ObservedGroupSize = 10 });
+
+        Assert.True(result.Score <= 60);
+        Assert.Contains(result.Reasons, r => r.Contains("unconfirmed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SmallConfirmedGang_IsCappedBelowCritical()
+    {
+        var result = Apply(58, ThreatArchetype.Hunter, new ThreatSituation { ObservedGroupSize = 4, GroupCorroborated = true, SeenOnKillmail = true });
+
+        Assert.True(result.Score <= 55);
+    }
+
+    [Fact]
+    public void Watchlist_FloorsAtHigh()
+    {
+        var result = Apply(10, ThreatArchetype.None, new ThreatSituation { Watch = new ThreatWatchEntry { Name = "FC", Label = "FC" } });
+
+        Assert.Equal(65, result.Score);
+        Assert.Contains(result.Reasons, r => r.Contains("watchlist (FC)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SeenAloneRepeatedly_LowersScore()
+    {
+        var baseline = Apply(45, ThreatArchetype.Hunter, new ThreatSituation { IndependentReports = 2 });
+        var alone = Apply(45, ThreatArchetype.Hunter, new ThreatSituation { IndependentReports = 2, AloneSightings = 3 });
+
+        Assert.True(alone.Score < baseline.Score);
+    }
+}
+
+public sealed class CynoAltDetectorTests
+{
+    private static readonly DateTime Now = new(2026, 12, 3, 20, 0, 0, DateTimeKind.Utc);
+    private static readonly JumpGraph Graph = new([(1, 2), (2, 3), (3, 4), (4, 5), (5, 6)]);
+
+    private static HostileSighting At(string name, long system, double minutesAgo) => new()
+    {
+        Name = name, SystemId = system, TimestampUtc = Now.AddMinutes(-minutesAgo), Source = HostileSightingSource.Intel, ReportKey = $"{name}{system}{minutesAgo}"
+    };
+
+    private static PilotThreatProfile Young(long id = 99, long corp = 2_000_500, long? alliance = null) => new()
+    {
+        CharacterId = id, Name = "Alt", CorporationId = corp, AllianceId = alliance, BirthdayUtc = Now.AddDays(-30), ShipsDestroyed = 2
+    };
+
+    private static HotDropAnchor Anchor(long system, double minutesAgo, long corp = 2_000_001, long alliance = 99_000_001) =>
+        new("Droppers", 7, new HashSet<long> { 1001, 1002 }, new HashSet<long> { corp }, new HashSet<long> { alliance }, At("Dropper", system, minutesAgo));
+
+    [Fact]
+    public void CoSightedWithDropper_IsStrong()
+    {
+        var result = CynoAltDetector.Evaluate(Young(), At("Alt", 6, 5), new HashSet<long> { 1001 }, [Anchor(1, 10)], Graph, Now);
+
+        Assert.Equal(CynoSuspicionStrength.Strong, result?.Strength);
+    }
+
+    [Fact]
+    public void SameAllianceNearby_IsStrong()
+    {
+        var result = CynoAltDetector.Evaluate(Young(alliance: 99_000_001), At("Alt", 6, 5), new HashSet<long>(), [Anchor(1, 60)], Graph, Now);
+
+        Assert.Equal(CynoSuspicionStrength.Strong, result?.Strength);
+    }
+
+    [Fact]
+    public void CloseInSpaceAndTime_IsWeak()
+    {
+        var result = CynoAltDetector.Evaluate(Young(), At("Alt", 3, 5), new HashSet<long>(), [Anchor(1, 15)], Graph, Now);
+
+        Assert.Equal(CynoSuspicionStrength.Weak, result?.Strength);
+    }
+
+    [Fact]
+    public void FarAwayStaleOrVeteran_IsNotSuspect()
+    {
+        Assert.Null(CynoAltDetector.Evaluate(Young(), At("Alt", 6, 5), new HashSet<long>(), [Anchor(1, 15)], Graph, Now));
+        Assert.Null(CynoAltDetector.Evaluate(Young(), At("Alt", 2, 5), new HashSet<long>(), [Anchor(1, 200)], Graph, Now));
+        var veteran = Young() with { BirthdayUtc = Now.AddYears(-5), ShipsDestroyed = 900 };
+        Assert.Null(CynoAltDetector.Evaluate(veteran, At("Alt", 2, 5), new HashSet<long> { 1001 }, [Anchor(1, 10)], Graph, Now));
     }
 }

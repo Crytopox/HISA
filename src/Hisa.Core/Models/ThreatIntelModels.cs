@@ -20,6 +20,8 @@ public sealed record HostileSighting
     public int? ShipTypeId { get; init; }
     /// <summary>The hostile count the report claims (intel "+3", or killmail attacker count).</summary>
     public int ReportedCount { get; init; }
+    /// <summary>Who posted the intel line (null for killmails), so one scout repeating a name counts once.</summary>
+    public string? Reporter { get; init; }
     public long? KillmailId { get; init; }
     public bool IsVictim { get; init; }
 }
@@ -45,7 +47,8 @@ public enum ThreatArchetype
     Ganker = 1 << 11,
     Pve = 1 << 12,
     Inactive = 1 << 13,
-    NewCharacter = 1 << 14
+    NewCharacter = 1 << 14,
+    MiningHunter = 1 << 15
 }
 
 public enum ThreatLevel
@@ -106,6 +109,8 @@ public sealed class KillmailSummary
     public bool VictimFitCyno { get; init; }
     public bool VictimFitCovertCyno { get; init; }
     public bool VictimFitExploration { get; init; }
+    public int? VictimShipTypeId { get; init; }
+    public int? VictimShipGroupId { get; init; }
 }
 
 public sealed class CharacterPublicInfo
@@ -134,8 +139,12 @@ public sealed class ThreatClassification
 
 public sealed record ThreatScoreResult(int Score, double Confidence, ThreatLevel Level, IReadOnlyList<string> Reasons);
 
-public sealed class PilotThreatProfile
+public sealed record PilotThreatProfile
 {
+    /// <summary>Bumped when classification changes, so cached profiles are re-derived.</summary>
+    public const int CurrentSchemaVersion = 2;
+
+    public int SchemaVersion { get; init; }
     public required long CharacterId { get; init; }
     public string Name { get; init; } = string.Empty;
     public long CorporationId { get; init; }
@@ -143,10 +152,15 @@ public sealed class PilotThreatProfile
     public DateTime? BirthdayUtc { get; init; }
     public double? SecurityStatus { get; init; }
     public ThreatArchetype Archetypes { get; init; }
+    /// <summary>Final score: capability adjusted for what is being seen right now.</summary>
     public int Score { get; init; }
+    /// <summary>Killboard-only score (0–60), before live sightings are taken into account.</summary>
+    public int CapabilityScore { get; init; }
     public double Confidence { get; init; }
     public ThreatLevel Level { get; init; }
     public IReadOnlyList<string> Reasons { get; init; } = [];
+    /// <summary>Times of the pilot's recent kills from the deep pass, for "active today / last hours".</summary>
+    public IReadOnlyList<DateTime> RecentKillTimesUtc { get; init; } = [];
     /// <summary>Classifier observations ("Lost a ship with a covert cyno fitted"), shown under the score.</summary>
     public IReadOnlyList<string> Signals { get; init; } = [];
     public int DeepKillmailCount { get; init; }
@@ -184,7 +198,38 @@ public sealed class TrackedHostile
     public Hisa.Core.ThreatIntel.MovementSummary? Movement { get; init; }
     /// <summary>Key of the inferred group this pilot belongs to, if any.</summary>
     public long? GroupKey { get; init; }
+    /// <summary>Set when the pilot is on the user's watchlist.</summary>
+    public ThreatWatchEntry? Watch { get; init; }
+    /// <summary>Set when the pilot looks like a cyno alt for an active hot-drop pilot or group.</summary>
+    public CynoSuspicion? CynoSuspect { get; init; }
 }
+
+public enum ThreatWatchMode
+{
+    /// <summary>Always treated as a high threat; can trigger "Threat sighting" alerts.</summary>
+    Priority = 0,
+    /// <summary>Never profiled or scored (false-positive names, friendlies).</summary>
+    Ignore = 1
+}
+
+/// <summary>A pilot the user listed by hand (known FCs, droppers, or names to ignore).</summary>
+public sealed class ThreatWatchEntry
+{
+    public required string Name { get; set; }
+    public long? CharacterId { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public ThreatWatchMode Mode { get; set; } = ThreatWatchMode.Priority;
+}
+
+public enum CynoSuspicionStrength
+{
+    Weak = 0,
+    Strong = 1
+}
+
+/// <summary>Why a young pilot looks like the cyno for a known hot-drop pilot or group.</summary>
+public sealed record CynoSuspicion(string LinkedTo, long? LinkedGroupKey, CynoSuspicionStrength Strength, IReadOnlyList<string> Evidence);
 
 /// <summary>A pilot seen together with a tracked hostile (same intel line or killmail), with how often.</summary>
 public sealed record HostileCompanion(long CharacterId, string Name, int TimesSeenTogether);
@@ -193,7 +238,13 @@ public sealed record HostileCompanion(long CharacterId, string Name, int TimesSe
 public sealed record SystemThreatSummary(int Score, ThreatLevel Level, ThreatArchetype Archetypes, string TopPilotName);
 
 /// <summary>One stop on a hostile's trail as drawn on the map.</summary>
-public sealed record ThreatTrailPoint(long SystemId, DateTime TimestampUtc);
+public sealed record ThreatTrailPoint(long SystemId, DateTime TimestampUtc)
+{
+    /// <summary>A system the hostile was reported in (false = a gate on the route between two reports).</summary>
+    public bool IsStop { get; init; } = true;
+    /// <summary>1-based order of the stop along the trail; 0 for pass-through systems.</summary>
+    public int StopNumber { get; init; }
+}
 
 /// <summary>A group of hostiles repeatedly seen together, with its combined movement and threat.</summary>
 public sealed class HostileGroupView

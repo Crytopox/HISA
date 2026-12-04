@@ -23,6 +23,26 @@
       <Setter Property="FontSize" Value="10" />
       <Setter Property="Foreground" Value="#7F93AE" />
     </Style>
+    <!-- Compact "show on map" button in each row header. -->
+    <Style Selector="Button.jump">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Background" Value="#17283C" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Content">
+        <Template>
+          <Path Data="M6,0 C2.7,0 0,2.7 0,6 C0,10.2 6,16 6,16 C6,16 12,10.2 12,6 C12,2.7 9.3,0 6,0 Z M6,8.4 C4.7,8.4 3.6,7.3 3.6,6 C3.6,4.7 4.7,3.6 6,3.6 C7.3,3.6 8.4,4.7 8.4,6 C8.4,7.3 7.3,8.4 6,8.4 Z"
+                Fill="#91C5FC" Width="9" Height="12" Stretch="Uniform" />
+        </Template>
+      </Setter>
+    </Style>
+    <Style Selector="Button.jump:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24476E" />
+    </Style>
     <Style Selector="ToggleButton.tab">
       <Setter Property="Padding" Value="10,1" />
       <Setter Property="MinHeight" Value="20" />
@@ -45,8 +65,10 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- Header -->
     <Border Grid.Row="0" x:Name="HeaderBar" Background="#172232" BorderBrush="#29394E" BorderThickness="0,0,0,1" Padding="8,4,4,4">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
         <TextBlock Text="THREAT TRACKER" FontSize="11" FontWeight="SemiBold" Foreground="#E1EBF7" VerticalAlignment="Center" />
+        <Button Grid.Column="4" Classes="compact" Content="★ Watchlist" Click="OnWatchlistClicked"
+                ToolTip.Tip="Pilots you always want flagged (FCs, droppers), or names to ignore" />
         <Button Grid.Column="1" Classes="compact" x:Name="DockButton" Content="⇱" ToolTip.Tip="Pop out into its own window" Click="OnDockToggleClicked" />
         <ToggleButton Grid.Column="2" x:Name="TopmostToggle" Content="Top" IsVisible="False" FontSize="10" Padding="5,1" MinHeight="20"
                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" ToolTip.Tip="Keep the pop-out above other windows" />
@@ -81,10 +103,11 @@
         <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,2">
           <TextBlock Classes="label" Text="Within" VerticalAlignment="Center" />
           <ComboBox ItemsSource="{x:Static vm:ThreatTrackerViewModel.JumpOptions}" SelectedItem="{Binding MaxJumps, Mode=TwoWay}"
-                    FontSize="11" MinHeight="22" Padding="6,0" ToolTip.Tip="Jumps from your characters (0 = any distance)">
+                    FontSize="11" MinHeight="22" Padding="6,0"
+                    ToolTip.Tip="Any distance, only systems on the open map (Map), or jumps from your characters">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="sys:Int32">
-                <TextBlock Text="{Binding StringFormat='{}{0}j'}" />
+                <TextBlock Text="{Binding Converter={x:Static vm:ThreatTrackerViewModel.JumpLabelConverter}}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
@@ -100,8 +123,15 @@
           <Border BorderBrush="#263346" BorderThickness="0,0,0,1" Padding="6,5">
             <StackPanel Spacing="4">
               <!-- Summary line: click to expand -->
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Cursor="Hand"
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6" Background="Transparent" Cursor="Hand"
                     PointerPressed="OnRowHeaderPressed">
+                <Grid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Add to watchlist (priority)" Click="OnRowWatchPriorityClicked" IsVisible="{Binding !IsWatchlisted}" />
+                    <MenuItem Header="Remove from watchlist" Click="OnRowWatchRemoveClicked" IsVisible="{Binding IsWatchlisted}" />
+                    <MenuItem Header="Ignore this name (false positive / friendly)" Click="OnRowWatchIgnoreClicked" />
+                  </ContextMenu>
+                </Grid.ContextMenu>
                 <Border Width="30" Height="30" CornerRadius="15" Background="{Binding ScoreBrush}" VerticalAlignment="Top"
                         ToolTip.Tip="{Binding LevelText}">
                   <TextBlock Text="{Binding ScoreText}" FontSize="12" FontWeight="Bold" Foreground="#0B111A"
@@ -112,6 +142,7 @@
                 </Border>
                 <StackPanel Grid.Column="2" Spacing="1">
                   <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
+                    <Run Text="{Binding WatchText}" Foreground="#FFD54A" FontWeight="SemiBold" />
                     <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E1EBF7" />
                     <Run Text=" " /><Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
                   </TextBlock>
@@ -133,10 +164,12 @@
                   </ItemsControl>
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="#90A3BC" VerticalAlignment="Top" />
+                <Button Grid.Column="4" Classes="jump" Click="OnShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
               </Grid>
 
               <!-- Details -->
               <StackPanel Spacing="5" IsVisible="{Binding IsExpanded}" Margin="2,2,0,2">
+                <TextBlock Classes="value" Text="{Binding CynoText}" Foreground="#FF9C8F" IsVisible="{Binding HasCynoSuspect}" />
                 <TextBlock Classes="label" Text="{Binding ConfidenceText}" />
                 <TextBlock Classes="value" Text="{Binding StatsText}" />
                 <TextBlock Classes="value" Text="{Binding GangText}" IsVisible="{Binding GangText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -209,7 +242,7 @@
         <DataTemplate x:DataType="vm:ThreatTrackerGroupRow">
           <Border BorderBrush="#263346" BorderThickness="0,0,0,1" Padding="6,5">
             <StackPanel Spacing="4">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Cursor="Hand"
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Background="Transparent" Cursor="Hand"
                     PointerPressed="OnGroupHeaderPressed">
                 <Border Width="30" Height="30" CornerRadius="15" Background="{Binding ScoreBrush}" VerticalAlignment="Top"
                         ToolTip.Tip="Highest member score">
@@ -238,6 +271,7 @@
                   </ItemsControl>
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding Age}" FontSize="10" Foreground="#90A3BC" VerticalAlignment="Top" />
+                <Button Grid.Column="3" Classes="jump" Click="OnGroupShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
               </Grid>
 
               <StackPanel Spacing="5" IsVisible="{Binding IsExpanded}" Margin="2,2,0,2">

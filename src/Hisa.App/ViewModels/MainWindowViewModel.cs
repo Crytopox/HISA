@@ -633,7 +633,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         IMiningSessionFeed miningSessionFeed,
         IAlertRuleEngine alertRuleEngine,
         IHostileTracker hostileTracker,
-        IPilotProfileService pilotProfileService)
+        IPilotProfileService pilotProfileService,
+        IThreatWatchlist? threatWatchlist = null)
     {
         _mapDataService = mapDataService;
         _settingsService = settingsService;
@@ -650,7 +651,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _intelFeed = intelFeed;
         _miningSessionFeed = miningSessionFeed;
         _alertRuleEngine = alertRuleEngine;
-        AttachThreatIntel(hostileTracker, pilotProfileService);
+        AttachThreatIntel(hostileTracker, pilotProfileService, threatWatchlist);
         ViewModes = new ObservableCollection<MapViewMode>(Enum.GetValues<MapViewMode>());
         CoordinateModes = new ObservableCollection<MapCoordinateMode>(Enum.GetValues<MapCoordinateMode>());
         MiningRangeModes = new ObservableCollection<MiningStatsRangeMode>(Enum.GetValues<MiningStatsRangeMode>());
@@ -3105,6 +3106,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         IntelSystemExpiryMinutes = await _settingsService.GetAsync<int?>(IntelSystemExpiryMinutesKey) ?? 15;
         IntelListExpiryMinutes = await _settingsService.GetAsync<int?>(IntelListExpiryMinutesKey) ?? 30;
         _alertRules = await _settingsService.GetAsync<List<AlertRule>>(AlertRulesKey) ?? [];
+        await SeedThreatAlertRuleAsync();
         _alertPopupSettings = SanitizeAlertPopupSettings(
             await _settingsService.GetAsync<AlertPopupSettings>(AlertPopupSettingsKey) ?? new AlertPopupSettings());
         LimitHubWormholesToCurrentRegion = await _settingsService.GetAsync<bool?>(HubWormholeLimitToCurrentRegionKey) ?? false;
@@ -3357,6 +3359,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             var layoutChanged = graph.LayoutKey is null || !ReferenceEquals(graph.LayoutKey, CurrentGraph?.LayoutKey);
             CurrentGraph = graph;
             RebuildAnsiblexLinksForView(graph);
+            OnThreatMapViewChanged();
             if (layoutChanged)
             {
                 UpdateSovCampaignInterest();
@@ -4129,6 +4132,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             ShowClearIntelReports = rule.ShowClearIntelReports,
             TextPattern = rule.TextPattern?.Trim() ?? string.Empty,
             UseRegex = rule.UseRegex,
+            ThreatIncludeWatchlist = rule.ThreatIncludeWatchlist,
+            ThreatMinimumScore = Math.Clamp(rule.ThreatMinimumScore, 0, 100),
             CooldownSeconds = Math.Max(0, rule.CooldownSeconds),
             SoundFile = string.IsNullOrWhiteSpace(rule.SoundFile) ? "default-alert.wav" : rule.SoundFile.Trim(),
             SoundVolume = Math.Clamp(rule.SoundVolume, 0.0, 1.0),
@@ -7563,6 +7568,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
             var card = new IntelOverlayHostileCard
             {
+                IsThreatTracked = true,
                 Name = names[i],
                 CharacterId = _characterIdByName.TryGetValue(names[i], out var characterId) && characterId > 0
                     ? characterId
@@ -7577,6 +7583,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 ApplyCachedIntelIdentityData(card);
             }
 
+            RegisterThreatChip(card);
             result.Add(card);
         }
 

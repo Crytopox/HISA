@@ -14,6 +14,34 @@ public sealed class IntelOverlayHostileCard : System.ComponentModel.INotifyPrope
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 
+    private static readonly Avalonia.Media.IBrush PendingThreatBrush =
+        new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#3A4558"));
+    private string _threatChipText = string.Empty;
+    private Avalonia.Media.IBrush _threatChipBrush = PendingThreatBrush;
+    private string _threatChipTooltip = string.Empty;
+
+    /// <summary>Reported hostile (not a killmail victim): gets a threat chip once the tracker knows them.</summary>
+    public bool IsThreatTracked { get; init; }
+
+    /// <summary>Compact score next to the portrait: number, "…" while profiling, ★ for watchlisted pilots.</summary>
+    public string ThreatChipText => _threatChipText;
+    public Avalonia.Media.IBrush ThreatChipBrush => _threatChipBrush;
+    public string ThreatChipTooltip => _threatChipTooltip;
+    public bool HasThreatChip => _threatChipText.Length > 0;
+
+    public void SetThreatChip(string text, Avalonia.Media.IBrush? brush, string tooltip)
+    {
+        brush ??= PendingThreatBrush;
+        if (_threatChipText == text && ReferenceEquals(_threatChipBrush, brush) && _threatChipTooltip == tooltip) return;
+        _threatChipText = text;
+        _threatChipBrush = brush;
+        _threatChipTooltip = tooltip;
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatChipText)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatChipBrush)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatChipTooltip)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HasThreatChip)));
+    }
+
     public required string Name
     {
         get => _name;

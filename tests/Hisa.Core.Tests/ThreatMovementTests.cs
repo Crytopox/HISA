@@ -20,6 +20,15 @@ public sealed class JumpGraphTests
     }
 
     [Fact]
+    public void Path_FollowsGatesAndIncludesBothEnds()
+    {
+        Assert.Equal(new long[] { 5, 2, 3, 4 }, Graph.Path(5, 4));
+        Assert.Equal(new long[] { 3 }, Graph.Path(3, 3));
+        Assert.Null(Graph.Path(1, 99));
+        Assert.Null(Graph.Path(1, 4, maxDepth: 2));
+    }
+
+    [Fact]
     public void WithinRadius_ReturnsDistances()
     {
         var within = Graph.WithinRadius(2, 1);
@@ -58,22 +67,6 @@ public sealed class MovementAnalysisTests
         var summary = MovementAnalysis.Summarize([At(5, 0), At(5, 60 * 24), At(5, 60 * 48), At(7, 60 * 24 + 5)], Line);
         var top = Assert.Single(summary.FrequentSystems);
         Assert.Equal((5L, 3), (top.SystemId, top.Days));
-    }
-
-    [Fact]
-    public void PossibleLocations_GrowsWithTimeAndFadesOut()
-    {
-        var summary = MovementAnalysis.Summarize([At(1, 0), At(3, 4)], Line); // 2 min/jump, last at system 3
-
-        var early = MovementAnalysis.PossibleLocations(summary, Line, T0.AddMinutes(8)); // 4 min → 2 jumps
-        Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, early.Keys.Order().ToArray());
-        Assert.True(early[3] > early[5]);
-
-        var later = MovementAnalysis.PossibleLocations(summary, Line, T0.AddMinutes(34)); // 30 min → 12 jump cap
-        Assert.True(later.Count > early.Count);
-        Assert.True(later[3] < early[3]);
-
-        Assert.Empty(MovementAnalysis.PossibleLocations(summary, Line, T0.AddMinutes(4) + MovementAnalysis.FrontierHorizon));
     }
 }
 

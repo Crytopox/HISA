@@ -35,14 +35,24 @@ public sealed partial class MainWindowViewModel
 
     public IReadOnlyDictionary<long, SystemThreatSummary> IntelThreatByNodeIdForView => _intelThreatByNodeId;
 
+    private const string ThreatAlertSeededKey = "ThreatIntel.WatchlistAlertSeeded";
+    private static readonly TimeSpan PendingThreatAlertWindow = TimeSpan.FromMinutes(3);
     private IReadOnlyList<ThreatTrailPoint>? _threatTrail;
-    private IReadOnlyDictionary<long, double>? _threatPossibleLocations;
+    private string _threatTrailLabel = string.Empty;
+    private IThreatWatchlist? _threatWatchlist;
+    private readonly List<WeakReference<IntelOverlayHostileCard>> _threatChipCards = [];
+    private readonly Dictionary<string, DateTime> _pendingThreatAlerts = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Trail of the pilot or group focused in the Threat Tracker, oldest first.</summary>
     public IReadOnlyList<ThreatTrailPoint>? ThreatTrailForView => _threatTrail;
 
-    /// <summary>Where the focused pilot or group could be now, with a 0–1 confidence per system.</summary>
-    public IReadOnlyDictionary<long, double>? ThreatPossibleLocationsForView => _threatPossibleLocations;
+    /// <summary>Name drawn at the end of the focused trail.</summary>
+    public string ThreatTrailLabelForView => _threatTrailLabel;
+
+    public IThreatWatchlist? ThreatWatchlist => _threatWatchlist;
+
+    /// <summary>Raised when the Threat Tracker asks to open the watchlist editor.</summary>
+    public event EventHandler? ThreatWatchlistEditorRequested;
 
     /// <summary>Raised when the tracker mode changes, so the window can show/hide the pop-out.</summary>
     public event EventHandler? ThreatTrackerModeChanged;
@@ -140,11 +150,14 @@ public sealed partial class MainWindowViewModel
     public Task<WindowPlacementState?> GetThreatTrackerPlacementAsync() => _settingsService.GetAsync<WindowPlacementState>(ThreatTrackerPlacementKey);
     public Task SaveThreatTrackerPlacementAsync(WindowPlacementState placement) => _settingsService.SetAsync(ThreatTrackerPlacementKey, placement);
 
-    private void AttachThreatIntel(IHostileTracker hostileTracker, IPilotProfileService pilotProfileService)
+    private void AttachThreatIntel(IHostileTracker hostileTracker, IPilotProfileService pilotProfileService, IThreatWatchlist? watchlist)
     {
         _hostileTracker = hostileTracker;
         _pilotProfileService = pilotProfileService;
+        _threatWatchlist = watchlist;
         _hostileTracker.Changed += (_, _) => QueueThreatTrackerRefresh();
+        _hostileTracker.SightingRecorded += (_, hostile) => OnThreatSightingRecorded(hostile);
+        if (watchlist is not null) watchlist.Changed += (_, _) => QueueThreatTrackerRefresh();
         ThreatTracker.ShipNameResolver = typeId => _intelFeed.GetShipTypeName(typeId);
         ThreatTracker.PreferencesChanged += async (_, _) =>
         {
@@ -154,6 +167,19 @@ public sealed partial class MainWindowViewModel
         ThreatTracker.RowExpanded += async (_, row) => await LoadThreatRowCompanionsAsync(row);
         ThreatTracker.GroupExpanded += async (_, group) => await LoadThreatGroupStagingAsync(group);
         ThreatTracker.TrailFocusChanged += (_, _) => RebuildThreatTrailForView();
+        ThreatTracker.WatchlistEditorRequested += (_, _) => ThreatWatchlistEditorRequested?.Invoke(this, EventArgs.Empty);
+        ThreatTracker.WatchlistRequested += async (_, request) =>
+        {
+            if (request.Mode is { } mode)
+            {
+                await AddToWatchlistAsync(request.Row.Name, request.Row.CharacterId, mode,
+                    mode == ThreatWatchMode.Priority ? request.Row.Watch?.Label ?? string.Empty : string.Empty);
+            }
+            else
+            {
+                await RemoveFromWatchlistAsync(request.Row.Name);
+            }
+        };
     }
 
     private async Task InitializeThreatTrackerAsync()
@@ -200,6 +226,7 @@ public sealed partial class MainWindowViewModel
             ThreatTracker.TrailFocusKey = null;
             RebuildIntelThreatForView();
             RebuildThreatTrailForView();
+            ApplyThreatChips();
             return;
         }
 
@@ -207,6 +234,7 @@ public sealed partial class MainWindowViewModel
         {
             var hostiles = _hostileTracker.GetActiveHostiles(TimeSpan.FromMinutes(ThreatTracker.WindowMinutes)) ?? [];
             var jumps = ComputeJumpsFromCharacters();
+            ThreatTracker.CurrentMapFilter = BuildCurrentMapFilter();
             ThreatTracker.Update(hostiles, jumps, now);
             foreach (var row in ThreatTracker.Rows)
             {
@@ -224,40 +252,292 @@ public sealed partial class MainWindowViewModel
 
         RebuildIntelThreatForView();
         RebuildThreatTrailForView();
+        ApplyThreatChips();
+        FlushPendingThreatAlerts();
+    }
+
+    /// <summary>Systems of the open map for the "Map" filter; null in universe views (everything matches).</summary>
+    private Func<long, bool>? BuildCurrentMapFilter()
+    {
+        if (SelectedViewMode != MapViewMode.Region || CurrentGraph is not { Nodes.Count: > 0 } graph) return null;
+        var ids = graph.Nodes.Select(n => n.Id).ToHashSet();
+        return ids.Contains;
+    }
+
+    /// <summary>Called when the open map changes, so the "Map" filter follows it.</summary>
+    private void OnThreatMapViewChanged()
+    {
+        if (ThreatTracker.MaxJumps == ThreatTrackerViewModel.CurrentMapJumps) QueueThreatTrackerRefresh();
     }
 
     /// <summary>Pushes the focused pilot/group trail and possible-location frontier to the map.</summary>
     private void RebuildThreatTrailForView()
     {
         IReadOnlyList<HostileSighting> sightings = [];
-        MovementSummary? movement = null;
+        var label = string.Empty;
         var key = ThreatTracker.TrailFocusKey;
         if (_hostileTracker is not null && _threatIntelEnabled && _threatTrackerMode != ThreatTrackerMode.Hidden && key is not null)
         {
             if (key.StartsWith("p:", StringComparison.Ordinal) && _hostileTracker.GetHostile(key[2..]) is { } hostile)
             {
                 sightings = hostile.RecentSightings.OrderBy(s => s.TimestampUtc).ToList();
-                movement = hostile.Movement;
+                label = hostile.Name;
             }
             else if (key.StartsWith("g:", StringComparison.Ordinal) && long.TryParse(key[2..], out var groupKey) &&
                      (_hostileTracker.GetGroups() ?? []).FirstOrDefault(g => g.Key == groupKey) is { } group)
             {
                 sightings = group.Trail;
-                movement = group.Movement;
+                label = group.Name;
             }
         }
 
-        var trail = sightings.Count == 0 ? null : sightings.Select(s => new ThreatTrailPoint(s.SystemId, s.TimestampUtc)).ToList();
-        var graph = _hostileTracker?.JumpGraph;
-        var possible = movement is null || graph is null
-            ? null
-            : MovementAnalysis.PossibleLocations(movement, graph, DateTime.UtcNow);
-        if (possible is { Count: 0 }) possible = null;
-        if (trail is null && possible is null && _threatTrail is null && _threatPossibleLocations is null) return;
+        var trail = sightings.Count == 0 ? null : ExpandTrailAlongGates(sightings, _hostileTracker?.JumpGraph);
+        if (trail is null && _threatTrail is null) return;
+        if (trail is not null && _threatTrail is not null && trail.SequenceEqual(_threatTrail) && label == _threatTrailLabel) return;
         _threatTrail = trail;
-        _threatPossibleLocations = possible;
+        _threatTrailLabel = label;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatTrailLabelForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatTrailForView)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatPossibleLocationsForView)));
+    }
+
+    /// <summary>
+    /// Sighted systems become numbered stops; the gate route between consecutive stops is filled in with pass-through
+    /// points so the map draws the real path instead of a straight line across the map.
+    /// </summary>
+    internal static List<ThreatTrailPoint> ExpandTrailAlongGates(IReadOnlyList<HostileSighting> sightings, JumpGraph? graph)
+    {
+        var stops = new List<HostileSighting>();
+        foreach (var s in sightings.OrderBy(s => s.TimestampUtc))
+        {
+            if (stops.Count > 0 && stops[^1].SystemId == s.SystemId)
+            {
+                stops[^1] = s;
+                continue;
+            }
+
+            stops.Add(s);
+        }
+
+        var points = new List<ThreatTrailPoint>();
+        for (var i = 0; i < stops.Count; i++)
+        {
+            if (i > 0 && graph?.Path(stops[i - 1].SystemId, stops[i].SystemId, 25) is { Count: > 2 } route)
+            {
+                foreach (var through in route.Skip(1).Take(route.Count - 2))
+                {
+                    points.Add(new ThreatTrailPoint(through, stops[i].TimestampUtc) { IsStop = false });
+                }
+            }
+
+            points.Add(new ThreatTrailPoint(stops[i].SystemId, stops[i].TimestampUtc) { IsStop = true, StopNumber = i + 1 });
+        }
+
+        return points;
+    }
+
+    // ---- intel chips
+
+    private void RegisterThreatChip(IntelOverlayHostileCard card)
+    {
+        lock (_threatChipCards)
+        {
+            if (_threatChipCards.Count > 400) _threatChipCards.RemoveAll(w => !w.TryGetTarget(out _));
+            _threatChipCards.Add(new WeakReference<IntelOverlayHostileCard>(card));
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) ApplyThreatChip(card);
+    }
+
+    private void ApplyThreatChips()
+    {
+        List<IntelOverlayHostileCard> cards;
+        lock (_threatChipCards)
+        {
+            _threatChipCards.RemoveAll(w => !w.TryGetTarget(out _));
+            cards = _threatChipCards.Select(w => w.TryGetTarget(out var c) ? c : null).OfType<IntelOverlayHostileCard>().ToList();
+        }
+
+        if (cards.Count == 0) return;
+        var lookup = (_hostileTracker?.GetActiveHostiles(TimeSpan.FromHours(24)) ?? [])
+            .GroupBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (var card in cards) ApplyThreatChip(card, lookup);
+    }
+
+    private void ApplyThreatChip(IntelOverlayHostileCard card, IReadOnlyDictionary<string, TrackedHostile>? lookup = null)
+    {
+        if (!card.IsThreatTracked || _hostileTracker is null || !_threatIntelEnabled)
+        {
+            card.SetThreatChip(string.Empty, null, string.Empty);
+            return;
+        }
+
+        var hostile = lookup is not null
+            ? lookup.GetValueOrDefault(card.Name)
+            : _hostileTracker.GetHostile(card.Name);
+        var watch = hostile?.Watch ?? _threatWatchlist?.Find(card.Name, card.CharacterId);
+        if (watch?.Mode == ThreatWatchMode.Ignore || (hostile is null && watch is null))
+        {
+            card.SetThreatChip(string.Empty, null, string.Empty);
+            return;
+        }
+
+        var star = watch is not null ? "★" : string.Empty;
+        var watchText = watch is null ? string.Empty : $"★ Watchlist{(watch.Label.Length > 0 ? $": {watch.Label}" : string.Empty)}";
+        if (hostile?.Profile is not { } profile)
+        {
+            card.SetThreatChip($"{star}…", null, watch is null ? "Profiling…" : $"{watchText} · profiling…");
+            return;
+        }
+
+        var lines = new List<string> { $"Threat {profile.Score} · {profile.Level}" };
+        if (watchText.Length > 0) lines.Add(watchText);
+        var tags = string.Join(", ", ThreatClassifier.Ordered(profile.Archetypes).Take(3).Select(ThreatClassifier.Describe));
+        if (tags.Length > 0) lines.Add(tags);
+        if (hostile.CynoSuspect is { } suspect) lines.Add($"Possible cyno for {suspect.LinkedTo}");
+        lines.AddRange(profile.Reasons.Where(r => r.StartsWith("  ", StringComparison.Ordinal)).Select(r => r.Trim()).Take(3));
+        card.SetThreatChip($"{star}{profile.Score}", ThreatChipBrush(profile.Level), string.Join("\n", lines));
+    }
+
+    private static readonly Dictionary<ThreatLevel, Avalonia.Media.IBrush> ThreatChipBrushes = new()
+    {
+        [ThreatLevel.Critical] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#E0245E")),
+        [ThreatLevel.High] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#F2622E")),
+        [ThreatLevel.Medium] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#E8C547")),
+        [ThreatLevel.Low] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#5FB88A"))
+    };
+
+    private static Avalonia.Media.IBrush? ThreatChipBrush(ThreatLevel level) => ThreatChipBrushes.GetValueOrDefault(level);
+
+    // ---- threat sighting alerts
+
+    private void OnThreatSightingRecorded(TrackedHostile hostile)
+    {
+        if (!_threatIntelEnabled) return;
+        if (hostile.Profile is null && hostile.Watch is null)
+        {
+            // Score-based rules need the profile: retry for a few minutes once it lands.
+            lock (_pendingThreatAlerts)
+            {
+                _pendingThreatAlerts[hostile.Name] = DateTime.UtcNow;
+            }
+
+            return;
+        }
+
+        RaiseThreatSightingAlert(hostile);
+    }
+
+    private void FlushPendingThreatAlerts()
+    {
+        if (_hostileTracker is null) return;
+        var ready = new List<TrackedHostile>();
+        lock (_pendingThreatAlerts)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var (name, seenUtc) in _pendingThreatAlerts.ToList())
+            {
+                if (now - seenUtc > PendingThreatAlertWindow)
+                {
+                    _pendingThreatAlerts.Remove(name);
+                }
+                else if (_hostileTracker.GetHostile(name) is { Profile: not null } hostile)
+                {
+                    _pendingThreatAlerts.Remove(name);
+                    ready.Add(hostile);
+                }
+            }
+        }
+
+        foreach (var hostile in ready) RaiseThreatSightingAlert(hostile);
+    }
+
+    private void RaiseThreatSightingAlert(TrackedHostile hostile)
+    {
+        var last = hostile.LastSighting;
+        var watch = hostile.Watch is { Mode: ThreatWatchMode.Priority } w ? w : null;
+        var parts = new List<string>();
+        if (last.ReportedCount > 1) parts.Add($"with ~{last.ReportedCount} pilots");
+        if (last.Source == HostileSightingSource.Killmail) parts.Add(last.IsVictim ? "died on a killmail" : "on a killmail");
+        if (last.ShipTypeId is { } ship && _intelFeed.GetShipTypeName(ship) is { Length: > 0 } shipName) parts.Add(shipName);
+        if (hostile.CynoSuspect is { } suspect) parts.Add($"possible cyno for {suspect.LinkedTo}");
+        if (hostile.Profile is { } profile)
+        {
+            var tags = string.Join(", ", ThreatClassifier.Ordered(profile.Archetypes).Take(2).Select(ThreatClassifier.Describe));
+            if (tags.Length > 0) parts.Add(tags);
+        }
+
+        EvaluateAlertRules(new AlertSourceEvent
+        {
+            EventType = AlertEventType.ThreatSighting,
+            TimestampUtc = last.TimestampUtc,
+            SolarSystemId = last.SystemId,
+            RegionId = ResolveRegionId(last.SystemId),
+            DedupeKey = $"threat:{hostile.CharacterId?.ToString() ?? hostile.Name}:{last.ReportKey}",
+            Summary = parts.Count == 0 ? $"Seen in {last.SystemName}" : string.Join(" · ", parts),
+            SystemName = last.SystemName,
+            ThreatPilotName = hostile.Name,
+            ThreatCharacterId = hostile.CharacterId,
+            ThreatScore = hostile.Profile?.Score ?? 0,
+            ThreatLevel = hostile.Profile?.Level ?? ThreatLevel.Unknown,
+            ThreatWatchlisted = watch is not null,
+            ThreatLabel = watch?.Label
+        });
+    }
+
+    /// <summary>Adds a "Watchlist pilot seen" rule once, so the watchlist alerts out of the box.</summary>
+    private async Task SeedThreatAlertRuleAsync()
+    {
+        if (await _settingsService.GetAsync<bool?>(ThreatAlertSeededKey) == true) return;
+        if (_alertRules.All(r => r.EventType != AlertEventType.ThreatSighting))
+        {
+            var rules = _alertRules.ToList();
+            rules.Add(new AlertRule
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = "Watchlist pilot seen",
+                Enabled = true,
+                EventType = AlertEventType.ThreatSighting,
+                ScopeMode = AlertLocationScopeMode.Global,
+                ThreatIncludeWatchlist = true,
+                ThreatMinimumScore = 0,
+                CooldownSeconds = 60,
+                Actions = [AlertActionType.ShowPopup, AlertActionType.PlaySound]
+            });
+            _alertRules = rules;
+            await _settingsService.SetAsync(AlertRulesKey, rules);
+        }
+
+        await _settingsService.SetAsync(ThreatAlertSeededKey, true);
+    }
+
+    // ---- watchlist editing
+
+    public IReadOnlyList<ThreatWatchEntry> GetWatchlistSnapshot() =>
+        (_threatWatchlist?.Entries ?? []).Select(e => new ThreatWatchEntry
+        {
+            Name = e.Name, CharacterId = e.CharacterId, Label = e.Label, Note = e.Note, Mode = e.Mode
+        }).ToList();
+
+    public async Task SaveWatchlistAsync(IReadOnlyList<ThreatWatchEntry> entries)
+    {
+        if (_threatWatchlist is null) return;
+        await _threatWatchlist.SaveAsync(entries);
+        QueueThreatTrackerRefresh();
+    }
+
+    public async Task AddToWatchlistAsync(string name, long? characterId, ThreatWatchMode mode, string label = "")
+    {
+        if (_threatWatchlist is null || string.IsNullOrWhiteSpace(name)) return;
+        var entries = GetWatchlistSnapshot().Where(e => !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        entries.Add(new ThreatWatchEntry { Name = name.Trim(), CharacterId = characterId, Mode = mode, Label = label });
+        await SaveWatchlistAsync(entries);
+    }
+
+    public async Task RemoveFromWatchlistAsync(string name)
+    {
+        if (_threatWatchlist is null) return;
+        await SaveWatchlistAsync(GetWatchlistSnapshot().Where(e => !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList());
     }
 
     /// <summary>Max pilot threat per system that currently shows intel on the map.</summary>

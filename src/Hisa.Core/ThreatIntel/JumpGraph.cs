@@ -70,6 +70,43 @@ public sealed class JumpGraph
         return null;
     }
 
+    /// <summary>
+    /// Shortest stargate route from <paramref name="from"/> to <paramref name="to"/>, both ends included, or null when
+    /// unreachable within <paramref name="maxDepth"/> jumps.
+    /// </summary>
+    public IReadOnlyList<long>? Path(long from, long to, int maxDepth = DefaultMaxDepth)
+    {
+        if (from == to) return [from];
+        if (!_adjacency.ContainsKey(from) || !_adjacency.ContainsKey(to)) return null;
+        var previous = new Dictionary<long, long> { [from] = from };
+        var frontier = new List<long> { from };
+        for (var depth = 1; depth <= maxDepth && frontier.Count > 0; depth++)
+        {
+            var next = new List<long>();
+            foreach (var node in frontier)
+            {
+                foreach (var neighbour in _adjacency[node])
+                {
+                    if (!previous.TryAdd(neighbour, node)) continue;
+                    if (neighbour == to)
+                    {
+                        var route = new List<long> { to };
+                        for (var step = node; step != from; step = previous[step]) route.Add(step);
+                        route.Add(from);
+                        route.Reverse();
+                        return route;
+                    }
+
+                    next.Add(neighbour);
+                }
+            }
+
+            frontier = next;
+        }
+
+        return null;
+    }
+
     /// <summary>Every system within <paramref name="radius"/> hops of <paramref name="origin"/>, with its distance.</summary>
     public Dictionary<long, int> WithinRadius(long origin, int radius)
     {

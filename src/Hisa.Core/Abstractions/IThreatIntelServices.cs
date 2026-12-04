@@ -31,14 +31,35 @@ public interface IPilotProfileService
     /// <summary>Queues the pilot for profiling; returns immediately. Higher priority runs first.</summary>
     void RequestProfile(long characterId, string name, int priority = 0);
 
-    /// <summary>Recomputes a score with live context (e.g. sightings nearby) without refetching.</summary>
-    ThreatScoreResult Rescore(PilotThreatProfile profile, int recentLocalSightings, DateTime nowUtc);
+    /// <summary>Recomputes the score with live context (group seen with them, corroboration, watchlist) without refetching.</summary>
+    ThreatScoreResult Rescore(PilotThreatProfile profile, Hisa.Core.ThreatIntel.ThreatSituation situation, DateTime nowUtc);
+}
+
+/// <summary>Pilots the user listed by hand: priority targets (FCs, droppers) and names to ignore.</summary>
+public interface IThreatWatchlist
+{
+    /// <summary>Raised after the list changes (any thread).</summary>
+    event EventHandler? Changed;
+
+    IReadOnlyList<ThreatWatchEntry> Entries { get; }
+
+    /// <summary>Entry matching the character id, or the name (case-insensitive) when the id is unknown.</summary>
+    ThreatWatchEntry? Find(string? name, long? characterId);
+
+    Task LoadAsync(CancellationToken cancellationToken = default);
+    Task SaveAsync(IReadOnlyList<ThreatWatchEntry> entries, CancellationToken cancellationToken = default);
+
+    /// <summary>Records the id seen for a watchlisted name, so killmails (which carry ids) match too.</summary>
+    void LearnCharacterId(string name, long characterId);
 }
 
 public interface IHostileTracker
 {
     /// <summary>Raised on a background thread after sightings or profiles change.</summary>
     event EventHandler? Changed;
+
+    /// <summary>Raised on a background thread for each pilot in a newly recorded intel line or killmail.</summary>
+    event EventHandler<TrackedHostile>? SightingRecorded;
 
     IReadOnlyList<TrackedHostile> GetActiveHostiles(TimeSpan window);
     TrackedHostile? GetHostile(string name);

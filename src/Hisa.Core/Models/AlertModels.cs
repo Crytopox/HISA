@@ -8,7 +8,8 @@ public enum AlertEventType
     IncursionSpawn = 3,
     StormSpawn = 4,
     IntelTextMatch = 5,
-    MiningSiteReady = 6
+    MiningSiteReady = 6,
+    ThreatSighting = 7
 }
 
 public enum AlertLocationScopeMode
@@ -50,6 +51,9 @@ public sealed class AlertRule
     // regex matching is opt-in so ordinary phrases stay simple and safe.
     public string TextPattern { get; init; } = string.Empty;
     public bool UseRegex { get; init; } = false;
+    // Used only by ThreatSighting rules: alert for watchlisted pilots, and/or any pilot at or above a score (0 = off).
+    public bool ThreatIncludeWatchlist { get; init; } = true;
+    public int ThreatMinimumScore { get; init; } = 0;
     public int CooldownSeconds { get; init; } = 0;
     public string SoundFile { get; init; } = "default-alert.wav";
     public double SoundVolume { get; init; } = 1.0;
@@ -80,6 +84,12 @@ public sealed class AlertSourceEvent
     public int? StormWeakSystemCount { get; init; }
     public HubWormholeConnection? HubWormholeConnection { get; init; }
     public IncursionInfo? Incursion { get; init; }
+    public string? ThreatPilotName { get; init; }
+    public long? ThreatCharacterId { get; init; }
+    public int ThreatScore { get; init; }
+    public ThreatLevel ThreatLevel { get; init; }
+    public bool ThreatWatchlisted { get; init; }
+    public string? ThreatLabel { get; init; }
 }
 
 public sealed class AlertTriggered

@@ -214,7 +214,8 @@ public static class ZkillParsing
         if (id <= 0 || !root.TryGetProperty("victim", out var victim)) return null;
 
         var isLoss = Long(victim, "character_id") == characterId;
-        int? pilotShip = isLoss ? NullableInt(victim, "ship_type_id") : null;
+        var victimShip = NullableInt(victim, "ship_type_id");
+        int? pilotShip = isLoss ? victimShip : null;
         var attackerGroups = new List<int>();
         var others = new List<long>();
         var attackerCount = 0;
@@ -264,7 +265,9 @@ public static class ZkillParsing
             OtherAttackerCharacterIds = isLoss ? [] : others,
             VictimFitCyno = fittedGroups.Contains(CynoGroupId),
             VictimFitCovertCyno = fitted.Contains(CovertCynoTypeId),
-            VictimFitExploration = fittedGroups.Contains(ScanProbeLauncherGroupId) && fittedGroups.Contains(DataMinerGroupId)
+            VictimFitExploration = fittedGroups.Contains(ScanProbeLauncherGroupId) && fittedGroups.Contains(DataMinerGroupId),
+            VictimShipTypeId = victimShip,
+            VictimShipGroupId = victimShip is { } v ? shipGroupOfType(v) : null
         };
     }
 
