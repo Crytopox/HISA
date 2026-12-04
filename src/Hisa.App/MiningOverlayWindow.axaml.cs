@@ -16,6 +16,7 @@ public partial class MiningOverlayWindow : Window
     public static MiningOverlayWindow? Current { get; private set; }
 
     private bool _isApplyingWindowPlacement;
+    private WindowPlacementState? _lastWindowPlacement;
     private bool _isRestoringInitialPlacement = true;
     private bool _positionResetRequested;
     private MainWindowViewModel? _subscribedVm;
@@ -254,9 +255,40 @@ public partial class MiningOverlayWindow : Window
             return;
         }
 
+        WindowPlacementState? placement;
+        try
+        {
+            placement = PlatformImpl is null ? null : CaptureWindowPlacement();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown can dispose the platform window before Closing runs; fall back to the last captured placement.
+            placement = null;
+        }
+
+        placement ??= _lastWindowPlacement;
+        if (placement is null)
+        {
+            return;
+        }
+
+        _lastWindowPlacement = placement;
+
+        if (waitForCompletion)
+        {
+            vm.SaveMiningOverlayWindowPlacementAsync(placement).GetAwaiter().GetResult();
+        }
+        else
+        {
+            _ = vm.SaveMiningOverlayWindowPlacementAsync(placement);
+        }
+    }
+
+    private WindowPlacementState CaptureWindowPlacement()
+    {
         var screen = Screens.ScreenFromWindow(this);
         var mainWindow = GetMainWindow();
-        var placement = new WindowPlacementState
+        return new WindowPlacementState
         {
             Width = ClientSize.Width,
             Height = ClientSize.Height,
@@ -272,15 +304,6 @@ public partial class MiningOverlayWindow : Window
             MainWindowOffsetX = mainWindow is null ? null : Position.X - mainWindow.Position.X,
             MainWindowOffsetY = mainWindow is null ? null : Position.Y - mainWindow.Position.Y
         };
-
-        if (waitForCompletion)
-        {
-            vm.SaveMiningOverlayWindowPlacementAsync(placement).GetAwaiter().GetResult();
-        }
-        else
-        {
-            _ = vm.SaveMiningOverlayWindowPlacementAsync(placement);
-        }
     }
 
     private Screen? TryFindSavedScreen(WindowPlacementState placement)
