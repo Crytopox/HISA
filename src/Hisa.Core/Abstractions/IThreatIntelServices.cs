@@ -10,6 +10,8 @@ public interface IHostileSightingStore
     Task<IReadOnlyList<HostileSighting>> GetCharacterSightingsAsync(long characterId, int limit, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<(long CharacterId, int Count)>> GetCompanionsAsync(long characterId, DateTime sinceUtc, int limit, CancellationToken cancellationToken = default);
     Task<int> PruneAsync(DateTime olderThanUtc, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<HostileCoSighting>> GetCoSightingsAmongAsync(IReadOnlyCollection<long> characterIds, DateTime sinceUtc, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<HostileSighting>> GetSightingsForCharactersAsync(IReadOnlyCollection<long> characterIds, DateTime sinceUtc, int limit, CancellationToken cancellationToken = default);
 
     Task<PilotThreatProfile?> GetProfileAsync(long characterId, CancellationToken cancellationToken = default);
     Task SaveProfileAsync(PilotThreatProfile profile, CancellationToken cancellationToken = default);
@@ -42,4 +44,13 @@ public interface IHostileTracker
     TrackedHostile? GetHostile(string name);
     Task<IReadOnlyList<HostileSighting>> GetHistoryAsync(long characterId, int limit, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HostileCompanion>> GetCompanionsAsync(long characterId, int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>Stargate graph used for movement estimates (empty until loaded).</summary>
+    Hisa.Core.ThreatIntel.JumpGraph JumpGraph { get; }
+
+    /// <summary>Groups inferred from co-sightings among currently active hostiles (recomputed in the background).</summary>
+    IReadOnlyList<HostileGroupView> GetGroups();
+
+    /// <summary>Movement over the whole retention window, including frequently visited (likely staging) systems.</summary>
+    Task<Hisa.Core.ThreatIntel.MovementSummary> GetLongTermMovementAsync(IReadOnlyCollection<long> characterIds, CancellationToken cancellationToken = default);
 }

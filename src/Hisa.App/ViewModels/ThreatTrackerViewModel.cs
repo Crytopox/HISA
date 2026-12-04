@@ -28,8 +28,12 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     private int _maxJumps;
     private bool _alwaysOnTop = true;
     private string _emptyText = "No hostiles reported yet.";
+    private bool _showGroups;
+    private string? _trailFocusKey;
+    private readonly Dictionary<long, ThreatTrackerGroupRow> _groupsByKey = [];
 
     public ObservableCollection<ThreatTrackerRow> Rows { get; } = [];
+    public ObservableCollection<ThreatTrackerGroupRow> Groups { get; } = [];
     public Func<int, string?>? ShipNameResolver { get; set; }
 
     public static IReadOnlyList<int> WindowOptions { get; } = [15, 30, 60, 180, 720, 1440];
@@ -39,6 +43,48 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PreferencesChanged;
     public event EventHandler<long>? SystemNavigationRequested;
+    /// <summary>Raised when the pilot or group whose trail is drawn on the map changes.</summary>
+    public event EventHandler? TrailFocusChanged;
+    /// <summary>Raised when a group row opens, so the owner can load long-term movement lazily.</summary>
+    public event EventHandler<ThreatTrackerGroupRow>? GroupExpanded;
+
+    /// <summary>Pilots tab (false) or Groups tab (true).</summary>
+    public bool ShowGroups
+    {
+        get => _showGroups;
+        set
+        {
+            if (!Set(ref _showGroups, value)) return;
+            OnPropertyChanged(nameof(ShowPilots));
+            OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(EmptyText));
+            OnPropertyChanged(nameof(Summary));
+            PreferencesChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public bool ShowPilots
+    {
+        get => !_showGroups;
+        set => ShowGroups = !value;
+    }
+
+    /// <summary>"p:&lt;name&gt;" for a pilot, "g:&lt;key&gt;" for a group, or null when no trail is shown.</summary>
+    public string? TrailFocusKey
+    {
+        get => _trailFocusKey;
+        set
+        {
+            if (!Set(ref _trailFocusKey, value)) return;
+            foreach (var row in Rows) row.NotifyTrailChanged();
+            foreach (var group in Groups) group.NotifyTrailChanged();
+            TrailFocusChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    internal void ToggleTrail(string key) => TrailFocusKey = _trailFocusKey == key ? null : key;
+    internal void OnGroupExpanded(ThreatTrackerGroupRow row) => GroupExpanded?.Invoke(this, row);
+    internal void RequestNavigate(long systemId) => SystemNavigationRequested?.Invoke(this, systemId);
 
     public int MinimumScore
     {
@@ -67,15 +113,58 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
 
     public string EmptyText
     {
-        get => _emptyText;
+        get => _showGroups
+            ? "No groups yet. Pilots become a group once they are reported together or share a killmail."
+            : _emptyText;
         private set => Set(ref _emptyText, value);
     }
 
-    public bool IsEmpty => Rows.Count == 0;
+    public bool IsEmpty => _showGroups ? Groups.Count == 0 : Rows.Count == 0;
 
-    public string Summary => Rows.Count == 0
-        ? "No active hostiles"
-        : $"{Rows.Count} hostile{(Rows.Count == 1 ? "" : "s")} · top {Rows.Max(r => r.Score)}";
+    public string Summary => _showGroups
+        ? Groups.Count == 0 ? "No groups" : $"{Groups.Count} group{(Groups.Count == 1 ? "" : "s")} · largest ~{Groups.Max(g => g.EstimatedSize)}"
+        : Rows.Count == 0
+            ? "No active hostiles"
+            : $"{Rows.Count} hostile{(Rows.Count == 1 ? "" : "s")} · top {Rows.Max(r => r.Score)}";
+
+    /// <summary>Replaces the group list; keeps row objects (and expansion state) stable by group key.</summary>
+    public void UpdateGroups(IReadOnlyList<HostileGroupView> groups, IReadOnlyDictionary<long, int> jumpsBySystemId, DateTime nowUtc)
+    {
+        var visible = new List<ThreatTrackerGroupRow>();
+        foreach (var group in groups)
+        {
+            int? jumps = jumpsBySystemId.TryGetValue(group.LastSighting.SystemId, out var j) ? j : null;
+            if (_maxJumps > 0 && (jumps is null || jumps > _maxJumps)) continue;
+            if (group.MaxScore < _minimumScore) continue;
+            if (!_groupsByKey.TryGetValue(group.Key, out var row))
+            {
+                _groupsByKey[group.Key] = row = new ThreatTrackerGroupRow(this, group.Key);
+            }
+
+            row.Update(group, jumps, nowUtc);
+            visible.Add(row);
+        }
+
+        for (var i = Groups.Count - 1; i >= 0; i--)
+        {
+            if (!visible.Contains(Groups[i])) Groups.RemoveAt(i);
+        }
+
+        for (var i = 0; i < visible.Count; i++)
+        {
+            var current = Groups.IndexOf(visible[i]);
+            if (current < 0) Groups.Insert(i, visible[i]);
+            else if (current != i) Groups.Move(current, i);
+        }
+
+        foreach (var stale in _groupsByKey.Keys.Where(k => groups.All(g => g.Key != k)).ToList())
+        {
+            _groupsByKey.Remove(stale);
+        }
+
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(Summary));
+    }
 
     public void LoadPreferences(ThreatTrackerPreferences preferences)
     {
@@ -83,6 +172,9 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         _windowMinutes = Math.Clamp(preferences.WindowMinutes, 5, 1440);
         _maxJumps = Math.Clamp(preferences.MaxJumps, 0, 50);
         _alwaysOnTop = preferences.AlwaysOnTop;
+        _showGroups = preferences.ShowGroups;
+        OnPropertyChanged(nameof(ShowGroups));
+        OnPropertyChanged(nameof(ShowPilots));
         OnPropertyChanged(nameof(MinimumScore));
         OnPropertyChanged(nameof(WindowMinutes));
         OnPropertyChanged(nameof(MaxJumps));
@@ -94,7 +186,8 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         MinimumScore = _minimumScore,
         WindowMinutes = _windowMinutes,
         MaxJumps = _maxJumps,
-        AlwaysOnTop = _alwaysOnTop
+        AlwaysOnTop = _alwaysOnTop,
+        ShowGroups = _showGroups
     };
 
     /// <summary>Replaces the list with the tracker's current view; keeps row objects (and expansion state) stable.</summary>
@@ -108,6 +201,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     public void RefreshAges(DateTime nowUtc)
     {
         foreach (var row in Rows) row.RefreshAge(nowUtc);
+        foreach (var group in Groups) group.RefreshAge(nowUtc);
     }
 
     internal void RequestNavigate(ThreatTrackerRow row) => SystemNavigationRequested?.Invoke(this, row.LastSystemId);
@@ -179,6 +273,7 @@ public sealed class ThreatTrackerPreferences
     public int WindowMinutes { get; set; } = 60;
     public int MaxJumps { get; set; }
     public bool AlwaysOnTop { get; set; } = true;
+    public bool ShowGroups { get; set; }
 }
 
 public sealed class ThreatTrackerTag
@@ -248,6 +343,31 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public string AgeText => Profile?.BirthdayUtc is { } b ? $"Character age {(int)(DateTime.UtcNow - b).TotalDays:N0} days" : string.Empty;
     public IReadOnlyList<double> ActivityBars { get; private set; } = [];
     public IReadOnlyList<ThreatTrackerSighting> Sightings { get; private set; } = [];
+    public string MovementText => _hostile?.Movement?.Describe() ?? string.Empty;
+    public bool HasMovement => _hostile?.Movement is { Legs.Count: > 0 };
+    public string TrailKey => $"p:{Name}";
+    public bool IsTrailShown => _owner.TrailFocusKey == TrailKey;
+    public string TrailButtonText => IsTrailShown ? "Hide trail" : "Show trail";
+    public bool IsInGroup => _hostile?.GroupKey is not null;
+
+    private string _stagingText = string.Empty;
+
+    /// <summary>Systems seen on several days over the retention window; loaded when the row opens.</summary>
+    public string StagingText
+    {
+        get => _stagingText;
+        set { if (_stagingText != value) { _stagingText = value; Changed(); Changed(nameof(HasStaging)); } }
+    }
+
+    public bool HasStaging => !string.IsNullOrEmpty(_stagingText);
+
+    public void ToggleTrail() => _owner.ToggleTrail(TrailKey);
+
+    internal void NotifyTrailChanged()
+    {
+        Changed(nameof(IsTrailShown));
+        Changed(nameof(TrailButtonText));
+    }
 
     public IReadOnlyList<HostileCompanion> Companions
     {
@@ -333,6 +453,9 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         _ => Color.Parse("#566175")
     };
 
+    internal static IBrush TagBrushFor(ThreatArchetype archetype) => TagBrush(archetype);
+    internal static string FormatAge(TimeSpan age) => ReportAge(age);
+
     private static IBrush TagBrush(ThreatArchetype archetype) => archetype switch
     {
         ThreatArchetype.HotDropper or ThreatArchetype.BlackOps or ThreatArchetype.Capital or ThreatArchetype.CynoAlt
@@ -347,6 +470,121 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         : age.TotalHours < 1 ? $"{(int)age.TotalMinutes}m"
         : age.TotalDays < 1 ? $"{(int)age.TotalHours}h"
         : $"{(int)age.TotalDays}d";
+
+    private void Changed([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>An inferred group of hostiles flying together.</summary>
+public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
+{
+    private readonly ThreatTrackerViewModel _owner;
+    private HostileGroupView? _group;
+    private bool _isExpanded;
+    private string _age = string.Empty;
+    private string _membership = string.Empty;
+    private string _stagingText = string.Empty;
+
+    public ThreatTrackerGroupRow(ThreatTrackerViewModel owner, long key)
+    {
+        _owner = owner;
+        Key = key;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public long Key { get; }
+    public HostileGroupView? Group => _group;
+    public string Name => _group?.Name ?? string.Empty;
+    public int EstimatedSize => _group?.EstimatedSize ?? 0;
+    public int Score => _group?.MaxScore ?? 0;
+    public string ScoreText => _group is null || _group.Level == ThreatLevel.Unknown ? "…" : Score.ToString(CultureInfo.InvariantCulture);
+    public IBrush ScoreBrush => new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown));
+    public string SizeText => _group is null ? string.Empty
+        : $"~{_group.EstimatedSize} pilots · {_group.ActiveMembers.Count} tracked · cohesion {_group.Cohesion:0.#}";
+    public long LastSystemId => _group?.LastSighting.SystemId ?? 0;
+    public string LastSystemName => _group?.LastSighting.SystemName ?? string.Empty;
+    public int? Jumps { get; private set; }
+    public string JumpsText => Jumps is { } j ? $"{j}j" : string.Empty;
+    public string DoctrineText { get; private set; } = string.Empty;
+    public string MembersText { get; private set; } = string.Empty;
+    public string MovementText => _group?.Movement.Describe() ?? string.Empty;
+    public IReadOnlyList<ThreatTrackerTag> Tags { get; private set; } = [];
+    public IReadOnlyList<ThreatTrackerSighting> Sightings { get; private set; } = [];
+    public string TrailKey => $"g:{Key}";
+    public bool IsTrailShown => _owner.TrailFocusKey == TrailKey;
+    public string TrailButtonText => IsTrailShown ? "Hide trail" : "Show trail";
+
+    public string Age
+    {
+        get => _age;
+        private set { if (_age != value) { _age = value; Changed(); } }
+    }
+
+    /// <summary>Dominant corp/alliance tickers, resolved by the owner.</summary>
+    public string Membership
+    {
+        get => _membership;
+        set { if (_membership != value) { _membership = value; Changed(); } }
+    }
+
+    public string StagingText
+    {
+        get => _stagingText;
+        set { if (_stagingText != value) { _stagingText = value; Changed(); Changed(nameof(HasStaging)); } }
+    }
+
+    public bool HasStaging => !string.IsNullOrEmpty(_stagingText);
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value) return;
+            _isExpanded = value;
+            Changed();
+            if (value) _owner.OnGroupExpanded(this);
+        }
+    }
+
+    public void ToggleTrail() => _owner.ToggleTrail(TrailKey);
+    public void NavigateToSystem() => _owner.RequestNavigate(LastSystemId);
+
+    internal void NotifyTrailChanged()
+    {
+        Changed(nameof(IsTrailShown));
+        Changed(nameof(TrailButtonText));
+    }
+
+    internal void Update(HostileGroupView group, int? jumps, DateTime nowUtc)
+    {
+        _group = group;
+        Jumps = jumps;
+        DoctrineText = group.Doctrine.Count == 0 ? "—"
+            : string.Join(", ", group.Doctrine.Select(d => $"{_owner.ShipNameResolver?.Invoke(d.ShipTypeId) ?? $"#{d.ShipTypeId}"} ×{d.Count}"));
+        var tracked = group.ActiveMembers.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        MembersText = string.Join(", ", group.ActiveMembers.Take(12).Select(m => m.Profile is { } p ? $"{m.Name} ({p.Score})" : m.Name)
+            .Concat(group.AllMembers.Where(m => !tracked.Contains(m.Name)).Take(6).Select(m => m.Name)));
+        Tags = ThreatClassifier.Ordered(group.Archetypes).Take(4)
+            .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), Background = ThreatTrackerRow.TagBrushFor(a) })
+            .ToList();
+        Sightings = group.Trail.AsEnumerable().Reverse().Take(8).Select(s => new ThreatTrackerSighting
+        {
+            Age = ThreatTrackerRow.FormatAge(nowUtc - s.TimestampUtc),
+            SystemName = s.SystemName,
+            Detail = s.Source == HostileSightingSource.Killmail
+                ? $"killmail, {s.ReportedCount} involved"
+                : s.ReportedCount > 1 ? $"intel, {s.ReportedCount} reported" : "intel"
+        }).ToList();
+        Age = ThreatTrackerRow.FormatAge(nowUtc - group.LastSighting.TimestampUtc);
+        Changed(string.Empty);
+    }
+
+    internal void RefreshAge(DateTime nowUtc)
+    {
+        if (_group is not null) Age = ThreatTrackerRow.FormatAge(nowUtc - _group.LastSighting.TimestampUtc);
+    }
 
     private void Changed([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
