@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Hisa.App"
+        x:Class="Hisa.App.ThreatWatchlistWindow"
+        x:DataType="vm:ThreatWatchlistEditor"
+        Title="Threat watchlist" Width="560" Height="520" MinWidth="420" MinHeight="300"
+        WindowStartupLocation="CenterOwner" Background="#101722">
+  <Window.Styles>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="#8FA4C0" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12" RowSpacing="8">
+    <TextBlock Grid.Row="0" Classes="hint"
+               Text="Priority pilots (known FCs, droppers, anyone you care about) always show as at least High threat with a ★, are recorded from any killmail, and trigger the 'Threat sighting' alert rule. Ignored names are never profiled or scored: use it for common words that happen to be character names, or friendlies." />
+
+    <Grid Grid.Row="1" ColumnDefinitions="2*,1.4*,Auto,Auto" ColumnSpacing="6">
+      <TextBox x:Name="NewNameBox" Watermark="Character name" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
+      <TextBox Grid.Column="1" Watermark="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
+      <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding NewMode}" MinWidth="96" FontSize="11" />
+      <Button Grid.Column="3" Content="Add" Click="OnAddClicked" IsDefault="False" />
+    </Grid>
+
+    <Border Grid.Row="2" BorderBrush="#263346" BorderThickness="1" CornerRadius="4">
+      <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Entries}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThreatWatchlistEditorRow">
+                <Border BorderBrush="#1E2A3B" BorderThickness="0,0,0,1" Padding="8,5">
+                  <Grid ColumnDefinitions="Auto,1.6*,1.2*,2*,Auto" ColumnSpacing="6">
+                    <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding Mode}" MinWidth="92" FontSize="11" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" Foreground="#E1EBF7" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding IdText}" Foreground="#6F84A1" FontSize="9" />
+                    </StackPanel>
+                    <TextBox Grid.Column="2" Watermark="Label" Text="{Binding Label}" />
+                    <TextBox Grid.Column="3" Watermark="Note" Text="{Binding Note}" />
+                    <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" Background="Transparent" Foreground="#C98A8A"
+                            Click="OnRemoveClicked" ToolTip.Tip="Remove" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Text="No pilots yet. Add a name above, or right-click a pilot in the Threat Tracker." Classes="hint"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" IsVisible="{Binding IsEmpty}" />
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Cancel" Click="OnCancelClicked" />
+      <Button Content="Save" Click="OnSaveClicked" Background="#24476E" Foreground="#E1EBF7" />
+    </StackPanel>
+  </Grid>
+</Window>

@@ -290,6 +290,39 @@ public sealed class AlertRuleEngineTests
         });
     }
 
+    [Theory]
+    [InlineData(true, 0, true, 10, true)]   // watchlisted pilot, watchlist rule
+    [InlineData(true, 0, false, 80, false)] // high score but rule only wants watchlist
+    [InlineData(false, 60, false, 70, true)] // score rule met
+    [InlineData(false, 60, false, 40, false)] // score rule not met
+    [InlineData(false, 60, true, 10, false)] // watchlisted, but rule ignores watchlist
+    public void Evaluate_ThreatSighting_MatchesWatchlistOrScore(bool includeWatchlist, int minimumScore, bool watchlisted, int score, bool expected)
+    {
+        var request = new AlertEvaluationRequest
+        {
+            Rules =
+            [
+                new AlertRule
+                {
+                    Id = "threat", Name = "Threat", EventType = AlertEventType.ThreatSighting,
+                    ThreatIncludeWatchlist = includeWatchlist, ThreatMinimumScore = minimumScore
+                }
+            ],
+            SourceEvent = new AlertSourceEvent
+            {
+                EventType = AlertEventType.ThreatSighting, TimestampUtc = DateTime.UtcNow, SolarSystemId = 30000142,
+                DedupeKey = $"threat:{includeWatchlist}:{minimumScore}:{watchlisted}:{score}",
+                ThreatPilotName = "Some FC", ThreatScore = score, ThreatWatchlisted = watchlisted
+            },
+            Graph = null,
+            CharacterLocationsByCharacterId = new Dictionary<int, long>()
+        };
+
+        var result = new AlertRuleEngine(new DijkstraRouteDistanceService()).Evaluate(request);
+
+        Assert.Equal(expected, result.Count == 1);
+    }
+
     private static AlertEvaluationRequest CreateIntelRequest(string dedupeKey)
     {
         return new AlertEvaluationRequest

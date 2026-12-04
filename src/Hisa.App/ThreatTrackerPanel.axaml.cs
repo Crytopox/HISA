@@ -61,6 +61,24 @@ public partial class ThreatTrackerPanel : UserControl
     private void OnShowSystemClicked(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.NavigateToSystem();
+        e.Handled = true;
+    }
+
+    private void OnWatchlistClicked(object? sender, RoutedEventArgs e) => (DataContext as ThreatTrackerViewModel)?.OpenWatchlistEditor();
+
+    private void OnRowWatchPriorityClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.AddToWatchlist();
+    }
+
+    private void OnRowWatchRemoveClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.RemoveFromWatchlist();
+    }
+
+    private void OnRowWatchIgnoreClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.IgnoreName();
     }
 
     private void OnTrailClicked(object? sender, RoutedEventArgs e)
@@ -80,6 +98,7 @@ public partial class ThreatTrackerPanel : UserControl
     private void OnGroupShowSystemClicked(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.NavigateToSystem();
+        e.Handled = true;
     }
 
     private void OnGroupTrailClicked(object? sender, RoutedEventArgs e)

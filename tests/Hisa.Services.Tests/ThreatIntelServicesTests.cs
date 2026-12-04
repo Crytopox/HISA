@@ -278,19 +278,94 @@ public sealed class HostileTrackerServiceTests : IDisposable
         Assert.Empty(_tracker.GetActiveHostiles(TimeSpan.FromHours(1)));
     }
 
+    private static IntelChatReport KillmailWith(long killmailId, params IntelKillmailAttacker[] attackers) => new()
+    {
+        DedupeKey = $"km{killmailId}", TimestampUtc = DateTime.UtcNow, ChannelName = "zKillboard", ReporterName = "zKillboard",
+        MessageText = "Killmail", SourceFilePath = "z", Systems = ["Jita"], ShipClasses = [], ReportedShipNames = [],
+        ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [],
+        Killmail = new IntelKillmailDetails { KillmailId = killmailId, Attackers = [.. attackers] }
+    };
+
+    private HostileTrackerService TrackerWith(FakeWatchlist watchlist)
+    {
+        var tracker = new HostileTrackerService(new FakeIntelFeed(), _profiles, _store, null!, new FakeNamesClient(),
+            new FakeSettings(), NullLogger<HostileTrackerService>.Instance, watchlist: watchlist);
+        tracker.SetSystemIdsForTests(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Jita"] = 30000142 });
+        return tracker;
+    }
+
+    [Fact]
+    public async Task Killmail_WithWatchlistedAttacker_IsRecordedEvenWhenUntracked()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(new ThreatWatchEntry { Name = "Big FC", CharacterId = 500, Label = "FC" }));
+        var raised = new List<TrackedHostile>();
+        tracker.SightingRecorded += (_, h) => raised.Add(h);
+
+        await tracker.RecordAsync(KillmailWith(1, new IntelKillmailAttacker { CharacterId = 500, Name = "Big FC" },
+            new IntelKillmailAttacker { CharacterId = 501, Name = "Wingman" }), CancellationToken.None);
+
+        var fc = tracker.GetHostile("Big FC");
+        Assert.NotNull(fc);
+        Assert.Equal("FC", fc.Watch?.Label);
+        Assert.Contains(500L, _profiles.Requested);
+        Assert.Equal(2, tracker.GetActiveHostiles(TimeSpan.FromHours(1)).Count);
+        Assert.Contains(raised, h => h.Name == "Big FC" && h.Watch is not null);
+    }
+
+    [Fact]
+    public async Task IgnoredName_IsNeverTracked()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(new ThreatWatchEntry { Name = "Ready", Mode = ThreatWatchMode.Ignore }));
+
+        await tracker.RecordAsync(Intel("r1", ("Ready", 7), ("Pilot B", 8)), CancellationToken.None);
+
+        Assert.Null(tracker.GetHostile("Ready"));
+        Assert.NotNull(tracker.GetHostile("Pilot B"));
+    }
+
+    [Fact]
+    public async Task SightingRecorded_FiresOncePerPilot()
+    {
+        var raised = new List<string>();
+        _tracker.SightingRecorded += (_, h) => raised.Add(h.Name);
+
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7), ("Pilot B", 8)), CancellationToken.None);
+
+        Assert.Equal(new[] { "Pilot A", "Pilot B" }, raised.Order().ToArray());
+    }
+
     public void Dispose()
     {
         _store.Dispose();
         try { File.Delete(_path); } catch (IOException) { }
     }
 
+    private sealed class FakeWatchlist(params ThreatWatchEntry[] entries) : IThreatWatchlist
+    {
+        public event EventHandler? Changed { add { } remove { } }
+        public IReadOnlyList<ThreatWatchEntry> Entries { get; } = entries;
+        public ThreatWatchEntry? Find(string? name, long? characterId) =>
+            Entries.FirstOrDefault(e => (characterId is not null && e.CharacterId == characterId)
+                                        || string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+        public Task LoadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SaveAsync(IReadOnlyList<ThreatWatchEntry> entries, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void LearnCharacterId(string name, long characterId) { }
+    }
+
     private sealed class FakeProfiles : IPilotProfileService
     {
         public List<long> Requested { get; } = [];
         public event EventHandler<PilotThreatProfile>? ProfileUpdated { add { } remove { } }
-        public PilotThreatProfile? GetCached(long characterId) => null;
+        public Dictionary<long, PilotThreatProfile> Profiles { get; } = [];
+        public ThreatSituation? LastSituation { get; private set; }
+        public PilotThreatProfile? GetCached(long characterId) => Profiles.GetValueOrDefault(characterId);
         public void RequestProfile(long characterId, string name, int priority = 0) => Requested.Add(characterId);
-        public ThreatScoreResult Rescore(PilotThreatProfile profile, int recentLocalSightings, DateTime nowUtc) => new(0, 0, ThreatLevel.Low, []);
+        public ThreatScoreResult Rescore(PilotThreatProfile profile, ThreatSituation situation, DateTime nowUtc)
+        {
+            LastSituation = situation;
+            var capability = new ThreatScoreResult(profile.CapabilityScore, profile.Confidence, ThreatScoreCalculator.LevelFor(profile.CapabilityScore), []);
+            return ThreatScoreCalculator.ApplySituation(capability, profile.Archetypes, profile.RecentKillTimesUtc, situation, nowUtc);
+        }
     }
 
     private sealed class FakeIntelFeed : IIntelFeed

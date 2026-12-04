@@ -91,10 +91,16 @@
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type vm:IntelOverlayHostileCard}" x:DataType="vm:IntelOverlayHostileCard">
                       <Button Classes="compact" Click="OnPilotClicked" ToolTip.Tip="{Binding TooltipText}" Margin="0,0,3,0" Padding="1,0" Background="#192537">
-                        <Grid Width="18" Height="18">
-                          <Image Source="{Binding PortraitBitmap}" Width="18" Height="18" IsVisible="{Binding HasPortraitBitmap}" />
-                          <TextBlock Text="{Binding PortraitFallbackText}" Foreground="#91A7C4" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Border CornerRadius="3" Background="{Binding ThreatChipBrush}" MinWidth="16" Height="13" Padding="2,0" VerticalAlignment="Center"
+                                  IsVisible="{Binding HasThreatChip}" ToolTip.Tip="{Binding ThreatChipTooltip}">
+                            <TextBlock Text="{Binding ThreatChipText}" FontSize="8" FontWeight="Bold" Foreground="#0B111A" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                          <Grid Width="18" Height="18">
+                            <Image Source="{Binding PortraitBitmap}" Width="18" Height="18" IsVisible="{Binding HasPortraitBitmap}" />
+                            <TextBlock Text="{Binding PortraitFallbackText}" Foreground="#91A7C4" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
+                          </Grid>
+                        </StackPanel>
                       </Button>
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type vm:IntelHistoryOverflowToken}" x:DataType="vm:IntelHistoryOverflowToken">

@@ -32,7 +32,8 @@ public partial class AlertsSettingsWindow : Window
             new AlertChoice<AlertEventType>(AlertEventType.HubWormholeSpawn, "Thera/Turnur Spawn"),
             new AlertChoice<AlertEventType>(AlertEventType.IncursionSpawn, "Incursion Spawn"),
             new AlertChoice<AlertEventType>(AlertEventType.StormSpawn, "Storm Moved"),
-            new AlertChoice<AlertEventType>(AlertEventType.MiningSiteReady, "Mining site ready / check")
+            new AlertChoice<AlertEventType>(AlertEventType.MiningSiteReady, "Mining site ready / check"),
+            new AlertChoice<AlertEventType>(AlertEventType.ThreatSighting, "Threat sighting (watchlist / score)")
         };
         ScopeModeComboBox.ItemsSource = new[]
         {
@@ -161,6 +162,8 @@ public partial class AlertsSettingsWindow : Window
         ShowClearIntelReportsCheckBox.IsChecked = rule.ShowClearIntelReports;
         TextPatternTextBox.Text = rule.TextPattern;
         UseRegexCheckBox.IsChecked = rule.UseRegex;
+        ThreatWatchlistCheckBox.IsChecked = rule.ThreatIncludeWatchlist;
+        ThreatMinimumScoreTextBox.Text = rule.ThreatMinimumScore.ToString();
         CooldownSecondsTextBox.Text = rule.CooldownSeconds.ToString();
         SoundFileComboBox.Text = string.IsNullOrWhiteSpace(rule.SoundFile) ? "default-alert.wav" : rule.SoundFile;
         var volumePercent = Math.Clamp((int)Math.Round(rule.SoundVolume * 100.0), 0, 100);
@@ -289,6 +292,8 @@ public partial class AlertsSettingsWindow : Window
             ShowClearIntelReports = ShowClearIntelReportsCheckBox.IsChecked == true,
             TextPattern = TextPatternTextBox.Text?.Trim() ?? string.Empty,
             UseRegex = UseRegexCheckBox.IsChecked == true,
+            ThreatIncludeWatchlist = ThreatWatchlistCheckBox.IsChecked == true,
+            ThreatMinimumScore = int.TryParse(ThreatMinimumScoreTextBox.Text, out var minScore) ? Math.Clamp(minScore, 0, 100) : 0,
             CooldownSeconds = cooldown,
             SoundFile = string.IsNullOrWhiteSpace(SoundFileComboBox.Text) ? "default-alert.wav" : SoundFileComboBox.Text.Trim(),
             SoundVolume = volumePercent / 100.0,
@@ -514,6 +519,7 @@ public partial class AlertsSettingsWindow : Window
         DistanceModeComboBox.IsEnabled = usesCharacterDistance;
         ShowClearIntelReportsCheckBox.IsVisible = eventType is AlertEventType.IntelReport or AlertEventType.IntelTextMatch;
         IntelTextMatchPanel.IsVisible = eventType == AlertEventType.IntelTextMatch;
+        ThreatSightingPanel.IsVisible = eventType == AlertEventType.ThreatSighting;
         SoundFileComboBox.IsEnabled = soundEnabled;
         SoundVolumeTextBox.IsEnabled = soundEnabled;
         SoundVolumeSlider.IsEnabled = soundEnabled;

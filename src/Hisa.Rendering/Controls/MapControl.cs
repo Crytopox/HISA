@@ -401,8 +401,8 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowThreatBadges), true);
     public static readonly StyledProperty<IReadOnlyList<ThreatTrailPoint>?> ThreatTrailProperty =
         AvaloniaProperty.Register<MapControl, IReadOnlyList<ThreatTrailPoint>?>(nameof(ThreatTrail));
-    public static readonly StyledProperty<IReadOnlyDictionary<long, double>?> ThreatPossibleLocationsProperty =
-        AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, double>?>(nameof(ThreatPossibleLocations));
+    public static readonly StyledProperty<string?> ThreatTrailLabelProperty =
+        AvaloniaProperty.Register<MapControl, string?>(nameof(ThreatTrailLabel));
     public static readonly StyledProperty<HostileColorSettings> HostileColorSettingsProperty =
         AvaloniaProperty.Register<MapControl, HostileColorSettings>(nameof(HostileColorSettings), new HostileColorSettings());
     public static readonly StyledProperty<bool> ShowInfoBoxCharacterPresenceProperty =
@@ -1178,11 +1178,11 @@ public sealed partial class MapControl : Control
         set => SetValue(ThreatTrailProperty, value);
     }
 
-    /// <summary>System id → 0–1 confidence that the focused hostile is there now.</summary>
-    public IReadOnlyDictionary<long, double>? ThreatPossibleLocations
+    /// <summary>Pilot or group name drawn at the last stop of <see cref="ThreatTrail"/>.</summary>
+    public string? ThreatTrailLabel
     {
-        get => GetValue(ThreatPossibleLocationsProperty);
-        set => SetValue(ThreatPossibleLocationsProperty, value);
+        get => GetValue(ThreatTrailLabelProperty);
+        set => SetValue(ThreatTrailLabelProperty, value);
     }
 
     public HostileColorSettings HostileColorSettings
@@ -1306,7 +1306,7 @@ public sealed partial class MapControl : Control
             IntelThreatByNodeIdProperty,
             ShowThreatBadgesProperty,
             ThreatTrailProperty,
-            ThreatPossibleLocationsProperty,
+            ThreatTrailLabelProperty,
             HostileColorSettingsProperty,
             ShowInfoBoxCharacterPresenceProperty,
             CharacterPresenceHoverMaxNamesProperty,
@@ -3042,8 +3042,8 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        DrawThreatPossibleLocations(context, bounds);
-        DrawThreatTrail(context, bounds);
+        DrawThreatTrailLines(context, bounds);
+        List<(Point Center, double Radius, SystemThreatSummary Threat)>? threatBadges = ShowThreatBadges ? [] : null;
 
         var labelsDrawn = 0;
         Dictionary<long, double>? sovMarkerClearances = ShowSovCampaigns ? new() : null;
@@ -3124,7 +3124,8 @@ public sealed partial class MapControl : Control
                     IntelThreatByNodeId is not null &&
                     IntelThreatByNodeId.TryGetValue(node.Id, out var threat) && threat.Score > 0)
                 {
-                    DrawThreatBadge(context, p, radius, threat);
+                    // Drawn after labels (below) so a system name never covers the score.
+                    threatBadges?.Add((p, radius, threat));
                 }
             }
             if (ShowMissingConnectionMarkers &&
@@ -3307,6 +3308,16 @@ public sealed partial class MapControl : Control
             DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels && !UniverseWheelActive, labelBudget,
                 sovMarkerClearances, sovBadgeBounds, universeVisibleNodes);
         }
+
+        if (threatBadges is not null)
+        {
+            foreach (var (center, nodeRadius, threat) in threatBadges)
+            {
+                DrawThreatBadge(context, center, nodeRadius, threat);
+            }
+        }
+
+        DrawThreatTrailMarkers(context, bounds);
 
         if (!drawInteractive)
         {
@@ -7562,74 +7573,124 @@ public sealed partial class MapControl : Control
         _ => ParsedColors.Color("#8A96A8")
     };
 
-    /// <summary>Badge centre: on the ring's lower-right diagonal, clear of the orbit icons' start at 12 o'clock.</summary>
+    /// <summary>
+    /// Badge centre: left of the node, outside the intel ring and its orbit icons. System labels sit lower-right of
+    /// the node (<see cref="NodeLabelOffset"/>), so the left side is free.
+    /// </summary>
     internal static Point GetThreatBadgeCenter(Point nodeCenter, double nodeRadius)
     {
         var ringRadius = nodeRadius * 2.2;
-        var offset = (ringRadius + Math.Max(4.0, nodeRadius * 0.9)) * 0.7071;
-        return new Point(nodeCenter.X + offset, nodeCenter.Y + offset);
+        var iconHalf = Math.Clamp(nodeRadius * 3.1, 11.0, 33.0) / 2;
+        var offset = ringRadius + iconHalf + 6;
+        return new Point(nodeCenter.X - offset, nodeCenter.Y);
     }
 
     private static readonly Color ThreatTrailColor = ParsedColors.Color("#FF5A4E");
+    private static readonly Color ThreatTrailCasingColor = ParsedColors.Color("#0B111A");
 
-    private void DrawThreatPossibleLocations(DrawingContext context, Rect bounds)
-    {
-        var locations = ThreatPossibleLocations;
-        if (locations is null || locations.Count == 0) return;
-        var haloRadius = GetMapNodeRadius(false, false) * 2.6;
-        foreach (var (systemId, confidence) in locations)
-        {
-            if (confidence <= 0.02 || !_nodeIndexById.TryGetValue(systemId, out var index)) continue;
-            var p = _screenPositions[index];
-            if (!IsPointVisible(p, bounds, haloRadius)) continue;
-            var alpha = (byte)Math.Clamp(confidence * 110, 8, 110);
-            context.DrawEllipse(GetCachedBrush(Color.FromArgb(alpha, ThreatTrailColor.R, ThreatTrailColor.G, ThreatTrailColor.B)),
-                null, p, haloRadius, haloRadius);
-        }
-    }
-
-    private void DrawThreatTrail(DrawingContext context, Rect bounds)
+    /// <summary>Route lines between trail points, drawn under the nodes: dark casing, coloured core, age fade.</summary>
+    private void DrawThreatTrailLines(DrawingContext context, Rect bounds)
     {
         var trail = ThreatTrail;
         if (trail is null || trail.Count < 2) return;
+        var lastStop = Math.Max(1, trail.Max(t => t.StopNumber));
         var nodeRadius = GetMapNodeRadius(false, false);
-        var legs = new List<(Point From, Point To)>();
         for (var i = 1; i < trail.Count; i++)
         {
-            if (trail[i].SystemId == trail[i - 1].SystemId ||
-                !_nodeIndexById.TryGetValue(trail[i - 1].SystemId, out var fromIndex) ||
+            if (!_nodeIndexById.TryGetValue(trail[i - 1].SystemId, out var fromIndex) ||
                 !_nodeIndexById.TryGetValue(trail[i].SystemId, out var toIndex))
             {
                 continue;
             }
 
-            legs.Add((_screenPositions[fromIndex], _screenPositions[toIndex]));
-        }
-
-        for (var i = 0; i < legs.Count; i++)
-        {
-            var (from, to) = legs[i];
+            var from = _screenPositions[fromIndex];
+            var to = _screenPositions[toIndex];
             if (!IsSegmentPotentiallyVisible(from, to, bounds, 32)) continue;
-            // Newest leg is solid, older ones fade towards 25%.
-            var recency = legs.Count == 1 ? 1.0 : 0.25 + 0.75 * i / (legs.Count - 1.0);
-            var color = Color.FromArgb((byte)(235 * recency), ThreatTrailColor.R, ThreatTrailColor.G, ThreatTrailColor.B);
-            var pen = _penCache.Get(color, i == legs.Count - 1 ? 3.0 : 2.2);
+
+            // The leg into stop N fades with age: the newest leg is solid, the oldest ~30%.
+            var legStop = trail.Skip(i).FirstOrDefault(t => t.IsStop)?.StopNumber ?? lastStop;
+            var recency = lastStop <= 1 ? 1.0 : 0.3 + 0.7 * (legStop - 1) / (lastStop - 1.0);
+            var newest = legStop == lastStop;
+            var width = newest ? 3.4 : 2.6;
+            context.DrawLine(_penCache.Get(Color.FromArgb((byte)(200 * recency), ThreatTrailCasingColor.R, ThreatTrailCasingColor.G, ThreatTrailCasingColor.B), width + 3), from, to);
+            var core = Color.FromArgb((byte)(255 * recency), ThreatTrailColor.R, ThreatTrailColor.G, ThreatTrailColor.B);
+            var pen = _penCache.Get(core, width);
+            context.DrawLine(pen, from, to);
+
+            // Direction arrow at the middle of each gate hop that has room for it.
             var dx = to.X - from.X;
             var dy = to.Y - from.Y;
             var length = Math.Sqrt(dx * dx + dy * dy);
-            if (length < nodeRadius * 2.5) continue;
+            if (length < nodeRadius * 5) continue;
             var ux = dx / length;
             var uy = dy / length;
-            var start = new Point(from.X + ux * nodeRadius * 1.4, from.Y + uy * nodeRadius * 1.4);
-            var end = new Point(to.X - ux * nodeRadius * 1.6, to.Y - uy * nodeRadius * 1.6);
-            context.DrawLine(pen, start, end);
-            var head = Math.Clamp(nodeRadius * 1.3, 6, 12);
-            var left = new Point(end.X - ux * head - uy * head * 0.55, end.Y - uy * head + ux * head * 0.55);
-            var right = new Point(end.X - ux * head + uy * head * 0.55, end.Y - uy * head - ux * head * 0.55);
-            context.DrawLine(pen, end, left);
-            context.DrawLine(pen, end, right);
+            var tip = new Point(from.X + dx * 0.5 + ux * 5, from.Y + dy * 0.5 + uy * 5);
+            var head = Math.Clamp(nodeRadius * 1.4, 7, 12);
+            var left = new Point(tip.X - ux * head - uy * head * 0.6, tip.Y - uy * head + ux * head * 0.6);
+            var right = new Point(tip.X - ux * head + uy * head * 0.6, tip.Y - uy * head - ux * head * 0.6);
+            var geometry = new StreamGeometry();
+            using (var g = geometry.Open())
+            {
+                g.BeginFigure(tip, true);
+                g.LineTo(left);
+                g.LineTo(right);
+                g.EndFigure(true);
+            }
+
+            context.DrawGeometry(GetCachedBrush(core), _penCache.Get(ThreatTrailCasingColor, 1), geometry);
         }
     }
+
+    /// <summary>
+    /// Stop markers drawn above nodes and labels: small dots for systems passed through, numbered circles for reported
+    /// systems with how long ago, a hollow start and a filled, named last sighting.
+    /// </summary>
+    private void DrawThreatTrailMarkers(DrawingContext context, Rect bounds)
+    {
+        var trail = ThreatTrail;
+        if (trail is null || trail.Count == 0) return;
+        var now = DateTime.UtcNow;
+        var lastStop = trail.Max(t => t.StopNumber);
+        var casing = _penCache.Get(ThreatTrailCasingColor, 1.4);
+        var darkText = GetCachedBrush(ThreatTrailCasingColor);
+        var trailBrush = GetCachedBrush(ThreatTrailColor);
+        foreach (var point in trail)
+        {
+            if (!_nodeIndexById.TryGetValue(point.SystemId, out var index)) continue;
+            var p = _screenPositions[index];
+            if (!IsPointVisible(p, bounds, 40)) continue;
+            if (!point.IsStop)
+            {
+                context.DrawEllipse(trailBrush, casing, p, 2.6, 2.6);
+                continue;
+            }
+
+            var isLast = point.StopNumber == lastStop;
+            var isFirst = point.StopNumber == 1 && lastStop > 1;
+            var number = CreateMapText(point.StopNumber.ToString(CultureInfo.InvariantCulture), isLast ? 10 : 9,
+                isFirst ? trailBrush : darkText, FontWeight.Bold);
+            var radius = Math.Max(number.Width, number.Height) / 2 + (isLast ? 3.5 : 2.5);
+            // Sit above-left of the node so the system label (lower-right) stays readable.
+            var center = new Point(p.X - radius * 0.9, p.Y - radius * 1.2);
+            context.DrawEllipse(isFirst ? GetCachedBrush(ThreatTrailCasingColor) : trailBrush,
+                isFirst ? _penCache.Get(ThreatTrailColor, 1.8) : casing, center, radius, radius);
+            context.DrawText(number, new Point(center.X - number.Width / 2, center.Y - number.Height / 2));
+
+            var age = FormatTrailAge(now - point.TimestampUtc);
+            var caption = isLast && !string.IsNullOrWhiteSpace(ThreatTrailLabel) ? $"{ThreatTrailLabel} · {age}" : age;
+            var text = CreateMapText(caption, isLast ? 10 : 9, GetCachedBrush(ParsedColors.Color(isLast ? "#FFE1DE" : "#E3C9C6")),
+                isLast ? FontWeight.SemiBold : FontWeight.Normal);
+            var origin = new Point(center.X - radius - 3 - text.Width, center.Y - text.Height / 2);
+            var plate = new Rect(origin.X - 3, origin.Y - 1, text.Width + 6, text.Height + 2);
+            context.DrawRectangle(GetCachedBrush(Color.FromArgb(200, 11, 17, 26)), null, plate, 3, 3);
+            context.DrawText(text, origin);
+        }
+    }
+
+    private static string FormatTrailAge(TimeSpan age) => age.TotalMinutes < 1 ? "now"
+        : age.TotalHours < 1 ? $"{(int)age.TotalMinutes}m"
+        : age.TotalDays < 1 ? $"{(int)age.TotalHours}h{age.Minutes:00}"
+        : $"{(int)age.TotalDays}d";
 
     private void DrawThreatBadge(DrawingContext context, Point nodeCenter, double nodeRadius, SystemThreatSummary threat)
     {

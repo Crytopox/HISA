@@ -74,14 +74,17 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         _queueSignal.Release();
     }
 
-    public ThreatScoreResult Rescore(PilotThreatProfile profile, int recentLocalSightings, DateTime nowUtc) =>
-        ThreatScoreCalculator.Compute(new ThreatScoreInput(
+    public ThreatScoreResult Rescore(PilotThreatProfile profile, ThreatSituation situation, DateTime nowUtc)
+    {
+        var capability = ThreatScoreCalculator.Compute(new ThreatScoreInput(
             profile.Stats,
             new ThreatClassification { Archetypes = profile.Archetypes },
             profile.DeepAnalysisComplete,
             profile.DeepKillmailCount,
-            recentLocalSightings,
+            profile.RecentKillTimesUtc,
             nowUtc));
+        return ThreatScoreCalculator.ApplySituation(capability, profile.Archetypes, profile.RecentKillTimesUtc, situation, nowUtc);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -148,7 +151,9 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
             await PublishAsync(profile, cancellationToken);
         }
 
-        if (!deepWanted || (profile.DeepAnalysisComplete && now - profile.DeepFetchedUtc < DeepLifetime))
+        // Profiles from an older classifier are re-derived (killmails are cached, so this is mostly local work).
+        var current = profile.SchemaVersion >= PilotThreatProfile.CurrentSchemaVersion;
+        if (!deepWanted || (current && profile.DeepAnalysisComplete && now - profile.DeepFetchedUtc < DeepLifetime))
         {
             return;
         }
@@ -261,11 +266,16 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         DateTime? deepAt,
         DateTime statsFetchedUtc)
     {
+        var killTimes = summaries.Where(s => !s.IsLoss && s.TimeUtc > DateTime.MinValue)
+            .Select(s => s.TimeUtc).OrderByDescending(t => t).ToList();
         var score = ThreatScoreCalculator.Compute(new ThreatScoreInput(
-            stats, classification, deepDone, summaries.Count, 0, DateTime.UtcNow));
+            stats, classification, deepDone, summaries.Count, killTimes, DateTime.UtcNow));
         return new PilotThreatProfile
         {
+            SchemaVersion = PilotThreatProfile.CurrentSchemaVersion,
             CharacterId = characterId,
+            CapabilityScore = score.Score,
+            RecentKillTimesUtc = killTimes,
             Name = string.IsNullOrWhiteSpace(character?.Name) ? name : character!.Name,
             CorporationId = character?.CorporationId ?? 0,
             AllianceId = character?.AllianceId,
@@ -299,16 +309,10 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         };
     }
 
-    private static PilotThreatProfile Copy(PilotThreatProfile p, bool deepDone, DateTime deepAt) => new()
+    private static PilotThreatProfile Copy(PilotThreatProfile p, bool deepDone, DateTime deepAt) => p with
     {
-        CharacterId = p.CharacterId, Name = p.Name, CorporationId = p.CorporationId, AllianceId = p.AllianceId,
-        BirthdayUtc = p.BirthdayUtc, SecurityStatus = p.SecurityStatus, Archetypes = p.Archetypes, Score = p.Score,
-        Confidence = p.Confidence, Level = p.Level, Reasons = p.Reasons, Signals = p.Signals,
-        DeepKillmailCount = p.DeepKillmailCount, TopShips = p.TopShips, TopSystems = p.TopSystems,
-        ActivityByHour = p.ActivityByHour, KillsLast7Days = p.KillsLast7Days, KillsLast90Days = p.KillsLast90Days,
-        ShipsDestroyed = p.ShipsDestroyed, ShipsLost = p.ShipsLost, DangerRatio = p.DangerRatio, SoloRatio = p.SoloRatio,
-        MedianGangSize = p.MedianGangSize, CynoFitSeen = p.CynoFitSeen, BlackOpsDropShare = p.BlackOpsDropShare,
-        CapitalDropShare = p.CapitalDropShare, LastKillmailUtc = p.LastKillmailUtc, StatsFetchedUtc = p.StatsFetchedUtc,
-        DeepFetchedUtc = deepAt, DeepAnalysisComplete = deepDone, Stats = p.Stats
+        DeepAnalysisComplete = deepDone,
+        DeepFetchedUtc = deepAt,
+        SchemaVersion = PilotThreatProfile.CurrentSchemaVersion
     };
 }

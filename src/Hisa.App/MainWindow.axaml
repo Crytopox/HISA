@@ -488,7 +488,7 @@
                               IntelThreatByNodeId="{Binding IntelThreatByNodeIdForView}"
                               ShowThreatBadges="{Binding ShowThreatBadgesOnMap}"
                               ThreatTrail="{Binding ThreatTrailForView}"
-                              ThreatPossibleLocations="{Binding ThreatPossibleLocationsForView}"
+                              ThreatTrailLabel="{Binding ThreatTrailLabelForView}"
                               HostileColorSettings="{Binding HostileColorSettings}"
                               OverlaySovUpgradeFilterKeys="{Binding SelectedOverlaySovUpgradeKeys}"
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
@@ -1413,6 +1413,10 @@
                                         ToolTip.Tip="{Binding TooltipText}">
                                   <StackPanel Spacing="3">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
+                                      <Border CornerRadius="3" Background="{Binding ThreatChipBrush}" MinWidth="18" Height="16" Padding="3,0" VerticalAlignment="Center"
+                                              IsVisible="{Binding HasThreatChip}" ToolTip.Tip="{Binding ThreatChipTooltip}">
+                                        <TextBlock Text="{Binding ThreatChipText}" FontSize="10" FontWeight="Bold" Foreground="#0B111A" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                      </Border>
                                       <Button Width="30"
                                               Height="30"
                                               Padding="0"

@@ -230,6 +230,7 @@ public partial class MainWindow : Window
         vm.AlertTriggered += OnAlertTriggered;
         vm.CharacterSystemChanged += OnCharacterSystemChanged;
         vm.ThreatTrackerModeChanged += (_, _) => SyncThreatTrackerWindow();
+        vm.ThreatWatchlistEditorRequested += (_, _) => OpenThreatWatchlistWindow();
         vm.ThreatTracker.SystemNavigationRequested += (_, systemId) => OnAlertPopupSystemNavigationRequested(systemId);
         DockedThreatTracker.DockRequested += floating =>
         {
@@ -791,6 +792,34 @@ public partial class MainWindow : Window
                 DetailOne = $"Signatures: In {inSignature} | Out {outSignature}",
                 DetailTwo = $"Max ship size: {shipSize}",
                 DetailThree = expires,
+                TimestampLabel = timestampLabel
+            };
+        }
+
+        if (source.EventType == AlertEventType.ThreatSighting)
+        {
+            var accent = source.ThreatLevel switch
+            {
+                ThreatLevel.Critical => "#E0245E",
+                ThreatLevel.High => "#F2622E",
+                ThreatLevel.Medium => "#E8C547",
+                ThreatLevel.Low => "#5FB88A",
+                _ => "#8A96A8"
+            };
+            var label = string.IsNullOrWhiteSpace(source.ThreatLabel) ? string.Empty : $" ({source.ThreatLabel})";
+            return new EnvironmentalAlertPopupCard
+            {
+                SolarSystemId = source.SolarSystemId,
+                SystemName = systemName,
+                ConstellationName = constellationName,
+                RegionName = regionName,
+                CategoryLabel = source.ThreatWatchlisted ? "★ WATCHLIST PILOT" : "HIGH THREAT PILOT",
+                Headline = $"{source.ThreatPilotName}{label}",
+                AccentHex = accent,
+                AccentBackgroundHex = "#2A1C24",
+                DetailOne = source.ThreatScore > 0 ? $"Threat {source.ThreatScore} · {source.ThreatLevel}" : "Threat score pending",
+                DetailTwo = source.Summary,
+                DetailThree = $"{systemName} · {regionName}",
                 TimestampLabel = timestampLabel
             };
         }
@@ -2306,6 +2335,22 @@ public partial class MainWindow : Window
         Dispatcher.UIThread.Post(RestoreMiningOverlayOnStartup, DispatcherPriority.Background);
         if (_boundVm.ShouldRestoreIntelHistoryVisible) await ShowIntelHistoryAsync();
         SyncThreatTrackerWindow();
+    }
+
+    private ThreatWatchlistWindow? _threatWatchlistWindow;
+
+    private void OpenThreatWatchlistWindow()
+    {
+        if (_boundVm is null) return;
+        if (_threatWatchlistWindow is not null)
+        {
+            _threatWatchlistWindow.Activate();
+            return;
+        }
+
+        _threatWatchlistWindow = new ThreatWatchlistWindow(_boundVm);
+        _threatWatchlistWindow.Closed += (_, _) => _threatWatchlistWindow = null;
+        _threatWatchlistWindow.Show(this);
     }
 
     private async void SyncThreatTrackerWindow()

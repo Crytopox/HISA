@@ -46,17 +46,14 @@ public sealed class MovementSummary
 }
 
 /// <summary>
-/// Turns user-reported sightings into movement legs and a "where could they be now" estimate. Intel is sparse and
-/// noisy, so everything here is a guess with a confidence that decays with time since the last report.
+/// Turns user-reported sightings into movement legs, a typical travel pace and frequently visited systems. Intel is
+/// sparse and noisy, so paces and staging systems are estimates.
 /// </summary>
 public static class MovementAnalysis
 {
-    public const double DefaultMinutesPerJump = 1.5;
     private const double MinimumMinutesPerJump = 0.5;
     /// <summary>Legs slower than this are treated as gaps in reporting, not travel pace.</summary>
     private const double TravelLegCeilingMinutesPerJump = 8;
-    public static readonly TimeSpan FrontierHorizon = TimeSpan.FromMinutes(60);
-    private const int MaxFrontierRadius = 12;
 
     public static MovementSummary Summarize(IReadOnlyList<HostileSighting> sightings, JumpGraph graph)
     {
@@ -103,30 +100,5 @@ public static class MovementAnalysis
             LastSeenUtc = last.TimestampUtc,
             FrequentSystems = frequent
         };
-    }
-
-    /// <summary>
-    /// Systems the pilot/group could have reached since the last sighting, each with a 0–1 confidence. Closer systems
-    /// score higher; the whole estimate fades out over <see cref="FrontierHorizon"/>.
-    /// </summary>
-    public static Dictionary<long, double> PossibleLocations(MovementSummary movement, JumpGraph graph, DateTime nowUtc)
-    {
-        var result = new Dictionary<long, double>();
-        if (movement.LastSystemId == 0) return result;
-        var elapsed = nowUtc - movement.LastSeenUtc;
-        if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
-        if (elapsed >= FrontierHorizon) return result;
-
-        var pace = Math.Max(MinimumMinutesPerJump, movement.TypicalMinutesPerJump ?? DefaultMinutesPerJump);
-        var radius = (int)Math.Clamp(Math.Floor(elapsed.TotalMinutes / pace), 0, MaxFrontierRadius);
-        var fade = 1.0 - elapsed.TotalMinutes / FrontierHorizon.TotalMinutes;
-        foreach (var (systemId, hops) in graph.WithinRadius(movement.LastSystemId, radius))
-        {
-            // Spread belief over the reachable area: the last system keeps the most, the edge the least.
-            var spread = radius == 0 ? 1.0 : 1.0 - 0.75 * hops / (double)radius;
-            result[systemId] = Math.Round(fade * spread, 3);
-        }
-
-        return result;
     }
 }

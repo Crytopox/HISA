@@ -121,6 +121,16 @@
               </Grid>
             </Border>
 
+            <Border x:Name="ThreatSightingPanel" Padding="10" CornerRadius="8" BorderBrush="#2A3C58" BorderThickness="1" Background="#101927">
+              <Grid ColumnDefinitions="Auto,Auto,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="5">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Threat sighting" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <CheckBox Grid.Row="0" Grid.Column="1" x:Name="ThreatWatchlistCheckBox" Content="Watchlist pilots" Foreground="#DDE7F8"/>
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="or score ≥" Foreground="#9DB8D8" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="0" Grid.Column="3" x:Name="ThreatMinimumScoreTextBox" Width="60" HorizontalAlignment="Left" Watermark="0 = off"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="4" Text="Fires when a watchlisted pilot, or any pilot at or above the score, is reported in intel or seen on a killmail. Manage the watchlist in the Threat Tracker." Foreground="#718BAF" FontSize="10" TextWrapping="Wrap"/>
+              </Grid>
+            </Border>
+
             <Border Padding="10" CornerRadius="8" BorderBrush="#2A3C58" BorderThickness="1" Background="#101927">
               <StackPanel Spacing="7">
                 <TextBlock Text="Notification" Foreground="#EAF2FF" FontWeight="SemiBold"/>

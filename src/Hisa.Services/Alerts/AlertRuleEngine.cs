@@ -163,7 +163,12 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
     {
         if (rule.EventType == source.EventType)
         {
-            return rule.EventType != AlertEventType.IntelTextMatch || MatchesTextPattern(rule, source.Summary);
+            return rule.EventType switch
+            {
+                AlertEventType.IntelTextMatch => MatchesTextPattern(rule, source.Summary),
+                AlertEventType.ThreatSighting => MatchesThreat(rule, source),
+                _ => true
+            };
         }
 
         // Text-match rules participate in the same decision as normal Intel rules,
@@ -172,6 +177,10 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
                rule.EventType == AlertEventType.IntelTextMatch &&
                MatchesTextPattern(rule, source.Summary);
     }
+
+    private static bool MatchesThreat(AlertRule rule, AlertSourceEvent source) =>
+        (rule.ThreatIncludeWatchlist && source.ThreatWatchlisted)
+        || (rule.ThreatMinimumScore > 0 && source.ThreatScore >= rule.ThreatMinimumScore);
 
     private static bool MatchesTextPattern(AlertRule rule, string text)
     {

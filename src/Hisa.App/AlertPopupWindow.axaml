@@ -137,6 +137,10 @@
                       <DataTemplate>
                         <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="3,2" Margin="0,0,0,2" ToolTip.Tip="{Binding TooltipText}">
                           <StackPanel Orientation="Horizontal" Spacing="3">
+                            <Border CornerRadius="3" Background="{Binding ThreatChipBrush}" MinWidth="18" Height="14" Padding="3,0" VerticalAlignment="Center"
+                                    IsVisible="{Binding HasThreatChip}" ToolTip.Tip="{Binding ThreatChipTooltip}">
+                              <TextBlock Text="{Binding ThreatChipText}" FontSize="9" FontWeight="Bold" Foreground="#0B111A" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
                             <Button Width="24" Height="24" Padding="0" Background="#202F43" BorderThickness="0" Click="OnIntelHostilePortraitClicked">
                               <Grid>
                                 <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding PortraitBitmap}" IsVisible="{Binding HasPortraitBitmap}" />
