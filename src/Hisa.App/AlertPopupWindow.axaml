@@ -132,6 +132,15 @@
                           IsVisible="{Binding IntelCard.PopupHasHiddenFriendlyShipSummary}">
                     <TextBlock Text="{Binding IntelCard.PopupHiddenFriendlyShipSummaryLabel}" Foreground="#C8F0D4" FontSize="8" FontWeight="SemiBold" />
                   </Border>
+                  <Border Background="#141C29" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="4,2" Margin="0,0,0,4"
+                          HorizontalAlignment="Left" IsVisible="{Binding IntelCard.HasThreatHeader}" ToolTip.Tip="Top threat in this system (Threat Tracker)">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <Border CornerRadius="3" Background="{Binding IntelCard.ThreatHeaderBrush}" MinWidth="20" Height="15" Padding="3,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding IntelCard.ThreatHeaderScore}" FontSize="9" FontWeight="Bold" Foreground="#0B111A" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <TextBlock Text="{Binding IntelCard.ThreatHeaderText}" FontSize="9" Foreground="#E1EBF7" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
                   <ItemsControl ItemsSource="{Binding IntelCard.PopupVisibleHostiles}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>

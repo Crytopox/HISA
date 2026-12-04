@@ -101,4 +101,34 @@ public static class MovementAnalysis
             FrequentSystems = frequent
         };
     }
+
+    public const int CampMinReports = 3;
+    public static readonly TimeSpan CampMinSpan = TimeSpan.FromMinutes(20);
+    public static readonly TimeSpan CampExpiry = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// A gate camp: the latest run of reports all in one system, at least 3 distinct reports over 20+ minutes, with the
+    /// last one under 30 minutes old. A fleet passing through never builds a run like that.
+    /// </summary>
+    public static CampInfo? DetectCamp(IReadOnlyList<HostileSighting> sightings, DateTime nowUtc)
+    {
+        if (sightings.Count == 0) return null;
+        var ordered = sightings.Where(s => !s.IsVictim).OrderBy(s => s.TimestampUtc).ToList();
+        if (ordered.Count == 0) return null;
+        var last = ordered[^1];
+        if (nowUtc - last.TimestampUtc > CampExpiry) return null;
+
+        var run = new List<HostileSighting>();
+        for (var i = ordered.Count - 1; i >= 0 && ordered[i].SystemId == last.SystemId; i--) run.Add(ordered[i]);
+        var reports = run.Select(s => s.ReportKey).Distinct().Count();
+        var since = run[^1].TimestampUtc;
+        if (reports < CampMinReports || last.TimestampUtc - since < CampMinSpan) return null;
+        return new CampInfo(last.SystemId, last.SystemName, since, reports);
+    }
+}
+
+/// <summary>Where a pilot or group has been sitting, since when, and how many reports back it up.</summary>
+public sealed record CampInfo(long SystemId, string SystemName, DateTime SinceUtc, int Reports)
+{
+    public string Describe(DateTime nowUtc) => $"camping {SystemName} for {Math.Max(1, (int)(nowUtc - SinceUtc).TotalMinutes)}m";
 }

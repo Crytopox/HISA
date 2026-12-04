@@ -23,6 +23,8 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
             KillmailId INTEGER NULL,
             IsVictim INTEGER NOT NULL,
             Reporter TEXT NULL,
+            KillmailRole TEXT NULL,
+            AlliedCount INTEGER NULL,
             UNIQUE (ReportKey, Name)
         );
         CREATE INDEX IF NOT EXISTS IX_HostileSighting_Character ON HostileSighting(CharacterId, Stamp);
@@ -64,13 +66,14 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         command.CommandText = Schema;
         await command.ExecuteNonQueryAsync(cancellationToken);
 
-        // Databases created before the Reporter column existed.
-        await using var columns = db.CreateCommand();
-        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('HostileSighting') WHERE name = 'Reporter'";
-        if (Convert.ToInt64(await columns.ExecuteScalarAsync(cancellationToken)) == 0)
+        // Databases created before these columns existed.
+        foreach (var (column, type) in new[] { ("Reporter", "TEXT"), ("KillmailRole", "TEXT"), ("AlliedCount", "INTEGER") })
         {
+            await using var columns = db.CreateCommand();
+            columns.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('HostileSighting') WHERE name = '{column}'";
+            if (Convert.ToInt64(await columns.ExecuteScalarAsync(cancellationToken)) != 0) continue;
             await using var alter = db.CreateCommand();
-            alter.CommandText = "ALTER TABLE HostileSighting ADD COLUMN Reporter TEXT NULL";
+            alter.CommandText = $"ALTER TABLE HostileSighting ADD COLUMN {column} {type} NULL";
             await alter.ExecuteNonQueryAsync(cancellationToken);
         }
     }
@@ -90,13 +93,13 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
             {
                 await using var insert = Create(db, transaction, """
                     INSERT OR IGNORE INTO HostileSighting
-                        (CharacterId, Name, SystemId, SystemName, Stamp, Source, ReportKey, ShipTypeId, ReportedCount, KillmailId, IsVictim, Reporter)
-                    VALUES ($cid, $name, $sys, $sysName, $stamp, $source, $key, $ship, $count, $km, $victim, $reporter)
+                        (CharacterId, Name, SystemId, SystemName, Stamp, Source, ReportKey, ShipTypeId, ReportedCount, KillmailId, IsVictim, Reporter, KillmailRole, AlliedCount)
+                    VALUES ($cid, $name, $sys, $sysName, $stamp, $source, $key, $ship, $count, $km, $victim, $reporter, $role, $allied)
                     """,
                     ("$cid", s.CharacterId), ("$name", s.Name), ("$sys", s.SystemId), ("$sysName", s.SystemName),
                     ("$stamp", ToStamp(s.TimestampUtc)), ("$source", (int)s.Source), ("$key", s.ReportKey),
                     ("$ship", s.ShipTypeId), ("$count", s.ReportedCount), ("$km", s.KillmailId), ("$victim", s.IsVictim ? 1 : 0),
-                    ("$reporter", s.Reporter));
+                    ("$reporter", s.Reporter), ("$role", s.KillmailRole), ("$allied", s.AlliedCount));
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -251,7 +254,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
     {
         await using var db = await OpenAsync(cancellationToken);
         await using var command = Create(db, null, $"""
-            SELECT CharacterId, Name, SystemId, SystemName, Stamp, Source, ReportKey, ShipTypeId, ReportedCount, KillmailId, IsVictim, Reporter
+            SELECT CharacterId, Name, SystemId, SystemName, Stamp, Source, ReportKey, ShipTypeId, ReportedCount, KillmailId, IsVictim, Reporter, KillmailRole, AlliedCount
             FROM HostileSighting {whereOrderLimit}
             """, args);
         var result = new List<HostileSighting>();
@@ -271,7 +274,9 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
                 ReportedCount = reader.GetInt32(8),
                 KillmailId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
                 IsVictim = reader.GetInt32(10) != 0,
-                Reporter = reader.IsDBNull(11) ? null : reader.GetString(11)
+                Reporter = reader.IsDBNull(11) ? null : reader.GetString(11),
+                KillmailRole = reader.IsDBNull(12) ? null : reader.GetString(12),
+                AlliedCount = reader.IsDBNull(13) ? null : reader.GetInt32(13)
             });
         }
 

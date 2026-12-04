@@ -8,6 +8,7 @@ public sealed class ThreatTrackerTests
     {
         Name = name,
         CharacterId = name.GetHashCode() & 0x7fffffff,
+        ObservedGroupSize = reported,
         Profile = score is { } s
             ? new PilotThreatProfile { CharacterId = 1, Name = name, Score = s, Level = Hisa.Core.ThreatIntel.ThreatScoreCalculator.LevelFor(s),
                 Archetypes = ThreatArchetype.HotDropper | ThreatArchetype.SmallGang }
@@ -38,7 +39,8 @@ public sealed class ThreatTrackerTests
         var near = vm.Rows[0];
         Assert.Equal("80", near.ScoreText);
         Assert.Equal("2j", near.JumpsText);
-        Assert.Equal("+3 with them", near.GroupText);
+        Assert.Equal("+3", near.GroupText);
+        Assert.Equal("Show S1 on the map · 2j", near.JumpTooltip);
         Assert.Contains(near.Tags, t => t.Text == "Hot dropper");
         Assert.Equal("…", vm.Rows[2].ScoreText);
 
@@ -94,6 +96,66 @@ public sealed class ThreatTrackerTests
         Assert.Equal(new[] { true, false, false, true }, trail.Select(p => p.IsStop).ToArray());
         Assert.Equal(1, trail[0].StopNumber);
         Assert.Equal(2, trail[3].StopNumber);
+    }
+
+    [Fact]
+    public void Row_ShowsTrendArrowAfterABigScoreJump_AndKillmailRole()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow;
+        vm.Update([Hostile("Pilot", 40, 1)], new Dictionary<long, int>(), now);
+        vm.Update([Hostile("Pilot", 44, 1)], new Dictionary<long, int>(), now);
+        Assert.Equal(string.Empty, vm.Rows[0].TrendText);
+
+        vm.Update([Hostile("Pilot", 60, 1)], new Dictionary<long, int>(), now);
+        Assert.Equal(" ▲", vm.Rows[0].TrendText);
+        vm.Rows[0].RefreshAge(now + ThreatTrackerRow.TrendDisplayTime);
+        Assert.Equal(string.Empty, vm.Rows[0].TrendText);
+
+        var km = new HostileSighting
+        {
+            Name = "Closer", SystemId = 1, SystemName = "S1", TimestampUtc = now, Source = HostileSightingSource.Killmail,
+            ReportKey = "km:1", ReportedCount = 30, KillmailRole = "final blow"
+        };
+        vm.Update([new TrackedHostile { Name = "Closer", LastSighting = km, RecentSightings = [km] }], new Dictionary<long, int>(), now);
+        Assert.Equal("KM · final blow", vm.Rows.Single(r => r.Name == "Closer").KillmailNote);
+    }
+
+    [Fact]
+    public void Rows_GetRecencySectionHeadersOnlyOnTheFirstRowOfEachBucket()
+    {
+        var vm = new ThreatTrackerViewModel();
+        vm.Update([Hostile("A", 50, 1), Hostile("B", 40, 1, minutesAgo: 3), Hostile("C", 40, 1, minutesAgo: 30), Hostile("D", 40, 1, minutesAgo: 90)],
+            new Dictionary<long, int>(), DateTime.UtcNow);
+
+        Assert.Equal(["NOW", "", "LAST HOUR", "EARLIER"], vm.Rows.Select(r => r.SectionTitle));
+        Assert.Equal("Pilots 4", vm.PilotsTabText);
+    }
+
+    [Fact]
+    public void SplitReasons_SeparatesLiveAndKillboardParts()
+    {
+        var (now, killboard, header) = ThreatTrackerRow.SplitReasons(
+            ["Capability 42", "  +18 Capitals profile", "Right now", "  +8 camping Jita for 30m"]);
+
+        Assert.Equal(["+8 camping Jita for 30m"], now);
+        Assert.Equal(["+18 Capitals profile"], killboard);
+        Assert.Equal("Killboard · 42", header);
+    }
+
+    [Fact]
+    public void DescribeSystemThreat_HasTypeGangAndCampButNoNames()
+    {
+        var now = DateTime.UtcNow;
+        var summary = new SystemThreatSummary(68, ThreatLevel.High, ThreatArchetype.HotDropper, "Some Pilot")
+        {
+            GroupName = "Some Pilot +7", GroupSize = 8,
+            Camp = new Hisa.Core.ThreatIntel.CampInfo(1, "Jita", now.AddMinutes(-35), 4)
+        };
+
+        var text = MainWindowViewModel.DescribeSystemThreat(summary, now);
+
+        Assert.Equal("Hot dropper · gang ~8 · camping 35m", text);
     }
 
     [Fact]

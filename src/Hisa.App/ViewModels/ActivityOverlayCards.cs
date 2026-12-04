@@ -331,6 +331,28 @@ public sealed class IntelOverlayCard : System.ComponentModel.INotifyPropertyChan
     public required string HostileBadgeBackgroundHex { get; init; }
     public required string HostileBadgeBorderHex { get; init; }
     public required string AccentHex { get; init; }
+
+    private string _threatHeaderText = string.Empty;
+    private string _threatHeaderScore = string.Empty;
+    private Avalonia.Media.IBrush? _threatHeaderBrush;
+
+    /// <summary>Compact threat line for the system: what kind of threat, group size, camping.</summary>
+    public string ThreatHeaderText => _threatHeaderText;
+    public string ThreatHeaderScore => _threatHeaderScore;
+    public Avalonia.Media.IBrush? ThreatHeaderBrush => _threatHeaderBrush;
+    public bool HasThreatHeader => _threatHeaderScore.Length > 0;
+
+    public void SetThreatHeader(string score, string text, Avalonia.Media.IBrush? brush)
+    {
+        if (_threatHeaderScore == score && _threatHeaderText == text && ReferenceEquals(_threatHeaderBrush, brush)) return;
+        _threatHeaderScore = score;
+        _threatHeaderText = text;
+        _threatHeaderBrush = brush;
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatHeaderText)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatHeaderScore)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatHeaderBrush)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HasThreatHeader)));
+    }
 }
 
 public sealed class ZkillmailOverlayCard : System.ComponentModel.INotifyPropertyChanged

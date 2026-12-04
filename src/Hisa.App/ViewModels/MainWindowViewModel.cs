@@ -7142,7 +7142,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                         r.ReportedFriendlyShipTypeIds,
                         r.ReportedFriendlyShipClasses);
 
-                    return new IntelOverlayCard
+                    return RegisterThreatHeader(new IntelOverlayCard
                     {
                         SortTimestampUtc = r.TimestampUtc,
                         LastUpdatedUtc = r.TimestampUtc,
@@ -7166,7 +7166,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                         HostileBadgeBackgroundHex = hostileBadgeColors.BackgroundHex,
                         HostileBadgeBorderHex = hostileBadgeColors.BorderHex,
                         AccentHex = r.IsClear ? "#6FE38E" : "#FFB347"
-                    };
+                    });
                 })
                 .Where(c => c is not null)
                 .Select(c => c!)
@@ -7920,7 +7920,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             report.ReportedFriendlyShipTypeIds,
             report.ReportedFriendlyShipClasses);
 
-        return new IntelOverlayCard
+        return RegisterThreatHeader(new IntelOverlayCard
         {
             SortTimestampUtc = report.TimestampUtc,
             LastUpdatedUtc = report.TimestampUtc,
@@ -7944,7 +7944,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             HostileBadgeBackgroundHex = hostileBadgeColors.BackgroundHex,
             HostileBadgeBorderHex = hostileBadgeColors.BorderHex,
             AccentHex = report.IsClear ? "#6FE38E" : "#FFB347"
-        };
+        });
     }
 
     private (MapGraph Graph, Dictionary<string, MapNode> Lookup)? _graphNodeByNameCache;

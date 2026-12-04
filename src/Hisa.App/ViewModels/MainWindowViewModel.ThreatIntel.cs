@@ -41,13 +41,13 @@ public sealed partial class MainWindowViewModel
     private string _threatTrailLabel = string.Empty;
     private IThreatWatchlist? _threatWatchlist;
     private readonly List<WeakReference<IntelOverlayHostileCard>> _threatChipCards = [];
+    private readonly List<WeakReference<IntelOverlayCard>> _threatHeaderCards = [];
     private readonly Dictionary<string, DateTime> _pendingThreatAlerts = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Trail of the pilot or group focused in the Threat Tracker, oldest first.</summary>
     public IReadOnlyList<ThreatTrailPoint>? ThreatTrailForView => _threatTrail;
 
     /// <summary>Name drawn at the end of the focused trail.</summary>
-    public string ThreatTrailLabelForView => _threatTrailLabel;
 
     public IThreatWatchlist? ThreatWatchlist => _threatWatchlist;
 
@@ -136,7 +136,7 @@ public sealed partial class MainWindowViewModel
         get => _threatTrackerDockWidth;
         set
         {
-            SetProperty(ref _threatTrackerDockWidth, Math.Clamp(value, 240, 640));
+            SetProperty(ref _threatTrackerDockWidth, Math.Clamp(value, 200, 640));
         }
     }
 
@@ -296,7 +296,6 @@ public sealed partial class MainWindowViewModel
         if (trail is not null && _threatTrail is not null && trail.SequenceEqual(_threatTrail) && label == _threatTrailLabel) return;
         _threatTrail = trail;
         _threatTrailLabel = label;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatTrailLabelForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatTrailForView)));
     }
 
@@ -348,8 +347,52 @@ public sealed partial class MainWindowViewModel
         if (Dispatcher.UIThread.CheckAccess()) ApplyThreatChip(card);
     }
 
+    private IntelOverlayCard RegisterThreatHeader(IntelOverlayCard card)
+    {
+        lock (_threatHeaderCards)
+        {
+            if (_threatHeaderCards.Count > 200) _threatHeaderCards.RemoveAll(w => !w.TryGetTarget(out _));
+            _threatHeaderCards.Add(new WeakReference<IntelOverlayCard>(card));
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) ApplyThreatHeader(card);
+        return card;
+    }
+
+    private void ApplyThreatHeader(IntelOverlayCard card)
+    {
+        if (!_threatIntelEnabled || !_intelThreatByNodeId.TryGetValue(card.SolarSystemId, out var threat))
+        {
+            card.SetThreatHeader(string.Empty, string.Empty, null);
+            return;
+        }
+
+        card.SetThreatHeader(threat.Score.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            DescribeSystemThreat(threat, DateTime.UtcNow), ThreatChipBrush(threat.Level));
+    }
+
+    /// <summary>"Hot dropper · gang ~8 · camping 35m" — no names, the hostile rows below already show them.</summary>
+    internal static string DescribeSystemThreat(SystemThreatSummary threat, DateTime nowUtc)
+    {
+        var parts = new List<string>();
+        var top = ThreatClassifier.Ordered(threat.Archetypes).FirstOrDefault();
+        parts.Add(top == ThreatArchetype.None ? threat.Level.ToString() : ThreatClassifier.Describe(top));
+        if (threat.GroupSize > 1) parts.Add($"gang ~{threat.GroupSize}");
+        if (threat.Camp is { } camp) parts.Add($"camping {Math.Max(1, (int)(nowUtc - camp.SinceUtc).TotalMinutes)}m");
+        return string.Join(" · ", parts);
+    }
+
     private void ApplyThreatChips()
     {
+        List<IntelOverlayCard> headerCards;
+        lock (_threatHeaderCards)
+        {
+            _threatHeaderCards.RemoveAll(w => !w.TryGetTarget(out _));
+            headerCards = _threatHeaderCards.Select(w => w.TryGetTarget(out var c) ? c : null).OfType<IntelOverlayCard>().ToList();
+        }
+
+        foreach (var card in headerCards) ApplyThreatHeader(card);
+
         List<IntelOverlayHostileCard> cards;
         lock (_threatChipCards)
         {
@@ -544,24 +587,54 @@ public sealed partial class MainWindowViewModel
     private void RebuildIntelThreatForView()
     {
         var result = new Dictionary<long, SystemThreatSummary>();
+        var pilotScores = new Dictionary<long, Dictionary<string, (int Score, ThreatLevel Level)>>();
         if (_hostileTracker is not null && _threatIntelEnabled)
         {
             var liveIntel = _intelHostileScoresByNodeId;
             var window = TimeSpan.FromMinutes(Math.Max(1, IntelSystemExpiryMinutes));
+            var groups = (_hostileTracker.GetGroups() ?? []).ToDictionary(g => g.Key);
             foreach (var hostile in _hostileTracker.GetActiveHostiles(window) ?? [])
             {
                 if (hostile.Profile is not { } profile || profile.Score <= 0) continue;
                 var systemId = hostile.LastSighting.SystemId;
                 if (!liveIntel.TryGetValue(systemId, out var hostileScore) || hostileScore <= 0) continue;
-                if (result.TryGetValue(systemId, out var existing) && existing.Score >= profile.Score)
+                var group = hostile.GroupKey is { } key && groups.TryGetValue(key, out var g) && g.LastSighting.SystemId == systemId ? g : null;
+                var useGroup = group is not null && group.MaxScore > profile.Score;
+                var score = useGroup ? group!.MaxScore : profile.Score;
+                var level = useGroup ? group!.Level : profile.Level;
+                var camp = group?.Camp ?? hostile.Camp;
+                if (!pilotScores.TryGetValue(systemId, out var scores))
+                    pilotScores[systemId] = scores = new(StringComparer.OrdinalIgnoreCase);
+                scores[hostile.Name] = (profile.Score, profile.Level);
+                if (result.TryGetValue(systemId, out var existing) && existing.Score >= score)
                 {
-                    result[systemId] = existing with { Archetypes = existing.Archetypes | profile.Archetypes };
+                    result[systemId] = existing with
+                    {
+                        Archetypes = existing.Archetypes | profile.Archetypes,
+                        Camp = existing.Camp ?? camp
+                    };
                     continue;
                 }
 
-                result[systemId] = new SystemThreatSummary(profile.Score, profile.Level,
-                    profile.Archetypes | (existing?.Archetypes ?? ThreatArchetype.None), hostile.Name);
+                result[systemId] = new SystemThreatSummary(score, level,
+                    profile.Archetypes | (existing?.Archetypes ?? ThreatArchetype.None), hostile.Name)
+                {
+                    GroupName = group?.Name,
+                    GroupSize = group?.ActiveSize ?? hostile.ObservedGroupSize,
+                    Camp = camp ?? existing?.Camp
+                };
             }
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var (systemId, summary) in result.ToList())
+        {
+            var text = DescribeSystemThreat(summary, now);
+            result[systemId] = summary with
+            {
+                PilotScores = pilotScores.TryGetValue(systemId, out var scores) ? scores : summary.PilotScores,
+                Description = text.StartsWith(summary.Level.ToString(), StringComparison.Ordinal) ? text : $"{summary.Level} · {text}"
+            };
         }
 
         if (result.Count == 0 && _intelThreatByNodeId.Count == 0) return;

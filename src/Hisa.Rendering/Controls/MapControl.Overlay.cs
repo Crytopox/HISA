@@ -126,9 +126,27 @@ public sealed partial class MapControl
         OverlayIcon ShipIcon(IntelMapHoverShip ship) => new((context, rect) => DrawIntelShipIcon(context, ship, rect.TopLeft, iconSize),
             Tooltip: ship.ShipDisplayName, Role: "ship");
 
-        void AddIdentity(IntelMapHoverHostile identity, string? membershipOverride = null, bool loss = false)
+        // Threat is folded into the intel report: a score pill per known pilot plus one summary line.
+        SystemThreatSummary? threat = ShowThreatBadges && IntelThreatByNodeId?.TryGetValue(node.Id, out var found) == true
+            && found.Score > 0 ? found : null;
+        OverlayIcon ScorePill(int score, Hisa.Core.Models.ThreatLevel level, string? tooltip)
+        {
+            var label = MapTypography.Create(score.ToString(CultureInfo.InvariantCulture), MapTypography.SecondarySize,
+                ParsedColors.Brush("#0E131A"), FontWeight.Bold);
+            var width = Math.Max(iconSize, label.Width + 8);
+            return new((context, rect) =>
+            {
+                var pill = new Rect(rect.X, rect.Y + (rect.Height - 14) / 2, width, 14);
+                context.FillRectangle(GetCachedBrush(ThreatLevelColor(level)), pill, 4);
+                context.DrawText(label, new Point(pill.X + (width - label.Width) / 2, pill.Y + (14 - label.Height) / 2));
+            }, Tooltip: tooltip, Width: width, Role: "threat");
+        }
+
+        void AddIdentity(IntelMapHoverHostile identity, string? membershipOverride = null, bool loss = false, bool scored = false)
         {
             var icons = new List<OverlayIcon>();
+            if (scored && threat?.PilotScores is { } scores && scores.TryGetValue(identity.Name, out var pilot) && pilot.Score > 0)
+                icons.Add(ScorePill(pilot.Score, pilot.Level, $"Threat {pilot.Score} · {pilot.Level}"));
             if (identity.ShipTypeId is > 0 || !string.Equals(identity.ShipDisplayName, "Unknown", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(identity.ShipDisplayName))
                 icons.Add(ShipIcon(new IntelMapHoverShip { ShipDisplayName = identity.ShipDisplayName,
@@ -306,22 +324,24 @@ public sealed partial class MapControl
         }
 
         var intelReports = IntelRecentReportsByNodeId?.GetValueOrDefault(node.Id) ?? [];
-        if (ShowThreatBadges && IntelThreatByNodeId?.TryGetValue(node.Id, out var threat) == true && threat.Score > 0)
-        {
-            var tags = string.Join(", ", Hisa.Core.ThreatIntel.ThreatClassifier.Ordered(threat.Archetypes)
-                .Take(3).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe));
-            AddHeading($"Threat {threat.Score} · {threat.Level}", threat.TopPilotName,
-                GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(threat.Level))));
-            AddText(tags, muted: true);
-        }
+        var newestIntel = intelReports.Where(r => popupReports is null || popupReports.Contains(IntelReportId(r)))
+            .OrderByDescending(r => r.TimestampUtc).FirstOrDefault();
         var killReports = ZkillRecentReportsByNodeId?.GetValueOrDefault(node.Id) ?? [];
         void AddIntel(IntelMapHoverReport intel)
         {
             AddHeading($"Intel · {intel.HostileCount} hostile{(intel.HostileCount == 1 ? "" : "s")}", FormatRelativeAge(intel.TimestampUtc),
                 GetCachedBrush(MapTypography.ReadableColor(GetIntelHostileColor(intel.HostileCount))));
+            if (threat is not null && ReferenceEquals(intel, newestIntel))
+            {
+                var summary = !string.IsNullOrWhiteSpace(threat.Description) ? threat.Description
+                    : string.Join(" · ", new[] { threat.Level.ToString() }.Concat(Hisa.Core.ThreatIntel.ThreatClassifier
+                        .Ordered(threat.Archetypes).Take(2).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe)));
+                AddIconText(summary, ScorePill(threat.Score, threat.Level, $"System threat {threat.Score} · {threat.Level}"),
+                    brush: GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(threat.Level))));
+            }
             foreach (var ship in intel.Ships.Where(s => !string.IsNullOrWhiteSpace(s.ShipDisplayName) && !string.Equals(s.ShipDisplayName, "Unknown", StringComparison.OrdinalIgnoreCase)))
                 AddIconText($"{ship.Count}× {ship.ShipDisplayName}", ShipIcon(ship), weight: FontWeight.Medium);
-            foreach (var hostile in intel.Hostiles.Take(4)) AddIdentity(hostile);
+            foreach (var hostile in intel.Hostiles.Take(4)) AddIdentity(hostile, scored: true);
             var overflow = new List<string>();
             if (intel.HiddenShipCount > 0) overflow.Add($"+{intel.HiddenShipCount} ships");
             if (intel.HiddenHostileCount > 0) overflow.Add($"+{intel.HiddenHostileCount} hostiles");

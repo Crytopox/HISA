@@ -37,6 +37,11 @@ public static class EveShipGroups
     public const int CapitalIndustrial = 883;
     public const int IndustrialCommand = 941;
     public const int ExpeditionCommand = 4902;
+    public const int Industrial = 28;
+    public const int DeepSpaceTransport = 380;
+    public const int Freighter = 513;
+    public const int JumpFreighter = 902;
+    public const int BlockadeRunner = 1202;
 
     /// <summary>Mining hulls by group: barges, exhumers, expedition frigates, Orca/Porpoise/Rorqual.</summary>
     public static readonly IReadOnlySet<int> MiningHulls = new HashSet<int>
@@ -57,6 +62,13 @@ public static class EveShipGroups
     public static readonly IReadOnlySet<int> CynoUnlikelyHulls = new HashSet<int>
     {
         Capsule, Shuttle, Interceptor, AssaultFrigate, TacticalDestroyer, Interdictor, HeavyAssaultCruiser
+    };
+
+    /// <summary>Hulls that can't hurt anyone right now: pods, shuttles, mining ships and haulers.</summary>
+    public static readonly IReadOnlySet<int> HarmlessHulls = new HashSet<int>
+    {
+        Capsule, Shuttle, MiningBarge, Exhumer, ExpeditionFrigate, IndustrialCommand, CapitalIndustrial, ExpeditionCommand,
+        Industrial, DeepSpaceTransport, Freighter, JumpFreighter, BlockadeRunner
     };
 
     public static readonly IReadOnlySet<int> Capitals = new HashSet<int>

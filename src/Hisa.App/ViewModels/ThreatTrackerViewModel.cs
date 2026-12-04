@@ -142,6 +142,45 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
 
     public bool IsEmpty => _showGroups ? Groups.Count == 0 : Rows.Count == 0;
 
+    public string PilotsTabText => Rows.Count == 0 ? "Pilots" : $"Pilots {Rows.Count}";
+    public string GroupsTabText => Groups.Count == 0 ? "Groups" : $"Groups {Groups.Count}";
+
+    /// <summary>Raised when a member chip asks to show a pilot, so the panel can scroll it into view.</summary>
+    public event EventHandler<ThreatTrackerRow>? RowFocusRequested;
+
+    /// <summary>Switches to the Pilots tab and opens that pilot's row.</summary>
+    public void FocusPilot(string name)
+    {
+        var row = Rows.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (row is null) return;
+        ShowPilots = true;
+        row.IsExpanded = true;
+        RowFocusRequested?.Invoke(this, row);
+    }
+
+    /// <summary>Recency bucket used for the thin section headers in the time-sorted lists.</summary>
+    internal static string RecencySection(TimeSpan age) =>
+        age < TimeSpan.FromMinutes(10) ? "NOW" : age < TimeSpan.FromHours(1) ? "LAST HOUR" : "EARLIER";
+
+    private static void AssignSections<T>(IReadOnlyList<T> ordered, Func<T, DateTime> lastSeen, Action<T, string> set, DateTime nowUtc)
+    {
+        string? previous = null;
+        foreach (var item in ordered)
+        {
+            var section = RecencySection(nowUtc - lastSeen(item));
+            set(item, section == previous ? string.Empty : section);
+            previous = section;
+        }
+    }
+
+    private void NotifyCounts()
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(PilotsTabText));
+        OnPropertyChanged(nameof(GroupsTabText));
+    }
+
     public string Summary => _showGroups
         ? Groups.Count == 0 ? "No groups" : $"{Groups.Count} group{(Groups.Count == 1 ? "" : "s")} · largest ~{Groups.Max(g => g.EstimatedSize)}"
         : Rows.Count == 0
@@ -171,6 +210,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
             .OrderByDescending(r => TruncateToMinute(r.Group!.LastSighting.TimestampUtc))
             .ThenByDescending(r => r.Score)
             .ToList();
+        AssignSections(visible, r => r.Group!.LastSighting.TimestampUtc, (r, s) => r.SectionTitle = s, nowUtc);
 
         for (var i = Groups.Count - 1; i >= 0; i--)
         {
@@ -189,8 +229,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
             _groupsByKey.Remove(stale);
         }
 
-        OnPropertyChanged(nameof(IsEmpty));
-        OnPropertyChanged(nameof(Summary));
+        NotifyCounts();
     }
 
     public void LoadPreferences(ThreatTrackerPreferences preferences)
@@ -264,6 +303,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
             .OrderByDescending(r => TruncateToMinute(r.LastSeenUtc))
             .ThenByDescending(r => r.Score)
             .ToList();
+        AssignSections(visible, r => r.LastSeenUtc, (r, s) => r.SectionTitle = s, nowUtc);
 
         // Sync the observable collection in place to avoid resetting scroll/expansion.
         for (var i = Rows.Count - 1; i >= 0; i--)
@@ -284,8 +324,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         }
 
         EmptyText = _last.Count == 0 ? "No hostiles reported yet." : "No hostiles match the filters.";
-        OnPropertyChanged(nameof(IsEmpty));
-        OnPropertyChanged(nameof(Summary));
+        NotifyCounts();
     }
 
     private static DateTime TruncateToMinute(DateTime t) => new(t.Ticks - t.Ticks % TimeSpan.TicksPerMinute, t.Kind);
@@ -315,6 +354,21 @@ public sealed class ThreatTrackerTag
 {
     public required string Text { get; init; }
     public required IBrush Background { get; init; }
+}
+
+/// <summary>One label/value pair in the profile grid.</summary>
+public sealed record ThreatTrackerFact(string Label, string Value);
+
+/// <summary>One hour bar of the activity chart.</summary>
+public sealed record ThreatActivityBar(double Height, IBrush Fill, string Tip);
+
+/// <summary>A group member chip: name, score, level colour. Clicking it shows the pilot.</summary>
+public sealed class ThreatMemberChip
+{
+    public required string Name { get; init; }
+    public required string ScoreText { get; init; }
+    public required IBrush Background { get; init; }
+    public bool IsTracked { get; init; }
 }
 
 public sealed class ThreatTrackerSighting
@@ -362,11 +416,48 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public ThreatWatchEntry? Watch => _hostile?.Watch;
     public bool IsWatchlisted => _hostile?.Watch is not null;
     public string WatchText => _hostile?.Watch is { } w ? (w.Label.Length > 0 ? $"★ {w.Label}" : "★") : string.Empty;
-    public string JumpTooltip => $"Show {LastSystemName} on the map";
+    public string JumpTooltip => $"Show {LastSystemName} on the map{(Jumps is { } j ? $" · {j}j" : "")}";
     public string CynoText => _hostile?.CynoSuspect is { } s
         ? $"{(s.Strength == CynoSuspicionStrength.Strong ? "Likely" : "Possible")} cyno for {s.LinkedTo}: {string.Join("; ", s.Evidence)}"
         : string.Empty;
     public bool HasCynoSuspect => _hostile?.CynoSuspect is not null;
+
+    private string _sectionTitle = string.Empty;
+
+    /// <summary>Recency header shown above this row when it starts a new bucket ("NOW", "LAST HOUR", "EARLIER").</summary>
+    public string SectionTitle
+    {
+        get => _sectionTitle;
+        set { if (_sectionTitle != value) { _sectionTitle = value; Changed(); Changed(nameof(HasSection)); } }
+    }
+
+    public bool HasSection => _sectionTitle.Length > 0;
+    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(2).ToList();
+    public string MoreTagsText => Tags.Count > 2 ? $"+{Tags.Count - 2}" : string.Empty;
+    public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
+    public IReadOnlyList<string> NowReasons { get; private set; } = [];
+    public IReadOnlyList<string> KillboardReasons { get; private set; } = [];
+    public string KillboardHeader { get; private set; } = string.Empty;
+    public bool HasNowReasons => NowReasons.Count > 0;
+    public IReadOnlyList<ThreatTrackerFact> ProfileFacts { get; private set; } = [];
+    public bool HasActivity => ActivityBars.Count > 0;
+    public bool HasProfileFacts => ProfileFacts.Count > 0;
+
+    /// <summary>"KM · final blow" when the pilot is only known from killmails, explaining why they are listed.</summary>
+    public string KillmailNote { get; private set; } = string.Empty;
+
+    private static readonly IBrush TrendUpBrush = new ImmutableSolidColorBrush(Color.Parse("#F2622E"));
+    private static readonly IBrush TrendDownBrush = new ImmutableSolidColorBrush(Color.Parse("#5FB88A"));
+    internal static readonly TimeSpan TrendDisplayTime = TimeSpan.FromMinutes(10);
+    internal const int TrendThreshold = 8;
+    private int? _previousScore;
+    private int _trend;
+    private DateTime _trendUntilUtc;
+
+    /// <summary>▲ / ▼ for a few minutes after the score moved a lot (joined up with a fleet, or split off).</summary>
+    public string TrendText => _trend > 0 ? " ▲" : _trend < 0 ? " ▼" : string.Empty;
+    public IBrush TrendBrush => _trend > 0 ? TrendUpBrush : TrendDownBrush;
+
     public void AddToWatchlist() => _owner.RequestWatchlist(this, ThreatWatchMode.Priority);
     public void IgnoreName() => _owner.RequestWatchlist(this, ThreatWatchMode.Ignore);
     public void RemoveFromWatchlist() => _owner.RequestWatchlist(this, null);
@@ -388,7 +479,7 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         ? $"Typical gang ~{g:0}{(Profile.SoloRatio is { } s ? $" · solo {s:P0}" : string.Empty)}"
         : string.Empty;
     public string AgeText => Profile?.BirthdayUtc is { } b ? $"Character age {(int)(DateTime.UtcNow - b).TotalDays:N0} days" : string.Empty;
-    public IReadOnlyList<double> ActivityBars { get; private set; } = [];
+    public IReadOnlyList<ThreatActivityBar> ActivityBars { get; private set; } = [];
     public IReadOnlyList<ThreatTrackerSighting> Sightings { get; private set; } = [];
     public string MovementText => _hostile?.Movement?.Describe() ?? string.Empty;
     public bool HasMovement => _hostile?.Movement is { Legs.Count: > 0 };
@@ -463,9 +554,8 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         Jumps = jumps;
         var last = hostile.LastSighting;
         ShipText = last.ShipTypeId is { } ship ? _owner.ShipNameResolver?.Invoke(ship) ?? string.Empty : string.Empty;
-        var maxCount = hostile.RecentSightings.Where(s => nowUtc - s.TimestampUtc < TimeSpan.FromHours(2))
-            .Select(s => s.ReportedCount).DefaultIfEmpty(1).Max();
-        GroupText = maxCount > 1 ? $"+{maxCount - 1} with them" : string.Empty;
+        // Same size the score uses, so the row and the "why" lines agree.
+        GroupText = hostile.ObservedGroupSize > 1 ? $"+{hostile.ObservedGroupSize - 1}" : string.Empty;
         var tags = Profile is null
             ? new List<ThreatTrackerTag>()
             : ThreatClassifier.Ordered(Profile.Archetypes).Take(4)
@@ -476,25 +566,54 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
             tags.Insert(0, new ThreatTrackerTag { Text = $"Cyno for {suspect.LinkedTo}?", Background = DangerTagBrush });
         }
 
+        if (hostile.Camp is { } camp)
+        {
+            tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", Background = DangerTagBrush });
+        }
+
         Tags = tags;
-        var hours = Profile?.ActivityByHour;
-        var peak = hours is { Count: 24 } ? Math.Max(1, hours.Max()) : 1;
-        ActivityBars = hours is { Count: 24 } ? hours.Select(h => 2 + 22.0 * h / peak).ToList() : [];
+        ActivityBars = BuildActivityBars(Profile?.ActivityByHour, nowUtc.Hour);
+        (NowReasons, KillboardReasons, KillboardHeader) = SplitReasons(Profile?.Reasons ?? []);
+        ProfileFacts = BuildFacts(Profile, nowUtc);
         Sightings = hostile.RecentSightings.Take(8).Select(s => new ThreatTrackerSighting
         {
             Age = ReportAge(nowUtc - s.TimestampUtc),
             SystemName = s.SystemName,
             Detail = s.Source == HostileSightingSource.Killmail
-                ? (s.IsVictim ? "died (killmail)" : $"on killmail, {s.ReportedCount} involved")
+                ? (s.IsVictim ? "died (killmail)" : $"on killmail{(s.KillmailRole is { } r ? $" ({r})" : "")}, {s.ReportedCount} involved")
                 : (s.ReportedCount > 1 ? $"intel, {s.ReportedCount} reported" : "intel")
         }).ToList();
+        var fromIntel = hostile.RecentSightings.Any(s => s.Source == HostileSightingSource.Intel || s.IsVictim);
+        var role = hostile.RecentSightings.FirstOrDefault(s => s.KillmailRole is not null)?.KillmailRole;
+        KillmailNote = !fromIntel && role is not null ? $"KM · {role}" : string.Empty;
+        UpdateTrend(Profile?.Score, nowUtc);
         Age = ReportAge(nowUtc - last.TimestampUtc);
         Changed(string.Empty);
+    }
+
+    private void UpdateTrend(int? score, DateTime nowUtc)
+    {
+        if (score is { } current && _previousScore is { } previous && Math.Abs(current - previous) >= TrendThreshold)
+        {
+            _trend = Math.Sign(current - previous);
+            _trendUntilUtc = nowUtc + TrendDisplayTime;
+        }
+        else if (nowUtc >= _trendUntilUtc)
+        {
+            _trend = 0;
+        }
+
+        if (score is not null) _previousScore = score;
     }
 
     internal void RefreshAge(DateTime nowUtc)
     {
         if (_hostile is not null) Age = ReportAge(nowUtc - _hostile.LastSighting.TimestampUtc);
+        if (_trend != 0 && nowUtc >= _trendUntilUtc)
+        {
+            _trend = 0;
+            Changed(nameof(TrendText));
+        }
     }
 
     internal static Color ToAvalonia(ThreatLevel level) => level switch
@@ -506,7 +625,52 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         _ => Color.Parse("#566175")
     };
 
+    private static readonly IBrush ActivityBarBrush = new ImmutableSolidColorBrush(Color.Parse("#3F6799"));
+    private static readonly IBrush ActivityNowBrush = new ImmutableSolidColorBrush(Color.Parse("#E8C547"));
+
+    internal static IReadOnlyList<ThreatActivityBar> BuildActivityBars(IReadOnlyList<int>? hours, int currentHour)
+    {
+        if (hours is not { Count: 24 }) return [];
+        var peak = Math.Max(1, hours.Max());
+        return hours.Select((h, i) => new ThreatActivityBar(2 + 18.0 * h / peak, i == currentHour ? ActivityNowBrush : ActivityBarBrush,
+            $"{i:00}:00 UTC · {h} kills")).ToList();
+    }
+
+    /// <summary>Splits the score reasons into the live part ("Right now") and the killboard part.</summary>
+    internal static (IReadOnlyList<string> Now, IReadOnlyList<string> Killboard, string Header) SplitReasons(IReadOnlyList<string> reasons)
+    {
+        var now = new List<string>();
+        var killboard = new List<string>();
+        var header = "Killboard";
+        var inNow = false;
+        foreach (var reason in reasons)
+        {
+            if (reason.StartsWith("Capability", StringComparison.Ordinal)) { header = $"Killboard · {reason["Capability".Length..].Trim()}"; inNow = false; continue; }
+            if (reason == "Right now") { inNow = true; continue; }
+            (inNow ? now : killboard).Add(reason.Trim());
+        }
+
+        return (now, killboard, header);
+    }
+
+    private static IReadOnlyList<ThreatTrackerFact> BuildFacts(PilotThreatProfile? p, DateTime nowUtc)
+    {
+        if (p is null) return [];
+        var facts = new List<ThreatTrackerFact>
+        {
+            new("Kills", $"{p.ShipsDestroyed:N0} · {p.ShipsLost:N0} lost · {p.KillsLast7Days}/7d"),
+            new("Danger", $"{p.DangerRatio}%{(p.SoloRatio is { } s ? $" · solo {s:P0}" : string.Empty)}")
+        };
+        if (p.MedianGangSize is { } g) facts.Add(new("Gang", $"~{g:0} typical"));
+        if (p.BirthdayUtc is { } b) facts.Add(new("Age", $"{(int)(nowUtc - b).TotalDays:N0} days"));
+        if (p.TopShips.Count > 0) facts.Add(new("Ships", string.Join(", ", p.TopShips.Take(4).Select(x => $"{x.Name} ({x.Kills})"))));
+        if (p.TopSystems.Count > 0) facts.Add(new("Systems", string.Join(", ", p.TopSystems.Take(4).Select(x => x.Name))));
+        facts.Add(new("Data", $"{(p.DeepAnalysisComplete ? "Deep" : "Quick")} · {p.Confidence:P0} confidence"));
+        return facts;
+    }
+
     internal static IBrush TagBrushFor(ThreatArchetype archetype) => TagBrush(archetype);
+    internal static IBrush DangerTag => DangerTagBrush;
     internal static string FormatAge(TimeSpan age) => ReportAge(age);
 
     private static IBrush TagBrush(ThreatArchetype archetype) => archetype switch
@@ -554,7 +718,24 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public string ScoreText => _group is null || _group.Level == ThreatLevel.Unknown ? "…" : Score.ToString(CultureInfo.InvariantCulture);
     public IBrush ScoreBrush => new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown));
     public string SizeText => _group is null ? string.Empty
-        : $"~{_group.EstimatedSize} pilots · {_group.ActiveMembers.Count} tracked · cohesion {_group.Cohesion:0.#}";
+        : $"~{_group.ActiveSize} now · {_group.EstimatedSize} seen{(_group.Camp is { } c ? $" · camping {c.SystemName}" : string.Empty)}";
+    public string CohesionText => _group is null ? string.Empty
+        : $"{_group.ActiveMembers.Count} tracked · cohesion {_group.Cohesion:0.#}";
+    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(2).ToList();
+    public string MoreTagsText => Tags.Count > 2 ? $"+{Tags.Count - 2}" : string.Empty;
+    public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
+    public IReadOnlyList<ThreatMemberChip> MemberChips { get; private set; } = [];
+    public void FocusMember(string name) => _owner.FocusPilot(name);
+
+    private string _sectionTitle = string.Empty;
+
+    public string SectionTitle
+    {
+        get => _sectionTitle;
+        set { if (_sectionTitle != value) { _sectionTitle = value; Changed(); Changed(nameof(HasSection)); } }
+    }
+
+    public bool HasSection => _sectionTitle.Length > 0;
     public long LastSystemId => _group?.LastSighting.SystemId ?? 0;
     public string LastSystemName => _group?.LastSighting.SystemName ?? string.Empty;
     public int? Jumps { get; private set; }
@@ -565,7 +746,7 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public IReadOnlyList<ThreatTrackerTag> Tags { get; private set; } = [];
     public IReadOnlyList<ThreatTrackerSighting> Sightings { get; private set; } = [];
     public string TrailKey => $"g:{Key}";
-    public string JumpTooltip => $"Show {LastSystemName} on the map";
+    public string JumpTooltip => $"Show {LastSystemName} on the map{(Jumps is { } j ? $" · {j}j" : "")}";
     public bool IsTrailShown => _owner.TrailFocusKey == TrailKey;
     public string TrailButtonText => IsTrailShown ? "Hide trail" : "Show trail";
 
@@ -620,8 +801,22 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
         var tracked = group.ActiveMembers.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         MembersText = string.Join(", ", group.ActiveMembers.Take(12).Select(m => m.Profile is { } p ? $"{m.Name} ({p.Score})" : m.Name)
             .Concat(group.AllMembers.Where(m => !tracked.Contains(m.Name)).Take(6).Select(m => m.Name)));
-        Tags = ThreatClassifier.Ordered(group.Archetypes).Take(4)
+        var tags = ThreatClassifier.Ordered(group.Archetypes).Take(4)
             .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), Background = ThreatTrackerRow.TagBrushFor(a) })
+            .ToList();
+        if (group.Camp is { } camp) tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", Background = ThreatTrackerRow.DangerTag });
+        Tags = tags;
+        MemberChips = group.ActiveMembers.Take(16).Select(m => new ThreatMemberChip
+            {
+                Name = m.Name,
+                ScoreText = m.Profile is { } p ? p.Score.ToString(CultureInfo.InvariantCulture) : "…",
+                Background = new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(m.Profile?.Level ?? ThreatLevel.Unknown)),
+                IsTracked = true
+            })
+            .Concat(group.AllMembers.Where(m => !tracked.Contains(m.Name)).Take(8).Select(m => new ThreatMemberChip
+            {
+                Name = m.Name, ScoreText = "—", Background = new ImmutableSolidColorBrush(Color.Parse("#3A4658"))
+            }))
             .ToList();
         Sightings = group.Trail.AsEnumerable().Reverse().Take(8).Select(s => new ThreatTrackerSighting
         {

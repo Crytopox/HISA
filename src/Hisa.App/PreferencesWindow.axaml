@@ -141,7 +141,7 @@
             <TextBlock Text="Threat Intel" FontWeight="SemiBold" Foreground="#C9D9EE" />
             <CheckBox IsChecked="{Binding ThreatIntelEnabled}" Content="Profile reported hostiles (zKillboard + ESI)" />
             <CheckBox IsChecked="{Binding ThreatIntelDeepAnalysis}" Content="Deep analysis of recent killmails (cyno fits, black ops / capital drops, companions)" />
-            <CheckBox IsChecked="{Binding ShowThreatBadges}" Content="Show threat score badges on map intel" />
+            <CheckBox IsChecked="{Binding ShowThreatBadges}" Content="Colour map intel by threat score (known dangerous pilots colour like a bigger fleet)" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="Keep sightings for" VerticalAlignment="Center" Foreground="#C9D9EE" />
               <NumericUpDown Value="{Binding ThreatIntelRetentionDays}" Minimum="1" Maximum="365" Increment="1" FormatString="0" Width="110" />
