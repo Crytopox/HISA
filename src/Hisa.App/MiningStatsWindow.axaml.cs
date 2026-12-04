@@ -11,6 +11,7 @@ public partial class MiningStatsWindow : Window
     private readonly DispatcherTimer _autoRefreshTimer;
     private bool _refreshSkippedWhileMinimized;
     private bool _isApplyingWindowPlacement;
+    private WindowPlacementState? _lastWindowPlacement;
 
     public MiningStatsWindow()
     {
@@ -196,14 +197,33 @@ public partial class MiningStatsWindow : Window
             return;
         }
 
-        var placement = new WindowPlacementState
+        WindowPlacementState? placement = null;
+        try
         {
-            Width = Width,
-            Height = Height,
-            PositionX = Position.X,
-            PositionY = Position.Y,
-            WindowState = WindowState.ToString()
-        };
+            if (PlatformImpl is not null)
+            {
+                placement = new WindowPlacementState
+                {
+                    Width = Width,
+                    Height = Height,
+                    PositionX = Position.X,
+                    PositionY = Position.Y,
+                    WindowState = WindowState.ToString()
+                };
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown can dispose the platform window before Closing runs; fall back to the last captured placement.
+        }
+
+        placement ??= _lastWindowPlacement;
+        if (placement is null)
+        {
+            return;
+        }
+
+        _lastWindowPlacement = placement;
 
         if (waitForCompletion)
         {
