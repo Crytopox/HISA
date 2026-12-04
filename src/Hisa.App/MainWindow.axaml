@@ -487,6 +487,8 @@
                               IntelHostileScoresByNodeId="{Binding IntelHostileScoresByNodeIdForView}"
                               IntelThreatByNodeId="{Binding IntelThreatByNodeIdForView}"
                               ShowThreatBadges="{Binding ShowThreatBadgesOnMap}"
+                              ThreatTrail="{Binding ThreatTrailForView}"
+                              ThreatPossibleLocations="{Binding ThreatPossibleLocationsForView}"
                               HostileColorSettings="{Binding HostileColorSettings}"
                               OverlaySovUpgradeFilterKeys="{Binding SelectedOverlaySovUpgradeKeys}"
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"

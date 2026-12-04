@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Threading;
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
+using Hisa.Core.ThreatIntel;
 
 namespace Hisa.App;
 
@@ -33,6 +34,15 @@ public sealed partial class MainWindowViewModel
     public ThreatTrackerViewModel ThreatTracker { get; } = new();
 
     public IReadOnlyDictionary<long, SystemThreatSummary> IntelThreatByNodeIdForView => _intelThreatByNodeId;
+
+    private IReadOnlyList<ThreatTrailPoint>? _threatTrail;
+    private IReadOnlyDictionary<long, double>? _threatPossibleLocations;
+
+    /// <summary>Trail of the pilot or group focused in the Threat Tracker, oldest first.</summary>
+    public IReadOnlyList<ThreatTrailPoint>? ThreatTrailForView => _threatTrail;
+
+    /// <summary>Where the focused pilot or group could be now, with a 0–1 confidence per system.</summary>
+    public IReadOnlyDictionary<long, double>? ThreatPossibleLocationsForView => _threatPossibleLocations;
 
     /// <summary>Raised when the tracker mode changes, so the window can show/hide the pop-out.</summary>
     public event EventHandler? ThreatTrackerModeChanged;
@@ -142,6 +152,8 @@ public sealed partial class MainWindowViewModel
             QueueThreatTrackerRefresh();
         };
         ThreatTracker.RowExpanded += async (_, row) => await LoadThreatRowCompanionsAsync(row);
+        ThreatTracker.GroupExpanded += async (_, group) => await LoadThreatGroupStagingAsync(group);
+        ThreatTracker.TrailFocusChanged += (_, _) => RebuildThreatTrailForView();
     }
 
     private async Task InitializeThreatTrackerAsync()
@@ -184,21 +196,68 @@ public sealed partial class MainWindowViewModel
         if (!_threatIntelEnabled)
         {
             ThreatTracker.Update([], new Dictionary<long, int>(), now);
+            ThreatTracker.UpdateGroups([], new Dictionary<long, int>(), now);
+            ThreatTracker.TrailFocusKey = null;
             RebuildIntelThreatForView();
+            RebuildThreatTrailForView();
             return;
         }
 
         if (_threatTrackerMode != ThreatTrackerMode.Hidden)
         {
             var hostiles = _hostileTracker.GetActiveHostiles(TimeSpan.FromMinutes(ThreatTracker.WindowMinutes)) ?? [];
-            ThreatTracker.Update(hostiles, ComputeJumpsFromCharacters(), now);
+            var jumps = ComputeJumpsFromCharacters();
+            ThreatTracker.Update(hostiles, jumps, now);
             foreach (var row in ThreatTracker.Rows)
             {
                 _ = EnsureThreatRowImagesAsync(row);
             }
+
+            var window = TimeSpan.FromMinutes(ThreatTracker.WindowMinutes);
+            var groups = (_hostileTracker.GetGroups() ?? []).Where(g => now - g.LastSighting.TimestampUtc <= window).ToList();
+            ThreatTracker.UpdateGroups(groups, jumps, now);
+            foreach (var group in ThreatTracker.Groups)
+            {
+                _ = EnsureThreatGroupMembershipAsync(group);
+            }
         }
 
         RebuildIntelThreatForView();
+        RebuildThreatTrailForView();
+    }
+
+    /// <summary>Pushes the focused pilot/group trail and possible-location frontier to the map.</summary>
+    private void RebuildThreatTrailForView()
+    {
+        IReadOnlyList<HostileSighting> sightings = [];
+        MovementSummary? movement = null;
+        var key = ThreatTracker.TrailFocusKey;
+        if (_hostileTracker is not null && _threatIntelEnabled && _threatTrackerMode != ThreatTrackerMode.Hidden && key is not null)
+        {
+            if (key.StartsWith("p:", StringComparison.Ordinal) && _hostileTracker.GetHostile(key[2..]) is { } hostile)
+            {
+                sightings = hostile.RecentSightings.OrderBy(s => s.TimestampUtc).ToList();
+                movement = hostile.Movement;
+            }
+            else if (key.StartsWith("g:", StringComparison.Ordinal) && long.TryParse(key[2..], out var groupKey) &&
+                     (_hostileTracker.GetGroups() ?? []).FirstOrDefault(g => g.Key == groupKey) is { } group)
+            {
+                sightings = group.Trail;
+                movement = group.Movement;
+            }
+        }
+
+        var trail = sightings.Count == 0 ? null : sightings.Select(s => new ThreatTrailPoint(s.SystemId, s.TimestampUtc)).ToList();
+        var graph = _hostileTracker?.JumpGraph;
+        var possible = movement is null || graph is null
+            ? null
+            : MovementAnalysis.PossibleLocations(movement, graph, DateTime.UtcNow);
+        if (possible is { Count: 0 }) possible = null;
+        if (trail is null && possible is null && _threatTrail is null && _threatPossibleLocations is null) return;
+        _threatTrail = trail;
+        _threatPossibleLocations = possible;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatTrailForView)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThreatPossibleLocationsForView)));
     }
 
     /// <summary>Max pilot threat per system that currently shows intel on the map.</summary>
@@ -325,6 +384,54 @@ public sealed partial class MainWindowViewModel
         catch (Exception)
         {
             row.Companions = [];
+        }
+
+        try
+        {
+            row.StagingText = DescribeStaging(await _hostileTracker.GetLongTermMovementAsync([characterId]));
+        }
+        catch (Exception)
+        {
+            row.StagingText = string.Empty;
+        }
+    }
+
+    private async Task LoadThreatGroupStagingAsync(ThreatTrackerGroupRow row)
+    {
+        if (_hostileTracker is null || row.Group is not { } group) return;
+        try
+        {
+            var ids = group.AllMembers.Select(m => m.CharacterId).ToList();
+            row.StagingText = DescribeStaging(await _hostileTracker.GetLongTermMovementAsync(ids));
+        }
+        catch (Exception)
+        {
+            row.StagingText = string.Empty;
+        }
+    }
+
+    internal static string DescribeStaging(MovementSummary? movement) =>
+        movement is null || movement.FrequentSystems.Count == 0
+            ? string.Empty
+            : string.Join(", ", movement.FrequentSystems.Select(f => $"{f.SystemName} ({f.Days} days)"));
+
+    private async Task EnsureThreatGroupMembershipAsync(ThreatTrackerGroupRow row)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(row.Membership) || row.Group is not { } group) return;
+            var alliance = group.DominantAllianceId is { } allianceId and > 0 and <= int.MaxValue
+                ? await GetOrLoadAllianceTickerAsync((int)allianceId)
+                : string.Empty;
+            var corp = string.IsNullOrWhiteSpace(alliance) && group.DominantCorporationId is { } corpId and > 0 and <= int.MaxValue
+                ? await GetOrLoadCorporationTickerAsync((int)corpId)
+                : string.Empty;
+            var ticker = string.IsNullOrWhiteSpace(alliance) ? corp : alliance;
+            row.Membership = string.IsNullOrWhiteSpace(ticker) ? string.Empty : $"[{ticker}]";
+        }
+        catch (Exception)
+        {
+            // Tickers are decoration.
         }
     }
 }

@@ -63,6 +63,30 @@ public partial class ThreatTrackerPanel : UserControl
         if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.NavigateToSystem();
     }
 
+    private void OnTrailClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.ToggleTrail();
+    }
+
+    private void OnGroupHeaderPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            row.IsExpanded = !row.IsExpanded;
+            e.Handled = true;
+        }
+    }
+
+    private void OnGroupShowSystemClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.NavigateToSystem();
+    }
+
+    private void OnGroupTrailClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.ToggleTrail();
+    }
+
     private void OnZkillClicked(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not ThreatTrackerRow { CharacterId: { } id }) return;

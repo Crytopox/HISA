@@ -399,6 +399,10 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, SystemThreatSummary>?>(nameof(IntelThreatByNodeId));
     public static readonly StyledProperty<bool> ShowThreatBadgesProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowThreatBadges), true);
+    public static readonly StyledProperty<IReadOnlyList<ThreatTrailPoint>?> ThreatTrailProperty =
+        AvaloniaProperty.Register<MapControl, IReadOnlyList<ThreatTrailPoint>?>(nameof(ThreatTrail));
+    public static readonly StyledProperty<IReadOnlyDictionary<long, double>?> ThreatPossibleLocationsProperty =
+        AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, double>?>(nameof(ThreatPossibleLocations));
     public static readonly StyledProperty<HostileColorSettings> HostileColorSettingsProperty =
         AvaloniaProperty.Register<MapControl, HostileColorSettings>(nameof(HostileColorSettings), new HostileColorSettings());
     public static readonly StyledProperty<bool> ShowInfoBoxCharacterPresenceProperty =
@@ -1167,6 +1171,20 @@ public sealed partial class MapControl : Control
         set => SetValue(ShowThreatBadgesProperty, value);
     }
 
+    /// <summary>Focused hostile's sightings, oldest first. Drawn as arrows between systems, older legs fainter.</summary>
+    public IReadOnlyList<ThreatTrailPoint>? ThreatTrail
+    {
+        get => GetValue(ThreatTrailProperty);
+        set => SetValue(ThreatTrailProperty, value);
+    }
+
+    /// <summary>System id → 0–1 confidence that the focused hostile is there now.</summary>
+    public IReadOnlyDictionary<long, double>? ThreatPossibleLocations
+    {
+        get => GetValue(ThreatPossibleLocationsProperty);
+        set => SetValue(ThreatPossibleLocationsProperty, value);
+    }
+
     public HostileColorSettings HostileColorSettings
     {
         get => GetValue(HostileColorSettingsProperty);
@@ -1287,6 +1305,8 @@ public sealed partial class MapControl : Control
             IntelHostileScoresByNodeIdProperty,
             IntelThreatByNodeIdProperty,
             ShowThreatBadgesProperty,
+            ThreatTrailProperty,
+            ThreatPossibleLocationsProperty,
             HostileColorSettingsProperty,
             ShowInfoBoxCharacterPresenceProperty,
             CharacterPresenceHoverMaxNamesProperty,
@@ -3021,6 +3041,9 @@ public sealed partial class MapControl : Control
         {
             return;
         }
+
+        DrawThreatPossibleLocations(context, bounds);
+        DrawThreatTrail(context, bounds);
 
         var labelsDrawn = 0;
         Dictionary<long, double>? sovMarkerClearances = ShowSovCampaigns ? new() : null;
@@ -7545,6 +7568,67 @@ public sealed partial class MapControl : Control
         var ringRadius = nodeRadius * 2.2;
         var offset = (ringRadius + Math.Max(4.0, nodeRadius * 0.9)) * 0.7071;
         return new Point(nodeCenter.X + offset, nodeCenter.Y + offset);
+    }
+
+    private static readonly Color ThreatTrailColor = ParsedColors.Color("#FF5A4E");
+
+    private void DrawThreatPossibleLocations(DrawingContext context, Rect bounds)
+    {
+        var locations = ThreatPossibleLocations;
+        if (locations is null || locations.Count == 0) return;
+        var haloRadius = GetMapNodeRadius(false, false) * 2.6;
+        foreach (var (systemId, confidence) in locations)
+        {
+            if (confidence <= 0.02 || !_nodeIndexById.TryGetValue(systemId, out var index)) continue;
+            var p = _screenPositions[index];
+            if (!IsPointVisible(p, bounds, haloRadius)) continue;
+            var alpha = (byte)Math.Clamp(confidence * 110, 8, 110);
+            context.DrawEllipse(GetCachedBrush(Color.FromArgb(alpha, ThreatTrailColor.R, ThreatTrailColor.G, ThreatTrailColor.B)),
+                null, p, haloRadius, haloRadius);
+        }
+    }
+
+    private void DrawThreatTrail(DrawingContext context, Rect bounds)
+    {
+        var trail = ThreatTrail;
+        if (trail is null || trail.Count < 2) return;
+        var nodeRadius = GetMapNodeRadius(false, false);
+        var legs = new List<(Point From, Point To)>();
+        for (var i = 1; i < trail.Count; i++)
+        {
+            if (trail[i].SystemId == trail[i - 1].SystemId ||
+                !_nodeIndexById.TryGetValue(trail[i - 1].SystemId, out var fromIndex) ||
+                !_nodeIndexById.TryGetValue(trail[i].SystemId, out var toIndex))
+            {
+                continue;
+            }
+
+            legs.Add((_screenPositions[fromIndex], _screenPositions[toIndex]));
+        }
+
+        for (var i = 0; i < legs.Count; i++)
+        {
+            var (from, to) = legs[i];
+            if (!IsSegmentPotentiallyVisible(from, to, bounds, 32)) continue;
+            // Newest leg is solid, older ones fade towards 25%.
+            var recency = legs.Count == 1 ? 1.0 : 0.25 + 0.75 * i / (legs.Count - 1.0);
+            var color = Color.FromArgb((byte)(235 * recency), ThreatTrailColor.R, ThreatTrailColor.G, ThreatTrailColor.B);
+            var pen = _penCache.Get(color, i == legs.Count - 1 ? 3.0 : 2.2);
+            var dx = to.X - from.X;
+            var dy = to.Y - from.Y;
+            var length = Math.Sqrt(dx * dx + dy * dy);
+            if (length < nodeRadius * 2.5) continue;
+            var ux = dx / length;
+            var uy = dy / length;
+            var start = new Point(from.X + ux * nodeRadius * 1.4, from.Y + uy * nodeRadius * 1.4);
+            var end = new Point(to.X - ux * nodeRadius * 1.6, to.Y - uy * nodeRadius * 1.6);
+            context.DrawLine(pen, start, end);
+            var head = Math.Clamp(nodeRadius * 1.3, 6, 12);
+            var left = new Point(end.X - ux * head - uy * head * 0.55, end.Y - uy * head + ux * head * 0.55);
+            var right = new Point(end.X - ux * head + uy * head * 0.55, end.Y - uy * head - ux * head * 0.55);
+            context.DrawLine(pen, end, left);
+            context.DrawLine(pen, end, right);
+        }
     }
 
     private void DrawThreatBadge(DrawingContext context, Point nodeCenter, double nodeRadius, SystemThreatSummary threat)

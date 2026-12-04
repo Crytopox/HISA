@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
+using Hisa.Core.ThreatIntel;
 using Hisa.Data.Database;
 using Hisa.Esi.Clients;
 using Microsoft.Extensions.Hosting;
@@ -35,6 +36,14 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     private readonly Dictionary<long, string> _nameById = [];
     private Dictionary<string, long>? _systemIdByName;
     private int _changedPending;
+    private readonly IMapDataService? _mapData;
+    private JumpGraph _jumpGraph = JumpGraph.Empty;
+    private IReadOnlyList<HostileGroupView> _groups = [];
+    private Dictionary<long, long> _groupKeyByCharacterId = [];
+    private int _groupsDirty = 1;
+    private static readonly TimeSpan GroupActiveWindow = TimeSpan.FromHours(6);
+    private static readonly TimeSpan GroupRecomputeInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan GroupSizeWindow = TimeSpan.FromHours(2);
 
     public HostileTrackerService(
         IIntelFeed intelFeed,
@@ -43,8 +52,10 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         ISdeDatabase sde,
         IEsiPublicClient esi,
         ISettingsService settings,
-        ILogger<HostileTrackerService> logger)
+        ILogger<HostileTrackerService> logger,
+        IMapDataService? mapData = null)
     {
+        _mapData = mapData;
         _intelFeed = intelFeed;
         _profiles = profiles;
         _store = store;
@@ -120,6 +131,19 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         }
     }
 
+    public JumpGraph JumpGraph => _jumpGraph;
+
+    public IReadOnlyList<HostileGroupView> GetGroups() => Volatile.Read(ref _groups);
+
+    public async Task<MovementSummary> GetLongTermMovementAsync(IReadOnlyCollection<long> characterIds, CancellationToken cancellationToken = default)
+    {
+        var retention = await GetRetentionAsync(cancellationToken);
+        var sightings = await _store.GetSightingsForCharactersAsync(characterIds, DateTime.UtcNow - retention, 2000, cancellationToken);
+        return MovementAnalysis.Summarize(CollapseTrail(sightings), _jumpGraph);
+    }
+
+    internal void SetJumpGraphForTests(JumpGraph graph) => _jumpGraph = graph;
+
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         _intelFeed.ReportReceived += OnReportReceived;
@@ -141,12 +165,17 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             await _store.InitializeAsync(stoppingToken);
             await PruneAsync(stoppingToken);
             await WarmFromStoreAsync(stoppingToken);
+            if (_mapData is not null)
+            {
+                _jumpGraph = JumpGraph.FromMapGraph(await _mapData.GetSystemJumpGraphAsync(stoppingToken));
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Failed to initialize hostile tracking.");
         }
 
+        _ = RunGroupLoopAsync(stoppingToken);
         var nextPrune = DateTime.UtcNow + PruneInterval;
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -199,6 +228,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             if (!string.IsNullOrWhiteSpace(profile.Name)) _nameById[profile.CharacterId] = profile.Name;
         }
 
+        Interlocked.Exchange(ref _groupsDirty, 1);
         RaiseChanged();
     }
 
@@ -237,6 +267,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 
             TrimMemory(DateTime.UtcNow);
         }
+
+        Interlocked.Exchange(ref _groupsDirty, 1);
 
         foreach (var sighting in sightings.Where(s => s.CharacterId is not null))
         {
@@ -422,7 +454,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             Profile = profile,
             LastSighting = last,
             SightingsLast24Hours = recent24,
-            RecentSightings = list.AsEnumerable().Reverse().ToList()
+            RecentSightings = list.AsEnumerable().Reverse().ToList(),
+            Movement = MovementAnalysis.Summarize(list, _jumpGraph),
+            GroupKey = characterId is { } cid && _groupKeyByCharacterId.TryGetValue(cid, out var key) ? key : null
         };
     }
 
@@ -517,6 +551,113 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 
     private long? ResolveSystemId(string systemName) =>
         SystemIds().TryGetValue(systemName, out var id) ? id : null;
+
+    private async Task RunGroupLoopAsync(CancellationToken stoppingToken)
+    {
+        var lastRun = DateTime.MinValue;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(GroupRecomputeInterval, stoppingToken);
+                // Recompute when something changed, and at least every minute so ages and decay move on.
+                if (Interlocked.Exchange(ref _groupsDirty, 0) == 0 && DateTime.UtcNow - lastRun < TimeSpan.FromMinutes(1)) continue;
+                lastRun = DateTime.UtcNow;
+                await RecomputeGroupsAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to infer hostile groups.");
+            }
+        }
+    }
+
+    internal async Task RecomputeGroupsAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var active = GetActiveHostiles(GroupActiveWindow).Where(h => h.CharacterId is not null).ToList();
+        var byId = active.GroupBy(h => h.CharacterId!.Value).ToDictionary(g => g.Key, g => g.First());
+        var members = byId.Values.Select(h => new GroupMember(h.CharacterId!.Value, h.Name,
+            h.Profile?.CorporationId ?? 0, h.Profile?.AllianceId)).ToList();
+        var retention = await GetRetentionAsync(cancellationToken);
+        var coSightings = await _store.GetCoSightingsAmongAsync(byId.Keys.ToList(), now - retention, cancellationToken);
+        var inferred = GroupInference.Infer(members, coSightings, now);
+
+        var views = new List<HostileGroupView>();
+        var keyByCharacter = new Dictionary<long, long>();
+        foreach (var group in inferred)
+        {
+            var groupActive = group.Members.Select(m => byId[m.CharacterId]).ToList();
+            foreach (var m in group.Members) keyByCharacter[m.CharacterId] = group.Key;
+            views.Add(BuildGroupView(group, groupActive, now));
+        }
+
+        lock (_gate)
+        {
+            _groupKeyByCharacterId = keyByCharacter;
+        }
+
+        Volatile.Write(ref _groups, views.OrderByDescending(v => v.MaxScore).ThenByDescending(v => v.LastSighting.TimestampUtc).ToList());
+        RaiseChanged();
+    }
+
+    internal HostileGroupView BuildGroupView(InferredGroup group, IReadOnlyList<TrackedHostile> active, DateTime now)
+    {
+        var trail = CollapseTrail(active.SelectMany(h => h.RecentSightings).ToList());
+        var last = trail.Count > 0 ? trail[^1] : active.Select(h => h.LastSighting).MaxBy(s => s.TimestampUtc)!;
+        var reportedRecently = active.SelectMany(h => h.RecentSightings)
+            .Where(s => now - s.TimestampUtc <= GroupSizeWindow)
+            .Select(s => s.ReportedCount)
+            .DefaultIfEmpty(0)
+            .Max();
+        var estimated = Math.Max(group.Members.Count, reportedRecently);
+
+        static long? Mode(IEnumerable<long?> values) => values.Where(v => v is > 0)
+            .GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        var doctrine = active.SelectMany(h => h.RecentSightings)
+            .Where(s => s.ShipTypeId is > 0)
+            .GroupBy(s => (s.Name, s.ShipTypeId!.Value)).Select(g => g.Key.Value)
+            .Concat(active.Where(h => h.RecentSightings.All(s => s.ShipTypeId is null) && h.Profile?.TopShips.Count > 0)
+                .Select(h => (int)h.Profile!.TopShips[0].Id))
+            .GroupBy(id => id)
+            .Select(g => (ShipTypeId: g.Key, Count: g.Count()))
+            .OrderByDescending(x => x.Count)
+            .Take(5)
+            .ToList();
+        var scored = active.Where(h => h.Profile is not null).ToList();
+        var top = scored.MaxBy(h => h.Profile!.Score) ?? active[0];
+        var maxScore = scored.Count == 0 ? 0 : scored.Max(h => h.Profile!.Score);
+        return new HostileGroupView
+        {
+            Key = group.Key,
+            Name = estimated > 1 ? $"{top.Name} +{estimated - 1}" : top.Name,
+            ActiveMembers = active.OrderByDescending(h => h.Profile?.Score ?? -1).ToList(),
+            AllMembers = group.Members,
+            EstimatedSize = estimated,
+            DominantCorporationId = Mode(group.Members.Select(m => (long?)m.CorporationId)),
+            DominantAllianceId = Mode(group.Members.Select(m => m.AllianceId)),
+            Doctrine = doctrine,
+            MaxScore = maxScore,
+            Level = scored.Count == 0 ? ThreatLevel.Unknown : ThreatScoreCalculator.LevelFor(maxScore),
+            Archetypes = scored.Aggregate(ThreatArchetype.None, (acc, h) => acc | h.Profile!.Archetypes),
+            Cohesion = group.Cohesion,
+            LastSighting = last,
+            Movement = MovementAnalysis.Summarize(trail, _jumpGraph),
+            Trail = trail
+        };
+    }
+
+    /// <summary>Merges sightings of several pilots into one time-ordered list, one entry per report.</summary>
+    internal static List<HostileSighting> CollapseTrail(IEnumerable<HostileSighting> sightings) =>
+        sightings
+            .GroupBy(s => (s.ReportKey, s.SystemId))
+            .Select(g => g.First())
+            .OrderBy(s => s.TimestampUtc)
+            .ToList();
 
     private void RaiseChanged()
     {

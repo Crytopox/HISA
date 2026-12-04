@@ -136,6 +136,36 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         return result;
     }
 
+    public async Task<IReadOnlyList<HostileCoSighting>> GetCoSightingsAmongAsync(
+        IReadOnlyCollection<long> characterIds, DateTime sinceUtc, CancellationToken cancellationToken = default)
+    {
+        if (characterIds.Count < 2) return [];
+        await using var db = await OpenAsync(cancellationToken);
+        await using var command = Create(db, null, """
+            SELECT CharacterA, CharacterB, Stamp, Source FROM HostileCoSighting
+            WHERE Stamp >= $since
+              AND CharacterA IN (SELECT value FROM json_each($ids))
+              AND CharacterB IN (SELECT value FROM json_each($ids))
+            """, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds)));
+        var result = new List<HostileCoSighting>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new HostileCoSighting(reader.GetInt64(0), reader.GetInt64(1), FromStamp(reader.GetInt64(2)),
+                (HostileSightingSource)reader.GetInt32(3)));
+        }
+
+        return result;
+    }
+
+    public Task<IReadOnlyList<HostileSighting>> GetSightingsForCharactersAsync(
+        IReadOnlyCollection<long> characterIds, DateTime sinceUtc, int limit, CancellationToken cancellationToken = default) =>
+        characterIds.Count == 0
+            ? Task.FromResult<IReadOnlyList<HostileSighting>>([])
+            : QuerySightingsAsync(
+                "WHERE Stamp >= $since AND CharacterId IN (SELECT value FROM json_each($ids)) ORDER BY Stamp DESC LIMIT $limit",
+                cancellationToken, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds)), ("$limit", limit));
+
     public async Task<int> PruneAsync(DateTime olderThanUtc, CancellationToken cancellationToken = default)
     {
         await _writeGate.WaitAsync(cancellationToken);

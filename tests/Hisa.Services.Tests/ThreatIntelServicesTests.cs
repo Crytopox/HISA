@@ -229,6 +229,40 @@ public sealed class HostileTrackerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Groups_SharedKillmail_FormsGroupSizedFromAttackers()
+    {
+        _tracker.SetJumpGraphForTests(new JumpGraph([(30000142, 30000144)]));
+        await Killmail_WithTrackedAttacker_RecordsWholeGang();
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var group = Assert.Single(_tracker.GetGroups());
+        Assert.Equal(7, group.Key);
+        Assert.Equal(10, group.AllMembers.Count);
+        Assert.Equal(10, group.EstimatedSize);
+        Assert.EndsWith("+9", group.Name);
+        Assert.Equal(7, _tracker.GetHostile("Pilot A")!.GroupKey);
+
+        // Pilot A moved Jita → Perimeter (1 jump).
+        var leg = Assert.Single(group.Movement.Legs);
+        Assert.Equal(1, leg.Jumps);
+        Assert.Equal(new long[] { 30000142, 30000144 }, group.Trail.Select(t => t.SystemId).Distinct().ToArray());
+    }
+
+    [Fact]
+    public async Task Store_CoSightingsAmongAndSightingsForCharacters_FilterByIds()
+    {
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7), ("Pilot B", 8), ("Pilot C", 9)), CancellationToken.None);
+        var since = DateTime.UtcNow.AddDays(-1);
+
+        var among = await _store.GetCoSightingsAmongAsync([7, 8], since);
+        var pair = Assert.Single(among);
+        Assert.Equal((7L, 8L), (Math.Min(pair.CharacterA, pair.CharacterB), Math.Max(pair.CharacterA, pair.CharacterB)));
+
+        var sightings = await _store.GetSightingsForCharactersAsync([9], since, 10);
+        Assert.Equal("Pilot C", Assert.Single(sightings).Name);
+    }
+
+    [Fact]
     public async Task Killmail_WithoutTrackedPilots_IsIgnored()
     {
         var killmail = new IntelChatReport

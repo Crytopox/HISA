@@ -180,6 +180,10 @@ public sealed class TrackedHostile
     public required HostileSighting LastSighting { get; init; }
     public int SightingsLast24Hours { get; init; }
     public IReadOnlyList<HostileSighting> RecentSightings { get; init; } = [];
+    /// <summary>Legs between recent sightings (last 24h); null until computed.</summary>
+    public Hisa.Core.ThreatIntel.MovementSummary? Movement { get; init; }
+    /// <summary>Key of the inferred group this pilot belongs to, if any.</summary>
+    public long? GroupKey { get; init; }
 }
 
 /// <summary>A pilot seen together with a tracked hostile (same intel line or killmail), with how often.</summary>
@@ -187,3 +191,28 @@ public sealed record HostileCompanion(long CharacterId, string Name, int TimesSe
 
 /// <summary>Per-system threat summary used by the map badge.</summary>
 public sealed record SystemThreatSummary(int Score, ThreatLevel Level, ThreatArchetype Archetypes, string TopPilotName);
+
+/// <summary>One stop on a hostile's trail as drawn on the map.</summary>
+public sealed record ThreatTrailPoint(long SystemId, DateTime TimestampUtc);
+
+/// <summary>A group of hostiles repeatedly seen together, with its combined movement and threat.</summary>
+public sealed class HostileGroupView
+{
+    public required long Key { get; init; }
+    public required string Name { get; init; }
+    public required IReadOnlyList<TrackedHostile> ActiveMembers { get; init; }
+    public IReadOnlyList<Hisa.Core.ThreatIntel.GroupMember> AllMembers { get; init; } = [];
+    /// <summary>Best guess at the group's size: max of members seen and the largest count reported with them recently.</summary>
+    public int EstimatedSize { get; init; }
+    public long? DominantCorporationId { get; init; }
+    public long? DominantAllianceId { get; init; }
+    public IReadOnlyList<(int ShipTypeId, int Count)> Doctrine { get; init; } = [];
+    public int MaxScore { get; init; }
+    public ThreatLevel Level { get; init; }
+    public ThreatArchetype Archetypes { get; init; }
+    public double Cohesion { get; init; }
+    public required HostileSighting LastSighting { get; init; }
+    public Hisa.Core.ThreatIntel.MovementSummary Movement { get; init; } = new();
+    /// <summary>Ordered trail (oldest first) of the group's sightings over the last 24h, one point per system visit.</summary>
+    public IReadOnlyList<HostileSighting> Trail { get; init; } = [];
+}
