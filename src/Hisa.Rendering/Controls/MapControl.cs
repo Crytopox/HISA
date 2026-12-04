@@ -401,8 +401,6 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowThreatBadges), true);
     public static readonly StyledProperty<IReadOnlyList<ThreatTrailPoint>?> ThreatTrailProperty =
         AvaloniaProperty.Register<MapControl, IReadOnlyList<ThreatTrailPoint>?>(nameof(ThreatTrail));
-    public static readonly StyledProperty<string?> ThreatTrailLabelProperty =
-        AvaloniaProperty.Register<MapControl, string?>(nameof(ThreatTrailLabel));
     public static readonly StyledProperty<HostileColorSettings> HostileColorSettingsProperty =
         AvaloniaProperty.Register<MapControl, HostileColorSettings>(nameof(HostileColorSettings), new HostileColorSettings());
     public static readonly StyledProperty<bool> ShowInfoBoxCharacterPresenceProperty =
@@ -1179,12 +1177,6 @@ public sealed partial class MapControl : Control
     }
 
     /// <summary>Pilot or group name drawn at the last stop of <see cref="ThreatTrail"/>.</summary>
-    public string? ThreatTrailLabel
-    {
-        get => GetValue(ThreatTrailLabelProperty);
-        set => SetValue(ThreatTrailLabelProperty, value);
-    }
-
     public HostileColorSettings HostileColorSettings
     {
         get => GetValue(HostileColorSettingsProperty);
@@ -1306,7 +1298,6 @@ public sealed partial class MapControl : Control
             IntelThreatByNodeIdProperty,
             ShowThreatBadgesProperty,
             ThreatTrailProperty,
-            ThreatTrailLabelProperty,
             HostileColorSettingsProperty,
             ShowInfoBoxCharacterPresenceProperty,
             CharacterPresenceHoverMaxNamesProperty,
@@ -1570,7 +1561,8 @@ public sealed partial class MapControl : Control
         property == ViewModeProperty ||
         property == StretchToWindowProperty ||
         property == NodeBackgroundColorModeProperty ||
-        ((property == IntelHostileScoresByNodeIdProperty || property == HostileColorSettingsProperty) &&
+        ((property == IntelHostileScoresByNodeIdProperty || property == HostileColorSettingsProperty ||
+          property == IntelThreatByNodeIdProperty || property == ShowThreatBadgesProperty) &&
          NodeBackgroundColorMode == MapNodeColorMode.Hostiles) ||
         (property == IndicatorSovUpgradeFilterKeysProperty &&
          NodeBackgroundColorMode == MapNodeColorMode.SovUpgrades) ||
@@ -3043,7 +3035,6 @@ public sealed partial class MapControl : Control
         }
 
         DrawThreatTrailLines(context, bounds);
-        List<(Point Center, double Radius, SystemThreatSummary Threat)>? threatBadges = ShowThreatBadges ? [] : null;
 
         var labelsDrawn = 0;
         Dictionary<long, double>? sovMarkerClearances = ShowSovCampaigns ? new() : null;
@@ -3119,14 +3110,8 @@ public sealed partial class MapControl : Control
                     intelRingIcons = configuredIcons;
                 }
 
-                DrawIntelRingWithIcons(context, p, radius, intelRingIcons, hostileScoreForNode, shouldShowInlineLabels && !EnableIntelRingAnimations);
-                if (ShowThreatBadges && shouldShowInlineLabels &&
-                    IntelThreatByNodeId is not null &&
-                    IntelThreatByNodeId.TryGetValue(node.Id, out var threat) && threat.Score > 0)
-                {
-                    // Drawn after labels (below) so a system name never covers the score.
-                    threatBadges?.Add((p, radius, threat));
-                }
+                DrawIntelRingWithIcons(context, p, radius, intelRingIcons, ColorScoreFor(node.Id, hostileScoreForNode),
+                    shouldShowInlineLabels && !EnableIntelRingAnimations);
             }
             if (ShowMissingConnectionMarkers &&
                 _missingConnectionSet.Contains(node.Id) &&
@@ -3307,14 +3292,6 @@ public sealed partial class MapControl : Control
         {
             DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels && !UniverseWheelActive, labelBudget,
                 sovMarkerClearances, sovBadgeBounds, universeVisibleNodes);
-        }
-
-        if (threatBadges is not null)
-        {
-            foreach (var (center, nodeRadius, threat) in threatBadges)
-            {
-                DrawThreatBadge(context, center, nodeRadius, threat);
-            }
         }
 
         DrawThreatTrailMarkers(context, bounds);
@@ -7532,7 +7509,38 @@ public sealed partial class MapControl : Control
             return ParsedColors.Color("#98A6B8");
         }
 
-        return GetIntelHostileColor(score);
+        return GetIntelHostileColor(ColorScoreFor(nodeId, score));
+    }
+
+    /// <summary>
+    /// The count used for intel colours: the reported hostile count, raised to match the threat score of the pilots
+    /// there, so two known droppers colour like a big fleet would. Uses the user's own hostile-count colour bands.
+    /// </summary>
+    private int ColorScoreFor(long nodeId, int hostileCount)
+    {
+        if (!ShowThreatBadges || IntelThreatByNodeId is null || !IntelThreatByNodeId.TryGetValue(nodeId, out var threat))
+        {
+            return hostileCount;
+        }
+
+        return Math.Max(hostileCount, ThreatEquivalentCount(threat.Score, HostileColorSettings));
+    }
+
+    /// <summary>Maps a 0–100 threat score onto the hostile-count bands: Medium → low..medium, High → medium..high, Critical → above.</summary>
+    internal static int ThreatEquivalentCount(int threatScore, HostileColorSettings? settings)
+    {
+        settings ??= new HostileColorSettings();
+        var lowMax = Math.Max(1, settings.LowMaxHostiles);
+        var mediumMax = Math.Max(lowMax + 1, settings.MediumMaxHostiles);
+        var highMax = Math.Max(mediumMax + 1, settings.HighMaxHostiles);
+        static int Lerp(int from, int to, double t) => (int)Math.Round(from + (to - from) * Math.Clamp(t, 0, 1));
+        return threatScore switch
+        {
+            < 25 => 0,
+            < 50 => Lerp(lowMax, mediumMax, (threatScore - 25) / 25.0),
+            < 75 => Lerp(mediumMax, highMax, (threatScore - 50) / 25.0),
+            _ => Lerp(highMax + 1, highMax + (highMax - mediumMax), (threatScore - 75) / 25.0)
+        };
     }
 
     private static readonly ConcurrentDictionary<string, Bitmap?> ShipClassIconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -7572,18 +7580,6 @@ public sealed partial class MapControl : Control
         ThreatLevel.Low => ParsedColors.Color("#5FB88A"),
         _ => ParsedColors.Color("#8A96A8")
     };
-
-    /// <summary>
-    /// Badge centre: left of the node, outside the intel ring and its orbit icons. System labels sit lower-right of
-    /// the node (<see cref="NodeLabelOffset"/>), so the left side is free.
-    /// </summary>
-    internal static Point GetThreatBadgeCenter(Point nodeCenter, double nodeRadius)
-    {
-        var ringRadius = nodeRadius * 2.2;
-        var iconHalf = Math.Clamp(nodeRadius * 3.1, 11.0, 33.0) / 2;
-        var offset = ringRadius + iconHalf + 6;
-        return new Point(nodeCenter.X - offset, nodeCenter.Y);
-    }
 
     private static readonly Color ThreatTrailColor = ParsedColors.Color("#FF5A4E");
     private static readonly Color ThreatTrailCasingColor = ParsedColors.Color("#0B111A");
@@ -7677,7 +7673,7 @@ public sealed partial class MapControl : Control
             context.DrawText(number, new Point(center.X - number.Width / 2, center.Y - number.Height / 2));
 
             var age = FormatTrailAge(now - point.TimestampUtc);
-            var caption = isLast && !string.IsNullOrWhiteSpace(ThreatTrailLabel) ? $"{ThreatTrailLabel} · {age}" : age;
+            var caption = age;
             var text = CreateMapText(caption, isLast ? 10 : 9, GetCachedBrush(ParsedColors.Color(isLast ? "#FFE1DE" : "#E3C9C6")),
                 isLast ? FontWeight.SemiBold : FontWeight.Normal);
             var origin = new Point(center.X - radius - 3 - text.Width, center.Y - text.Height / 2);
@@ -7691,17 +7687,6 @@ public sealed partial class MapControl : Control
         : age.TotalHours < 1 ? $"{(int)age.TotalMinutes}m"
         : age.TotalDays < 1 ? $"{(int)age.TotalHours}h{age.Minutes:00}"
         : $"{(int)age.TotalDays}d";
-
-    private void DrawThreatBadge(DrawingContext context, Point nodeCenter, double nodeRadius, SystemThreatSummary threat)
-    {
-        var color = ThreatLevelColor(threat.Level);
-        var text = CreateMapText(threat.Score.ToString(CultureInfo.InvariantCulture), 9,
-            GetCachedBrush(ParsedColors.Color("#0B111A")), FontWeight.Bold);
-        var center = GetThreatBadgeCenter(nodeCenter, nodeRadius);
-        var radius = Math.Max(text.Width, text.Height) / 2 + 2.5;
-        context.DrawEllipse(GetCachedBrush(color), _penCache.Get(ParsedColors.Color("#0B111A"), 1.2), center, radius, radius);
-        context.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
-    }
 
     private void DrawIntelOrbitIcons(
         DrawingContext context,

@@ -45,6 +45,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     private static readonly TimeSpan GroupRecomputeInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan GroupSizeWindow = TimeSpan.FromHours(2);
     private static readonly TimeSpan AloneWindow = TimeSpan.FromHours(6);
+    private const int ActiveSizeJumps = 3;
     private readonly IThreatWatchlist? _watchlist;
     private readonly ShipTypeCatalog? _ships;
     private IReadOnlyList<HotDropAnchor> _cynoAnchors = [];
@@ -403,10 +404,38 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
                 _blackOpsKillmailKeys.Add(key);
             }
         }
-        foreach (var attacker in attackers)
+        // Only pilots we already follow, watchlisted ones, and the few that matter on the mail (final blow, Black Ops,
+        // capitals, the likely cyno). Everyone else is just the headcount in ReportedCount.
+        var recorded = new List<(IntelKillmailAttacker Attacker, string? Role)>();
+        var known = new HashSet<long>();
+        lock (_gate)
+        {
+            foreach (var attacker in attackers)
+            {
+                var aid = (long)attacker.CharacterId!.Value;
+                if (IsTracked(aid) || IsPriority(attacker.Name, aid))
+                {
+                    if (known.Add(aid)) recorded.Add((attacker, null));
+                }
+            }
+        }
+
+        var ignored = attackers.Where(a => IsIgnored(a.Name, a.CharacterId)).Select(a => (long)a.CharacterId!.Value);
+        var exclude = new HashSet<long>(known.Concat(ignored));
+        foreach (var pick in KillmailRelevance.Pick(attackers, t => _ships?.GroupOf(t), exclude))
+        {
+            recorded.Add((pick.Attacker, pick.Role));
+        }
+
+        int Allied(IntelKillmailAttacker a) => a.AllianceId is > 0
+            ? killmail.Attackers.Count(o => o.AllianceId == a.AllianceId)
+            : a.CorporationId > 0 ? killmail.Attackers.Count(o => o.CorporationId == a.CorporationId) : 0;
+
+        foreach (var (attacker, role) in recorded)
         {
             var id = (long)attacker.CharacterId!.Value;
             if (IsIgnored(attacker.Name, id)) continue;
+            var allied = Allied(attacker);
             sightings.Add(new HostileSighting
             {
                 CharacterId = id,
@@ -418,11 +447,13 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
                 ReportKey = key,
                 ShipTypeId = attacker.ShipTypeId,
                 ReportedCount = killmail.Attackers.Count,
-                KillmailId = killmail.KillmailId
+                KillmailId = killmail.KillmailId,
+                KillmailRole = role,
+                AlliedCount = allied > 0 ? allied : null
             });
         }
 
-        var coSightings = PairUp(sightings, report.TimestampUtc, HostileSightingSource.Killmail);
+        var coSightings = PairWithGang(sightings, attackers.Select(a => (long)a.CharacterId!.Value), report.TimestampUtc);
         if (killmail.VictimCharacterId is { } victimId)
         {
             lock (_gate)
@@ -449,6 +480,27 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         }
 
         return (sightings, coSightings);
+    }
+
+    /// <summary>Recorded pilots paired with everyone on the mail (capped), so "flew with" still knows the whole gang.</summary>
+    private static List<HostileCoSighting> PairWithGang(List<HostileSighting> recorded, IEnumerable<long> gang, DateTime timestampUtc)
+    {
+        const int MaxPairsPerPilot = 100;
+        var gangIds = gang.Distinct().ToList();
+        var pairs = new List<HostileCoSighting>();
+        var seen = new HashSet<(long, long)>();
+        foreach (var id in recorded.Where(s => s.CharacterId is not null).Select(s => s.CharacterId!.Value).Distinct())
+        {
+            foreach (var other in gangIds.Where(o => o != id).Take(MaxPairsPerPilot))
+            {
+                if (seen.Add(id < other ? (id, other) : (other, id)))
+                {
+                    pairs.Add(new HostileCoSighting(id, other, timestampUtc, HostileSightingSource.Killmail));
+                }
+            }
+        }
+
+        return pairs;
     }
 
     private static List<HostileCoSighting> PairUp(List<HostileSighting> sightings, DateTime timestampUtc, HostileSightingSource source)
@@ -516,9 +568,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         if (watch?.Mode == ThreatWatchMode.Ignore) watch = null;
         long? groupKey = characterId is { } cid0 && _groupKeyByCharacterId.TryGetValue(cid0, out var gk) ? gk : null;
         var suspect = profile is null ? null : DetectCynoSuspect(profile, list, now);
+        var situation = BuildSituation(list, groupKey, watch, suspect, now);
         if (profile is not null)
         {
-            var situation = BuildSituation(list, groupKey, watch, suspect, now);
             profile = WithScore(profile, _profiles.Rescore(profile, situation, now));
         }
 
@@ -533,7 +585,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             Movement = MovementAnalysis.Summarize(list, _jumpGraph),
             GroupKey = groupKey,
             Watch = watch,
-            CynoSuspect = suspect
+            CynoSuspect = suspect,
+            Camp = situation.Camp,
+            ObservedGroupSize = situation.ObservedGroupSize
         };
     }
 
@@ -555,20 +609,33 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 
         var group = groupKey is { } key ? GetGroups().FirstOrDefault(g => g.Key == key) : null;
         var groupRecent = group is not null && now - group.LastSighting.TimestampUtc <= GroupSizeWindow;
-        var observed = Math.Max(1, recent.Select(s => s.ReportedCount).DefaultIfEmpty(1).Max());
-        if (groupRecent) observed = Math.Max(observed, group!.EstimatedSize);
+
+        // Size evidence: their own reports (allied count on killmails), plus group members actually seen with them.
+        // Other members' report counts don't count: one member's big killmail isn't this pilot's gang.
+        var evidence = recent.Where(s => !s.IsVictim).Select(s => (Count: s.GangSize, s.TimestampUtc)).ToList();
+        if (groupRecent && group!.TogetherNow > 1) evidence.Add((group.TogetherNow, group.LastSighting.TimestampUtc));
+        var biggest = evidence.Where(e => e.Count > 0).OrderByDescending(e => e.Count).ThenByDescending(e => e.TimestampUtc)
+            .Select(e => ((int Count, DateTime TimestampUtc)?)e).FirstOrDefault();
+        var observed = Math.Max(1, biggest?.Count ?? 1);
+        var freshness = biggest is { } b ? ThreatScoreCalculator.Freshness(now - b.TimestampUtc) : 1;
+        var historic = list.Where(s => !s.IsVictim).Select(s => (Count: s.GangSize, s.TimestampUtc)).DefaultIfEmpty((Count: 0, TimestampUtc: now))
+            .MaxBy(e => e.Count);
 
         // Counts backed by more than one voice: a killmail, two different reporters, or the inferred group itself.
         var byReporter = intel.GroupBy(s => s.Reporter ?? s.ReportKey, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.Max(s => s.ReportedCount)).OrderByDescending(c => c).ToList();
         var corroboratedSize = Math.Max(
-            killmails.Select(s => s.ReportedCount).DefaultIfEmpty(0).Max(),
+            killmails.Select(s => s.GangSize).DefaultIfEmpty(0).Max(),
             byReporter.Count >= 2 ? byReporter[1] : 0);
-        if (groupRecent) corroboratedSize = Math.Max(corroboratedSize, group!.AllMembers.Count);
+        if (groupRecent) corroboratedSize = Math.Max(corroboratedSize, group!.TogetherNow);
 
         var aloneWindow = list.Where(s => now - s.TimestampUtc <= AloneWindow && !s.IsVictim)
-            .GroupBy(s => s.ReportKey).Select(g => g.Max(s => s.ReportedCount)).ToList();
-        var lastShip = list.LastOrDefault(s => s.ShipTypeId is not null)?.ShipTypeId;
+            .GroupBy(s => s.ReportKey).Select(g => g.Max(s => s.GangSize)).ToList();
+        // Only a recent hull, from their latest ship-bearing report, says what they are flying now.
+        var shipSighting = list.LastOrDefault(s => s.ShipTypeId is not null);
+        var lastShip = shipSighting is not null && now - shipSighting.TimestampUtc <= TimeSpan.FromMinutes(45)
+            ? shipSighting.ShipTypeId
+            : null;
         return new ThreatSituation
         {
             ObservedGroupSize = observed,
@@ -578,12 +645,25 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             AloneSightings = aloneWindow.Count(c => c <= 2),
             GroupSightings = aloneWindow.Count(c => c >= 3),
             ConfirmedShipGroupId = lastShip is { } ship ? _ships?.GroupOf(ship) : null,
+            ConfirmedShipName = lastShip is { } shipName ? _intelFeed.GetShipTypeName(shipName) : null,
+            BigGunsSeen = HasBigGuns(recent) || (groupRecent && group!.ActiveMembers.Any(m => HasBigGuns(m.RecentSightings
+                .Where(s => now - s.TimestampUtc <= GroupSizeWindow)))),
             ObservedKillsLast3Hours = list.Count(s => s.Source == HostileSightingSource.Killmail && !s.IsVictim
                                                       && now - s.TimestampUtc <= TimeSpan.FromHours(3)),
             Watch = watch,
-            CynoSuspect = suspect
+            CynoSuspect = suspect,
+            Camp = MovementAnalysis.DetectCamp(list, now),
+            SizeFreshness = freshness,
+            LastSeenMinutes = list.Count == 0 ? 0 : Math.Max(0, (now - list[^1].TimestampUtc).TotalMinutes),
+            HistoricGroupSize = historic.Count,
+            HistoricGroupHoursAgo = historic.Count > 0 ? (now - historic.TimestampUtc).TotalHours : null
         };
     }
+
+    /// <summary>Black Ops or capital hulls among these sightings.</summary>
+    private bool HasBigGuns(IEnumerable<HostileSighting> sightings) =>
+        _ships is not null && sightings.Any(s => s.ShipTypeId is { } t && _ships.GroupOf(t) is { } g
+                                                 && (g == EveShipGroups.BlackOps || EveShipGroups.Capitals.Contains(g)));
 
     private CynoSuspicion? DetectCynoSuspect(PilotThreatProfile profile, IReadOnlyList<HostileSighting> list, DateTime now)
     {
@@ -619,9 +699,16 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         }
     }
 
-    private async Task WarmFromStoreAsync(CancellationToken cancellationToken)
+    internal async Task WarmFromStoreAsync(CancellationToken cancellationToken)
     {
-        var recent = await _store.GetSightingsSinceAsync(DateTime.UtcNow - MemoryWindow, 5000, cancellationToken);
+        var loaded = await _store.GetSightingsSinceAsync(DateTime.UtcNow - MemoryWindow, 5000, cancellationToken);
+        // Older builds recorded every attacker on a killmail. Leave those rows in the store, but don't bring back pilots
+        // who were only ever an anonymous name on a mail.
+        var recent = loaded.GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Any(s => s.Source == HostileSightingSource.Intel || s.IsVictim || s.KillmailRole is not null)
+                        || Watch(g.Key, g.Select(s => s.CharacterId).FirstOrDefault(c => c is not null)) is { Mode: ThreatWatchMode.Priority })
+            .SelectMany(g => g)
+            .ToList();
         lock (_gate)
         {
             foreach (var sighting in recent.OrderBy(s => s.TimestampUtc))
@@ -777,12 +864,24 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     {
         var trail = CollapseTrail(active.SelectMany(h => h.RecentSightings).ToList());
         var last = trail.Count > 0 ? trail[^1] : active.Select(h => h.LastSighting).MaxBy(s => s.TimestampUtc)!;
+        var camp = MovementAnalysis.DetectCamp(trail, now);
         var reportedRecently = active.SelectMany(h => h.RecentSightings)
             .Where(s => now - s.TimestampUtc <= GroupSizeWindow)
-            .Select(s => s.ReportedCount)
+            .Select(s => s.GangSize)
+            .DefaultIfEmpty(0)
+            .Max();
+        // Only fresh reports where the group is now count towards its current size.
+        var reportedHere = active.SelectMany(h => h.RecentSightings)
+            .Where(s => !s.IsVictim && s.SystemId == last.SystemId && now - s.TimestampUtc <= TimeSpan.FromMinutes(30))
+            .Select(s => s.GangSize)
             .DefaultIfEmpty(0)
             .Max();
         var estimated = Math.Max(group.Members.Count, reportedRecently);
+        // Who is actually together right now: members seen in the last 2h near the group's last system.
+        var togetherNow = active.Count(h => now - h.LastSighting.TimestampUtc <= GroupSizeWindow
+            && (h.LastSighting.SystemId == last.SystemId
+                || _jumpGraph.Distance(h.LastSighting.SystemId, last.SystemId, ActiveSizeJumps) is not null));
+        var activeSize = Math.Max(1, Math.Max(togetherNow, reportedHere));
 
         static long? Mode(IEnumerable<long?> values) => values.Where(v => v is > 0)
             .GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
@@ -815,11 +914,17 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             var killmailCounts = recentSightings.Where(s => s.Source == HostileSightingSource.Killmail && !s.IsVictim).ToList();
             var reporters = recentSightings.Where(s => s.Source == HostileSightingSource.Intel)
                 .Select(s => s.Reporter ?? s.ReportKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            var corroboratedSize = Math.Max(group.Members.Count, killmailCounts.Select(s => s.ReportedCount).DefaultIfEmpty(0).Max());
+            var corroboratedSize = Math.Max(togetherNow, killmailCounts.Where(s => s.SystemId == last.SystemId)
+                .Select(s => s.GangSize).DefaultIfEmpty(0).Max());
             var situation = new ThreatSituation
             {
-                ObservedGroupSize = estimated,
-                GroupCorroborated = corroboratedSize >= Math.Max(2, estimated * 0.6),
+                ObservedGroupSize = activeSize,
+                GroupCorroborated = corroboratedSize >= Math.Max(2, activeSize * 0.6),
+                SizeFreshness = ThreatScoreCalculator.Freshness(now - last.TimestampUtc),
+                LastSeenMinutes = Math.Max(0, (now - last.TimestampUtc).TotalMinutes),
+                HistoricGroupSize = estimated,
+                Camp = camp,
+                BigGunsSeen = HasBigGuns(recentSightings),
                 IndependentReports = reporters + killmailCounts.Select(s => s.ReportKey).Distinct().Count(),
                 SeenOnKillmail = killmailCounts.Count > 0,
                 GroupSightings = 1,
@@ -833,10 +938,12 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         return new HostileGroupView
         {
             Key = group.Key,
-            Name = estimated > 1 ? $"{top.Name} +{estimated - 1}" : top.Name,
+            Name = activeSize > 1 ? $"{top.Name} +{activeSize - 1}" : top.Name,
             ActiveMembers = active.OrderByDescending(h => h.Profile?.Score ?? -1).ToList(),
             AllMembers = group.Members,
             EstimatedSize = estimated,
+            ActiveSize = activeSize,
+            TogetherNow = togetherNow,
             DominantCorporationId = Mode(group.Members.Select(m => (long?)m.CorporationId)),
             DominantAllianceId = Mode(group.Members.Select(m => m.AllianceId)),
             Doctrine = doctrine,
@@ -846,7 +953,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             Cohesion = group.Cohesion,
             LastSighting = last,
             Movement = MovementAnalysis.Summarize(trail, _jumpGraph),
-            Trail = trail
+            Trail = trail,
+            Camp = camp
         };
     }
 

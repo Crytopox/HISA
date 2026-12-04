@@ -48,6 +48,27 @@ public sealed class MovementAnalysisTests
     };
 
     [Fact]
+    public void DetectCamp_RequiresThreeReportsOverTwentyMinutesInOneSystem()
+    {
+        var now = T0.AddMinutes(30);
+        var camp = MovementAnalysis.DetectCamp([At(2, 0), At(5, 2), At(5, 10), At(5, 27)], now);
+
+        Assert.NotNull(camp);
+        Assert.Equal(5, camp.SystemId);
+        Assert.Equal(3, camp.Reports);
+        Assert.Equal("camping S5 for 28m", camp.Describe(now));
+    }
+
+    [Fact]
+    public void DetectCamp_IgnoresPassingThroughStaleAndTooFewReports()
+    {
+        Assert.Null(MovementAnalysis.DetectCamp([At(5, 0), At(6, 10), At(5, 25)], T0.AddMinutes(26)));   // left in between
+        Assert.Null(MovementAnalysis.DetectCamp([At(5, 0), At(5, 10), At(5, 25)], T0.AddMinutes(60)));   // last report 35m old
+        Assert.Null(MovementAnalysis.DetectCamp([At(5, 0), At(5, 25)], T0.AddMinutes(26)));              // only 2 reports
+        Assert.Null(MovementAnalysis.DetectCamp([At(5, 0), At(5, 5), At(5, 10)], T0.AddMinutes(11)));   // under 20 minutes
+    }
+
+    [Fact]
     public void Summarize_BuildsLegsAndMedianPace_IgnoringReportGaps()
     {
         // 1 → 3 (2j in 4m) → 3 again → 6 (3j in 6m) → 16 (10j in 3h: a gap, not travel pace)

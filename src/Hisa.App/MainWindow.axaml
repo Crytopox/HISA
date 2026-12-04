@@ -488,7 +488,6 @@
                               IntelThreatByNodeId="{Binding IntelThreatByNodeIdForView}"
                               ShowThreatBadges="{Binding ShowThreatBadgesOnMap}"
                               ThreatTrail="{Binding ThreatTrailForView}"
-                              ThreatTrailLabel="{Binding ThreatTrailLabelForView}"
                               HostileColorSettings="{Binding HostileColorSettings}"
                               OverlaySovUpgradeFilterKeys="{Binding SelectedOverlaySovUpgradeKeys}"
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
@@ -1401,6 +1400,15 @@
                             <TextBlock Text="{Binding HiddenFriendlyShipSummaryLabel}" Foreground="#C8F0D4" FontSize="10" FontWeight="SemiBold" />
                           </Border>
 
+                          <Border Background="#141C29" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="4,2" Margin="0,0,0,4"
+                                  HorizontalAlignment="Left" IsVisible="{Binding HasThreatHeader}" ToolTip.Tip="Top threat in this system (Threat Tracker)">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Border CornerRadius="3" Background="{Binding ThreatHeaderBrush}" MinWidth="20" Height="16" Padding="3,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ThreatHeaderScore}" FontSize="10" FontWeight="Bold" Foreground="#0B111A" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                              <TextBlock Text="{Binding ThreatHeaderText}" FontSize="10" Foreground="#E1EBF7" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Border>
                           <ItemsControl ItemsSource="{Binding VisibleHostiles}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>

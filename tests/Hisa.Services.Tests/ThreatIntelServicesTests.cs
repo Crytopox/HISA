@@ -182,9 +182,11 @@ public sealed class HostileTrackerServiceTests : IDisposable
         _tracker.SetSystemIdsForTests(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Jita"] = 30000142, ["Perimeter"] = 30000144 });
     }
 
-    private static IntelChatReport Intel(string key, params (string Name, long Id)[] pilots) => new()
+    private static IntelChatReport Intel(string key, params (string Name, long Id)[] pilots) => IntelAt(key, 0, pilots);
+
+    private static IntelChatReport IntelAt(string key, double minutesAgo, params (string Name, long Id)[] pilots) => new()
     {
-        DedupeKey = key, TimestampUtc = DateTime.UtcNow, ChannelName = "intel", ReporterName = "scout", MessageText = "x",
+        DedupeKey = key, TimestampUtc = DateTime.UtcNow.AddMinutes(-minutesAgo), ChannelName = "intel", ReporterName = "scout", MessageText = "x",
         SourceFilePath = "f", Systems = ["Jita"], ShipClasses = [], ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [],
         ReportedHostileNames = pilots.Select(p => p.Name).ToList(),
         ReportedHostileCharacterIds = pilots.ToDictionary(p => p.Name, p => p.Id, StringComparer.OrdinalIgnoreCase),
@@ -204,7 +206,7 @@ public sealed class HostileTrackerServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Killmail_WithTrackedAttacker_RecordsWholeGang()
+    public async Task Killmail_WithTrackedAttacker_RecordsOnlyTrackedAndKeyPilots()
     {
         await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
         var killmail = new IntelChatReport
@@ -215,7 +217,10 @@ public sealed class HostileTrackerServiceTests : IDisposable
             Killmail = new IntelKillmailDetails
             {
                 KillmailId = 99, VictimCharacterId = 1,
-                Attackers = Enumerable.Range(0, 10).Select(i => new IntelKillmailAttacker { CharacterId = i == 0 ? 7 : 100 + i }).ToList()
+                Attackers = Enumerable.Range(0, 10).Select(i => new IntelKillmailAttacker
+                {
+                    CharacterId = i == 0 ? 7 : 100 + i, FinalBlow = i == 3, DamageDone = i == 5 ? 9000 : 10
+                }).ToList()
             }
         };
 
@@ -225,20 +230,59 @@ public sealed class HostileTrackerServiceTests : IDisposable
         Assert.Equal("Perimeter", pilotA.LastSighting.SystemName);
         Assert.Equal(10, pilotA.LastSighting.ReportedCount);
         Assert.Equal(9, (await _store.GetCompanionsAsync(7, DateTime.UtcNow.AddDays(-1), 20)).Count);
-        Assert.Equal(10, _tracker.GetActiveHostiles(TimeSpan.FromHours(1)).Count);
+
+        // Pilot A plus the final blow (103) and the top damage dealer (105); the other 7 are just the headcount.
+        var active = _tracker.GetActiveHostiles(TimeSpan.FromHours(1));
+        Assert.Equal(3, active.Count);
+        Assert.Equal("final blow", active.Single(h => h.CharacterId == 103).LastSighting.KillmailRole);
+        Assert.Equal("top damage", active.Single(h => h.CharacterId == 105).LastSighting.KillmailRole);
+        Assert.All(active, h => Assert.Equal(10, h.LastSighting.ReportedCount));
+    }
+
+    [Fact]
+    public async Task Killmail_LinkedOnlyThroughKillmailPilot_DoesNotSnowball()
+    {
+        await Killmail_WithTrackedAttacker_RecordsOnlyTrackedAndKeyPilots();
+        // 103 came in from a killmail. A later mail with 103 still updates 103, but its key pilots are capped at 4.
+        await _tracker.RecordAsync(KillmailWith(2, Enumerable.Range(0, 40).Select(i => new IntelKillmailAttacker
+        {
+            CharacterId = i == 0 ? 103 : 300 + i, DamageDone = 40 - i, FinalBlow = i == 1
+        }).ToArray()), CancellationToken.None);
+
+        Assert.True(_tracker.GetActiveHostiles(TimeSpan.FromHours(1)).Count <= 3 + KillmailRelevance.MaxPicks);
+    }
+
+    [Fact]
+    public async Task WarmUp_SkipsPilotsOnlySeenAsAnonymousKillmailAttackers()
+    {
+        var now = DateTime.UtcNow;
+        HostileSighting S(long id, string name, HostileSightingSource source, string? role = null) => new()
+        {
+            CharacterId = id, Name = name, SystemId = 30000142, SystemName = "Jita", TimestampUtc = now, Source = source,
+            ReportKey = $"k{id}", ReportedCount = 20, KillmailRole = role
+        };
+        await _store.AddSightingsAsync([S(1, "Old Spam", HostileSightingSource.Killmail), S(2, "Intel Guy", HostileSightingSource.Intel),
+            S(3, "Key Pilot", HostileSightingSource.Killmail, "final blow")], []);
+
+        await _tracker.WarmFromStoreAsync(CancellationToken.None);
+
+        Assert.Null(_tracker.GetHostile("Old Spam"));
+        Assert.NotNull(_tracker.GetHostile("Intel Guy"));
+        Assert.Equal("final blow", _tracker.GetHostile("Key Pilot")?.LastSighting.KillmailRole);
     }
 
     [Fact]
     public async Task Groups_SharedKillmail_FormsGroupSizedFromAttackers()
     {
         _tracker.SetJumpGraphForTests(new JumpGraph([(30000142, 30000144)]));
-        await Killmail_WithTrackedAttacker_RecordsWholeGang();
+        await Killmail_WithTrackedAttacker_RecordsOnlyTrackedAndKeyPilots();
         await _tracker.RecomputeGroupsAsync(CancellationToken.None);
 
         var group = Assert.Single(_tracker.GetGroups());
         Assert.Equal(7, group.Key);
-        Assert.Equal(10, group.AllMembers.Count);
+        Assert.Equal(3, group.AllMembers.Count);
         Assert.Equal(10, group.EstimatedSize);
+        Assert.Equal(10, group.ActiveSize);
         Assert.EndsWith("+9", group.Name);
         Assert.Equal(7, _tracker.GetHostile("Pilot A")!.GroupKey);
 
@@ -308,7 +352,6 @@ public sealed class HostileTrackerServiceTests : IDisposable
         Assert.NotNull(fc);
         Assert.Equal("FC", fc.Watch?.Label);
         Assert.Contains(500L, _profiles.Requested);
-        Assert.Equal(2, tracker.GetActiveHostiles(TimeSpan.FromHours(1)).Count);
         Assert.Contains(raised, h => h.Name == "Big FC" && h.Watch is not null);
     }
 
@@ -321,6 +364,62 @@ public sealed class HostileTrackerServiceTests : IDisposable
 
         Assert.Null(tracker.GetHostile("Ready"));
         Assert.NotNull(tracker.GetHostile("Pilot B"));
+    }
+
+    [Fact]
+    public async Task Killmail_StoresAlliedCount_AndSizesThePilotByTheirOwnSide()
+    {
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
+        // 25 on the mail, but only 6 share Pilot A's alliance: the rest are a third party.
+        await _tracker.RecordAsync(KillmailWith(5, Enumerable.Range(0, 25).Select(i => new IntelKillmailAttacker
+        {
+            CharacterId = i == 0 ? 7 : 600 + i, CorporationId = 1000 + i, AllianceId = i < 6 ? 99 : 77, DamageDone = 10
+        }).ToArray()), CancellationToken.None);
+
+        var pilotA = _tracker.GetHostile("Pilot A")!;
+        Assert.Equal(25, pilotA.LastSighting.ReportedCount);
+        Assert.Equal(6, pilotA.LastSighting.AlliedCount);
+        Assert.Equal(6, pilotA.ObservedGroupSize);
+        var stored = await _store.GetCharacterSightingsAsync(7, 10);
+        Assert.Contains(stored, s => s.AlliedCount == 6);
+    }
+
+    [Fact]
+    public async Task GroupMembersBigKillmailElsewhere_DoesNotInflateThisPilotsSize()
+    {
+        _tracker.SetJumpGraphForTests(new JumpGraph([(30000142, 30000144)]));
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7), ("Pilot B", 8)), CancellationToken.None);
+        await _tracker.RecordAsync(Intel("r2", ("Pilot A", 7), ("Pilot B", 8)), CancellationToken.None);
+        // Pilot B later shows up on a 30-pilot killmail in Perimeter, with no allies of note.
+        var km = KillmailWith(6, Enumerable.Range(0, 30).Select(i => new IntelKillmailAttacker
+        {
+            CharacterId = i == 0 ? 8 : 700 + i, CorporationId = 2000 + i, DamageDone = 10
+        }).ToArray());
+        await _tracker.RecordAsync(new IntelChatReport
+        {
+            DedupeKey = km.DedupeKey, TimestampUtc = km.TimestampUtc, ChannelName = km.ChannelName, ReporterName = km.ReporterName,
+            MessageText = km.MessageText, SourceFilePath = km.SourceFilePath, Systems = ["Perimeter"], ShipClasses = [],
+            ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [], Killmail = km.Killmail
+        }, CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var pilotA = _tracker.GetHostile("Pilot A")!;
+        Assert.True(pilotA.ObservedGroupSize < 10, $"Pilot A sized at {pilotA.ObservedGroupSize}");
+    }
+
+    [Fact]
+    public async Task RepeatedReportsInOneSystem_MarkThePilotAsCamping()
+    {
+        await _tracker.RecordAsync(IntelAt("c1", 25, ("Camper", 7)), CancellationToken.None);
+        await _tracker.RecordAsync(IntelAt("c2", 12, ("Camper", 7)), CancellationToken.None);
+        Assert.Null(_tracker.GetHostile("Camper")!.Camp);
+
+        await _tracker.RecordAsync(IntelAt("c3", 1, ("Camper", 7)), CancellationToken.None);
+
+        var camp = _tracker.GetHostile("Camper")!.Camp;
+        Assert.NotNull(camp);
+        Assert.Equal("Jita", camp.SystemName);
+        Assert.Equal(3, camp.Reports);
     }
 
     [Fact]

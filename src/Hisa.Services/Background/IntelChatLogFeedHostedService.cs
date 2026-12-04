@@ -2250,7 +2250,9 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                     CharacterId = ReadInt32(attacker, "character_id"),
                     CorporationId = ReadInt32(attacker, "corporation_id") ?? 0,
                     AllianceId = ReadInt32(attacker, "alliance_id"),
-                    ShipTypeId = ReadInt32(attacker, "ship_type_id")
+                    ShipTypeId = ReadInt32(attacker, "ship_type_id"),
+                    FinalBlow = attacker.TryGetProperty("final_blow", out var finalBlow) && finalBlow.ValueKind == JsonValueKind.True,
+                    DamageDone = ReadInt32(attacker, "damage_done") ?? 0
                 });
             }
         }

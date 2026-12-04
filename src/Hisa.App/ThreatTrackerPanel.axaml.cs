@@ -12,10 +12,27 @@ public partial class ThreatTrackerPanel : UserControl
     public static readonly StyledProperty<bool> IsFloatingProperty =
         AvaloniaProperty.Register<ThreatTrackerPanel, bool>(nameof(IsFloating));
 
+    private ThreatTrackerViewModel? _subscribed;
+
     public ThreatTrackerPanel()
     {
         InitializeComponent();
         UpdateDockButton();
+        DataContextChanged += (_, _) =>
+        {
+            if (_subscribed is not null) _subscribed.RowFocusRequested -= OnRowFocusRequested;
+            _subscribed = DataContext as ThreatTrackerViewModel;
+            if (_subscribed is not null) _subscribed.RowFocusRequested += OnRowFocusRequested;
+        };
+    }
+
+    private void OnRowFocusRequested(object? sender, ThreatTrackerRow row) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => PilotList.ScrollIntoView(row));
+
+    private void OnMemberChipClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatMemberChip chip) _subscribed?.FocusPilot(chip.Name);
+        e.Handled = true;
     }
 
     /// <summary>Raised when the user asks to dock (true) or pop out (false).</summary>

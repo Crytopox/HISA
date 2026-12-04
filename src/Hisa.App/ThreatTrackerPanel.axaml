@@ -4,33 +4,84 @@
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              x:Class="Hisa.App.ThreatTrackerPanel"
              x:DataType="vm:ThreatTrackerViewModel"
-             Background="#101722">
+             Background="#0F1621">
   <UserControl.Styles>
-    <Style Selector="Button.compact">
-      <Setter Property="Padding" Value="5,1" />
-      <Setter Property="MinHeight" Value="20" />
-      <Setter Property="FontSize" Value="11" />
+    <!-- Header icon buttons: same size, same hover. -->
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="12" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#B9CCE3" />
+      <Setter Property="Foreground" Value="#9FB3CC" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="ListBoxItem">
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#22344B" />
     </Style>
-    <Style Selector="TextBlock.label">
+    <Style Selector="ToggleButton.icon">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="MinHeight" Value="0" />
       <Setter Property="FontSize" Value="10" />
-      <Setter Property="Foreground" Value="#7F93AE" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#9FB3CC" />
+      <Setter Property="CornerRadius" Value="3" />
     </Style>
+
+    <!-- Small action buttons in the expanded details. -->
+    <Style Selector="Button.action">
+      <Setter Property="Padding" Value="7,1" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Background" Value="#17283C" />
+      <Setter Property="Foreground" Value="#C4D5EA" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.action:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24476E" />
+    </Style>
+
+    <!-- Segmented Pilots | Groups control. -->
+    <Style Selector="ToggleButton.segment">
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#8C9FB8" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <Style Selector="ToggleButton.segment:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#24476E" />
+      <Setter Property="Foreground" Value="#E8F0FA" />
+    </Style>
+
+    <!-- Slim borderless filter dropdowns. -->
+    <Style Selector="ComboBox.slim">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="6,0,2,0" />
+      <Setter Property="Background" Value="#16212F" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Foreground" Value="#C4D5EA" />
+    </Style>
+
     <!-- Compact "show on map" button in each row header. -->
     <Style Selector="Button.jump">
       <Setter Property="Width" Value="20" />
       <Setter Property="Height" Value="20" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="MinHeight" Value="0" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Background" Value="#17283C" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Content">
@@ -43,68 +94,91 @@
     <Style Selector="Button.jump:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#24476E" />
     </Style>
-    <Style Selector="ToggleButton.tab">
-      <Setter Property="Padding" Value="10,1" />
-      <Setter Property="MinHeight" Value="20" />
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#90A3BC" />
-      <Setter Property="CornerRadius" Value="3" />
+
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="ToggleButton.tab:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#24476E" />
-      <Setter Property="Foreground" Value="#E1EBF7" />
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#141F2D" />
+    </Style>
+    <Style Selector="Border.row.expanded">
+      <Setter Property="Background" Value="#152131" />
+    </Style>
+
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#6E829C" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#6E829C" />
+      <Setter Property="LetterSpacing" Value="0.4" />
     </Style>
     <Style Selector="TextBlock.value">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Foreground" Value="#D8E5F8" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="#8FA2BB" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- Header -->
-    <Border Grid.Row="0" x:Name="HeaderBar" Background="#172232" BorderBrush="#29394E" BorderThickness="0,0,0,1" Padding="8,4,4,4">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-        <TextBlock Text="THREAT TRACKER" FontSize="11" FontWeight="SemiBold" Foreground="#E1EBF7" VerticalAlignment="Center" />
-        <Button Grid.Column="4" Classes="compact" Content="★ Watchlist" Click="OnWatchlistClicked"
-                ToolTip.Tip="Pilots you always want flagged (FCs, droppers), or names to ignore" />
-        <Button Grid.Column="1" Classes="compact" x:Name="DockButton" Content="⇱" ToolTip.Tip="Pop out into its own window" Click="OnDockToggleClicked" />
-        <ToggleButton Grid.Column="2" x:Name="TopmostToggle" Content="Top" IsVisible="False" FontSize="10" Padding="5,1" MinHeight="20"
+    <Border Grid.Row="0" x:Name="HeaderBar" Background="#152030" BorderBrush="#25354A" BorderThickness="0,0,0,1" Padding="9,2,3,2">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+        <TextBlock Text="THREATS" FontSize="11" FontWeight="Bold" Foreground="#E1EBF7" LetterSpacing="0.8" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="10" Foreground="#7F93AE" Margin="8,0,4,0"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="2" Classes="icon" Content="★" Foreground="#FFD54A" Click="OnWatchlistClicked"
+                ToolTip.Tip="Watchlist: pilots you always want flagged (FCs, droppers), or names to ignore" />
+        <ToggleButton Grid.Column="3" Classes="icon" x:Name="TopmostToggle" Content="Top" IsVisible="False"
                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" ToolTip.Tip="Keep the pop-out above other windows" />
-        <Button Grid.Column="3" Classes="compact" Content="×" FontSize="16" ToolTip.Tip="Hide Threat Tracker" Click="OnHideClicked" />
+        <Button Grid.Column="4" Classes="icon" x:Name="DockButton" Content="⇱" ToolTip.Tip="Pop out into its own window" Click="OnDockToggleClicked" />
+        <Button Grid.Column="5" Classes="icon" Content="×" FontSize="15" ToolTip.Tip="Hide Threat Tracker" Click="OnHideClicked" />
       </Grid>
     </Border>
 
-    <!-- Filters -->
-    <Border Grid.Row="1" Background="#121A26" BorderBrush="#263244" BorderThickness="0,0,0,1" Padding="8,4">
+    <!-- Toolbar: tabs left, filters right -->
+    <Border Grid.Row="1" Background="#111925" BorderBrush="#222F42" BorderThickness="0,0,0,1" Padding="6,4">
       <WrapPanel Orientation="Horizontal">
-        <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,12,4">
-          <ToggleButton Classes="tab" Content="Pilots" IsChecked="{Binding ShowPilots, Mode=TwoWay}" />
-          <ToggleButton Classes="tab" Content="Groups" IsChecked="{Binding ShowGroups, Mode=TwoWay}"
-                        ToolTip.Tip="Pilots repeatedly reported together or seen on the same killmails" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,2">
-          <TextBlock Classes="label" Text="Seen" VerticalAlignment="Center" />
-          <ComboBox ItemsSource="{x:Static vm:ThreatTrackerViewModel.WindowOptions}" SelectedItem="{Binding WindowMinutes, Mode=TwoWay}"
-                    FontSize="11" MinHeight="22" Padding="6,0" ToolTip.Tip="Only pilots seen within this many minutes">
+        <Border Background="#16212F" CornerRadius="4" Padding="1" Margin="0,0,8,2">
+          <StackPanel Orientation="Horizontal">
+            <ToggleButton Classes="segment" Content="{Binding PilotsTabText}" IsChecked="{Binding ShowPilots, Mode=TwoWay}" />
+            <ToggleButton Classes="segment" Content="{Binding GroupsTabText}" IsChecked="{Binding ShowGroups, Mode=TwoWay}"
+                          ToolTip.Tip="Pilots repeatedly reported together or seen on the same killmails" />
+          </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,2">
+          <ComboBox Classes="slim" ItemsSource="{x:Static vm:ThreatTrackerViewModel.WindowOptions}" SelectedItem="{Binding WindowMinutes, Mode=TwoWay}"
+                    ToolTip.Tip="Seen within: only pilots reported in the last N minutes">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="sys:Int32">
                 <TextBlock Text="{Binding StringFormat='{}{0}m'}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,2">
-          <TextBlock Classes="label" Text="Score ≥" VerticalAlignment="Center" />
-          <ComboBox ItemsSource="{x:Static vm:ThreatTrackerViewModel.ScoreOptions}" SelectedItem="{Binding MinimumScore, Mode=TwoWay}"
-                    FontSize="11" MinHeight="22" Padding="6,0" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,2">
-          <TextBlock Classes="label" Text="Within" VerticalAlignment="Center" />
-          <ComboBox ItemsSource="{x:Static vm:ThreatTrackerViewModel.JumpOptions}" SelectedItem="{Binding MaxJumps, Mode=TwoWay}"
-                    FontSize="11" MinHeight="22" Padding="6,0"
-                    ToolTip.Tip="Any distance, only systems on the open map (Map), or jumps from your characters">
+          <ComboBox Classes="slim" ItemsSource="{x:Static vm:ThreatTrackerViewModel.ScoreOptions}" SelectedItem="{Binding MinimumScore, Mode=TwoWay}"
+                    ToolTip.Tip="Minimum threat score">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="sys:Int32">
+                <TextBlock Text="{Binding StringFormat='≥ {0}'}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Classes="slim" ItemsSource="{x:Static vm:ThreatTrackerViewModel.JumpOptions}" SelectedItem="{Binding MaxJumps, Mode=TwoWay}"
+                    ToolTip.Tip="Within: any distance, only systems on the open map (Map), or N jumps from your characters">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="sys:Int32">
                 <TextBlock Text="{Binding Converter={x:Static vm:ThreatTrackerViewModel.JumpLabelConverter}}" />
@@ -115,202 +189,285 @@
       </WrapPanel>
     </Border>
 
-    <!-- Rows -->
-    <ListBox Grid.Row="2" ItemsSource="{Binding Rows}" IsVisible="{Binding ShowPilots}" Background="Transparent" BorderThickness="0"
+    <!-- Pilots -->
+    <ListBox Grid.Row="2" x:Name="PilotList" ItemsSource="{Binding Rows}" IsVisible="{Binding ShowPilots}" Background="Transparent" BorderThickness="0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ThreatTrackerRow">
-          <Border BorderBrush="#263346" BorderThickness="0,0,0,1" Padding="6,5">
-            <StackPanel Spacing="4">
-              <!-- Summary line: click to expand -->
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6" Background="Transparent" Cursor="Hand"
-                    PointerPressed="OnRowHeaderPressed">
-                <Grid.ContextMenu>
-                  <ContextMenu>
-                    <MenuItem Header="Add to watchlist (priority)" Click="OnRowWatchPriorityClicked" IsVisible="{Binding !IsWatchlisted}" />
-                    <MenuItem Header="Remove from watchlist" Click="OnRowWatchRemoveClicked" IsVisible="{Binding IsWatchlisted}" />
-                    <MenuItem Header="Ignore this name (false positive / friendly)" Click="OnRowWatchIgnoreClicked" />
-                  </ContextMenu>
-                </Grid.ContextMenu>
-                <Border Width="30" Height="30" CornerRadius="15" Background="{Binding ScoreBrush}" VerticalAlignment="Top"
-                        ToolTip.Tip="{Binding LevelText}">
-                  <TextBlock Text="{Binding ScoreText}" FontSize="12" FontWeight="Bold" Foreground="#0B111A"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <Border Grid.Column="1" Width="30" Height="30" CornerRadius="3" ClipToBounds="True" Background="#1B2636" VerticalAlignment="Top">
-                  <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
-                </Border>
-                <StackPanel Grid.Column="2" Spacing="1">
-                  <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
-                    <Run Text="{Binding WatchText}" Foreground="#FFD54A" FontWeight="SemiBold" />
-                    <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E1EBF7" />
-                    <Run Text=" " /><Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
-                  </TextBlock>
-                  <TextBlock FontSize="10" TextTrimming="CharacterEllipsis">
-                    <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
-                    <Run Text=" " /><Run Text="{Binding JumpsText}" Foreground="#8A96A8" />
-                    <Run Text=" " /><Run Text="{Binding ShipText}" Foreground="#C9D8EC" />
-                    <Run Text=" " /><Run Text="{Binding GroupText}" Foreground="#E8C547" />
-                  </TextBlock>
-                  <ItemsControl ItemsSource="{Binding Tags}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ThreatTrackerTag">
-                        <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0" Margin="0,1,3,0">
-                          <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-                <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="#90A3BC" VerticalAlignment="Top" />
-                <Button Grid.Column="4" Classes="jump" Click="OnShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
-              </Grid>
-
-              <!-- Details -->
-              <StackPanel Spacing="5" IsVisible="{Binding IsExpanded}" Margin="2,2,0,2">
-                <TextBlock Classes="value" Text="{Binding CynoText}" Foreground="#FF9C8F" IsVisible="{Binding HasCynoSuspect}" />
-                <TextBlock Classes="label" Text="{Binding ConfidenceText}" />
-                <TextBlock Classes="value" Text="{Binding StatsText}" />
-                <TextBlock Classes="value" Text="{Binding GangText}" IsVisible="{Binding GangText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Classes="value" Text="{Binding AgeText}" IsVisible="{Binding AgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-
-                <TextBlock Classes="label" Text="WHY THIS SCORE" />
-                <ItemsControl ItemsSource="{Binding Reasons}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String"><TextBlock Classes="value" Text="{Binding}" FontSize="10" /></DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ItemsControl ItemsSource="{Binding Signals}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String"><TextBlock Classes="value" Text="{Binding StringFormat='• {0}'}" FontSize="10" Foreground="#B9CCE3" /></DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <TextBlock Classes="label" Text="TOP SHIPS" />
-                <TextBlock Classes="value" Text="{Binding TopShipsText}" />
-                <TextBlock Classes="label" Text="FAVOURITE SYSTEMS" />
-                <TextBlock Classes="value" Text="{Binding TopSystemsText}" />
-
-                <TextBlock Classes="label" Text="ACTIVE HOURS (UTC)" />
-                <ItemsControl ItemsSource="{Binding ActivityBars}" Height="26">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:Double">
-                      <Border Width="8" Height="{Binding}" Background="#4C79B5" VerticalAlignment="Bottom" CornerRadius="1" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <TextBlock Classes="label" Text="MOVEMENT" IsVisible="{Binding HasMovement}" />
-                <TextBlock Classes="value" Text="{Binding MovementText}" IsVisible="{Binding HasMovement}" />
-                <TextBlock Classes="label" Text="LIKELY STAGING" IsVisible="{Binding HasStaging}" />
-                <TextBlock Classes="value" Text="{Binding StagingText}" IsVisible="{Binding HasStaging}" />
-
-                <TextBlock Classes="label" Text="FLIES WITH" />
-                <TextBlock Classes="value" Text="{Binding CompanionsText}" />
-
-                <TextBlock Classes="label" Text="RECENT SIGHTINGS" />
-                <ItemsControl ItemsSource="{Binding Sightings}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ThreatTrackerSighting">
-                      <TextBlock FontSize="10">
-                        <Run Text="{Binding Age}" Foreground="#90A3BC" />
-                        <Run Text="  " /><Run Text="{Binding SystemName}" Foreground="#91C5FC" />
-                        <Run Text="  " /><Run Text="{Binding Detail}" Foreground="#B9CCE3" />
+          <StackPanel>
+            <Border Background="#0C121B" Padding="9,3,6,2" IsVisible="{Binding HasSection}">
+              <TextBlock Classes="section" Text="{Binding SectionTitle}" />
+            </Border>
+            <Border Classes="row" Classes.expanded="{Binding IsExpanded}" BorderBrush="#1D2A3B" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="3,*">
+                <Border Background="{Binding ScoreBrush}" Opacity="0.9" />
+                <StackPanel Grid.Column="1" Margin="4,3,3,3" Spacing="3">
+                  <!-- Two-line summary; click to expand -->
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
+                        PointerPressed="OnRowHeaderPressed" ToolTip.Tip="{Binding TagsTooltip}">
+                    <Grid.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Add to watchlist (priority)" Click="OnRowWatchPriorityClicked" IsVisible="{Binding !IsWatchlisted}" />
+                        <MenuItem Header="Remove from watchlist" Click="OnRowWatchRemoveClicked" IsVisible="{Binding IsWatchlisted}" />
+                        <MenuItem Header="Ignore this name (false positive / friendly)" Click="OnRowWatchIgnoreClicked" />
+                      </ContextMenu>
+                    </Grid.ContextMenu>
+                    <Grid Width="24" Height="24" VerticalAlignment="Center">
+                      <Border Height="17" CornerRadius="4" Background="{Binding ScoreBrush}" VerticalAlignment="Center" ToolTip.Tip="{Binding LevelText}">
+                        <TextBlock Text="{Binding ScoreText}" FontSize="11" FontWeight="Bold" Foreground="#0B111A"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}" FontSize="9" FontWeight="Bold"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0" />
+                    </Grid>
+                    <Border Grid.Column="1" Width="24" Height="24" CornerRadius="3" ClipToBounds="True" Background="#1B2636" VerticalAlignment="Center">
+                      <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="2" Spacing="0" VerticalAlignment="Center">
+                      <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
+                        <Run Text="{Binding WatchText}" Foreground="#FFD54A" FontWeight="SemiBold" />
+                        <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8F0FA" />
+                        <Run Text="{Binding GroupText}" Foreground="#E8C547" FontSize="10" FontWeight="SemiBold" />
+                        <Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
                       </TextBlock>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                          <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
+                          <Run Text="{Binding ShipText}" Foreground="#C1D0E4" />
+                          <Run Text="{Binding KillmailNote}" Foreground="#B38BD9" />
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThreatTrackerTag">
+                              <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0">
+                                <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="#7F93AE" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="#8FA2BB" VerticalAlignment="Center" />
+                    <Button Grid.Column="4" Classes="jump" Click="OnShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
+                  </Grid>
 
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button Classes="compact" Content="Show system" Background="#17283C" Click="OnShowSystemClicked" />
-                  <Button Classes="compact" Content="{Binding TrailButtonText}" Background="#17283C" Click="OnTrailClicked"
-                          ToolTip.Tip="Draw this pilot's recent route and where they could be now on the map" />
-                  <Button Classes="compact" Content="zKillboard" Background="#17283C" Click="OnZkillClicked"
-                          IsEnabled="{Binding CharacterId, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <!-- Details -->
+                  <StackPanel Spacing="7" IsVisible="{Binding IsExpanded}" Margin="0,2,2,3">
+                    <WrapPanel>
+                      <Button Classes="action" Content="{Binding TrailButtonText}" Click="OnTrailClicked" Margin="0,0,4,4"
+                              ToolTip.Tip="Draw this pilot's recent route on the map" />
+                      <Button Classes="action" Content="zKillboard" Click="OnZkillClicked" Margin="0,0,4,4"
+                              IsEnabled="{Binding CharacterId, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <Button Classes="action" Content="★ Watch" Click="OnRowWatchPriorityClicked" Margin="0,0,4,4" IsVisible="{Binding !IsWatchlisted}" />
+                      <Button Classes="action" Content="★ Unwatch" Click="OnRowWatchRemoveClicked" Margin="0,0,4,4" IsVisible="{Binding IsWatchlisted}" />
+                      <Button Classes="action" Content="Ignore" Click="OnRowWatchIgnoreClicked" Margin="0,0,4,4"
+                              ToolTip.Tip="Never track this name (false positive or friendly)" />
+                    </WrapPanel>
+
+                    <TextBlock Classes="value" Text="{Binding CynoText}" Foreground="#FF9C8F" IsVisible="{Binding HasCynoSuspect}" />
+
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="WHY THIS SCORE" />
+                      <ItemsControl ItemsSource="{Binding NowReasons}" IsVisible="{Binding HasNowReasons}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String"><TextBlock Classes="value" Text="{Binding}" FontSize="10" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <StackPanel Spacing="1" Margin="0,3,0,0">
+                          <TextBlock Classes="label" Text="{Binding KillboardHeader}" />
+                          <ItemsControl ItemsSource="{Binding KillboardReasons}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding}" /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <ItemsControl ItemsSource="{Binding Signals}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding StringFormat='• {0}'}" /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                      </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasProfileFacts}">
+                      <TextBlock Classes="label" Text="PROFILE" />
+                      <ItemsControl ItemsSource="{Binding ProfileFacts}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatTrackerFact">
+                            <Grid ColumnDefinitions="54,*" Margin="0,0,0,1">
+                              <TextBlock Text="{Binding Label}" FontSize="10" Foreground="#7F93AE" />
+                              <TextBlock Grid.Column="1" Classes="value" Text="{Binding Value}" FontSize="10" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasActivity}">
+                      <TextBlock Classes="label" Text="ACTIVE HOURS (UTC)" />
+                      <ItemsControl ItemsSource="{Binding ActivityBars}" Height="20" HorizontalAlignment="Left">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatActivityBar">
+                            <Border Width="7" Height="{Binding Height}" Background="{Binding Fill}" VerticalAlignment="Bottom" CornerRadius="1"
+                                    ToolTip.Tip="{Binding Tip}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Grid ColumnDefinitions="48,48,48,*" HorizontalAlignment="Left">
+                        <TextBlock Text="00" FontSize="8" Foreground="#5F7290" />
+                        <TextBlock Grid.Column="1" Text="06" FontSize="8" Foreground="#5F7290" />
+                        <TextBlock Grid.Column="2" Text="12" FontSize="8" Foreground="#5F7290" />
+                        <TextBlock Grid.Column="3" Text="18" FontSize="8" Foreground="#5F7290" />
+                      </Grid>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasMovement}">
+                      <TextBlock Classes="label" Text="MOVEMENT" />
+                      <TextBlock Classes="value" Text="{Binding MovementText}" FontSize="10" />
+                    </StackPanel>
+                    <StackPanel Spacing="2" IsVisible="{Binding HasStaging}">
+                      <TextBlock Classes="label" Text="LIKELY STAGING" />
+                      <TextBlock Classes="value" Text="{Binding StagingText}" FontSize="10" />
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="FLIES WITH" />
+                      <TextBlock Classes="value" Text="{Binding CompanionsText}" FontSize="10" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="RECENT SIGHTINGS" />
+                      <ItemsControl ItemsSource="{Binding Sightings}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatTrackerSighting">
+                            <Grid ColumnDefinitions="38,92,*" Margin="0,0,0,1">
+                              <TextBlock Text="{Binding Age}" FontSize="10" Foreground="#8FA2BB" />
+                              <TextBlock Grid.Column="1" Text="{Binding SystemName}" FontSize="10" Foreground="#91C5FC" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="10" Foreground="#B9CCE3" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </StackPanel>
                 </StackPanel>
-              </StackPanel>
-            </StackPanel>
-          </Border>
+              </Grid>
+            </Border>
+          </StackPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
+
+    <!-- Groups -->
     <ListBox Grid.Row="2" ItemsSource="{Binding Groups}" IsVisible="{Binding ShowGroups}" Background="Transparent" BorderThickness="0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ThreatTrackerGroupRow">
-          <Border BorderBrush="#263346" BorderThickness="0,0,0,1" Padding="6,5">
-            <StackPanel Spacing="4">
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Background="Transparent" Cursor="Hand"
-                    PointerPressed="OnGroupHeaderPressed">
-                <Border Width="30" Height="30" CornerRadius="15" Background="{Binding ScoreBrush}" VerticalAlignment="Top"
-                        ToolTip.Tip="Highest member score">
-                  <TextBlock Text="{Binding ScoreText}" FontSize="12" FontWeight="Bold" Foreground="#0B111A"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" Spacing="1">
-                  <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
-                    <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E1EBF7" />
-                    <Run Text=" " /><Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
-                  </TextBlock>
-                  <TextBlock FontSize="10" TextTrimming="CharacterEllipsis">
-                    <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
-                    <Run Text=" " /><Run Text="{Binding JumpsText}" Foreground="#8A96A8" />
-                  </TextBlock>
-                  <TextBlock FontSize="10" Text="{Binding SizeText}" Foreground="#E8C547" TextTrimming="CharacterEllipsis" />
-                  <ItemsControl ItemsSource="{Binding Tags}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ThreatTrackerTag">
-                        <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0" Margin="0,1,3,0">
-                          <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Age}" FontSize="10" Foreground="#90A3BC" VerticalAlignment="Top" />
-                <Button Grid.Column="3" Classes="jump" Click="OnGroupShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
-              </Grid>
-
-              <StackPanel Spacing="5" IsVisible="{Binding IsExpanded}" Margin="2,2,0,2">
-                <TextBlock Classes="label" Text="MEMBERS" />
-                <TextBlock Classes="value" Text="{Binding MembersText}" />
-                <TextBlock Classes="label" Text="SHIPS SEEN" />
-                <TextBlock Classes="value" Text="{Binding DoctrineText}" />
-                <TextBlock Classes="label" Text="MOVEMENT" />
-                <TextBlock Classes="value" Text="{Binding MovementText}" />
-                <TextBlock Classes="label" Text="LIKELY STAGING" IsVisible="{Binding HasStaging}" />
-                <TextBlock Classes="value" Text="{Binding StagingText}" IsVisible="{Binding HasStaging}" />
-                <TextBlock Classes="label" Text="RECENT SIGHTINGS" />
-                <ItemsControl ItemsSource="{Binding Sightings}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ThreatTrackerSighting">
-                      <TextBlock FontSize="10">
-                        <Run Text="{Binding Age}" Foreground="#90A3BC" />
-                        <Run Text="  " /><Run Text="{Binding SystemName}" Foreground="#91C5FC" />
-                        <Run Text="  " /><Run Text="{Binding Detail}" Foreground="#B9CCE3" />
+          <StackPanel>
+            <Border Background="#0C121B" Padding="9,3,6,2" IsVisible="{Binding HasSection}">
+              <TextBlock Classes="section" Text="{Binding SectionTitle}" />
+            </Border>
+            <Border Classes="row" Classes.expanded="{Binding IsExpanded}" BorderBrush="#1D2A3B" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="3,*">
+                <Border Background="{Binding ScoreBrush}" Opacity="0.9" />
+                <StackPanel Grid.Column="1" Margin="4,3,3,3" Spacing="3">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
+                        PointerPressed="OnGroupHeaderPressed" ToolTip.Tip="{Binding TagsTooltip}">
+                    <Border Width="24" Height="17" CornerRadius="4" Background="{Binding ScoreBrush}" VerticalAlignment="Center"
+                            ToolTip.Tip="Group threat score">
+                      <TextBlock Text="{Binding ScoreText}" FontSize="11" FontWeight="Bold" Foreground="#0B111A"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
+                      <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
+                        <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8F0FA" />
+                        <Run Text=" " /><Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
                       </TextBlock>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button Classes="compact" Content="Show system" Background="#17283C" Click="OnGroupShowSystemClicked" />
-                  <Button Classes="compact" Content="{Binding TrailButtonText}" Background="#17283C" Click="OnGroupTrailClicked"
-                          ToolTip.Tip="Draw this group's recent route and where it could be now on the map" />
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                          <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
+                          <Run Text="{Binding SizeText}" Foreground="#E8C547" />
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThreatTrackerTag">
+                              <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0">
+                                <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="#7F93AE" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Age}" FontSize="10" Foreground="#8FA2BB" VerticalAlignment="Center" />
+                    <Button Grid.Column="3" Classes="jump" Click="OnGroupShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
+                  </Grid>
+
+                  <StackPanel Spacing="7" IsVisible="{Binding IsExpanded}" Margin="0,2,2,3">
+                    <WrapPanel>
+                      <Button Classes="action" Content="{Binding TrailButtonText}" Click="OnGroupTrailClicked" Margin="0,0,4,4"
+                              ToolTip.Tip="Draw this group's recent route on the map" />
+                    </WrapPanel>
+
+                    <StackPanel Spacing="3">
+                      <TextBlock Classes="label" Text="MEMBERS" />
+                      <ItemsControl ItemsSource="{Binding MemberChips}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatMemberChip">
+                            <Button Padding="0" Margin="0,0,4,4" Background="#18273A" CornerRadius="3" MinHeight="0" Cursor="Hand"
+                                    Click="OnMemberChipClicked" IsEnabled="{Binding IsTracked}" ToolTip.Tip="Show this pilot">
+                              <StackPanel Orientation="Horizontal">
+                                <Border Background="{Binding Background}" CornerRadius="3,0,0,3" Padding="4,1" MinWidth="20">
+                                  <TextBlock Text="{Binding ScoreText}" FontSize="9" FontWeight="Bold" Foreground="#0B111A" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding Name}" FontSize="10" Foreground="#D8E5F8" Margin="5,1,6,1" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Classes="muted" Text="{Binding CohesionText}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="SHIPS SEEN" />
+                      <TextBlock Classes="value" Text="{Binding DoctrineText}" FontSize="10" />
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="MOVEMENT" />
+                      <TextBlock Classes="value" Text="{Binding MovementText}" FontSize="10" />
+                    </StackPanel>
+                    <StackPanel Spacing="2" IsVisible="{Binding HasStaging}">
+                      <TextBlock Classes="label" Text="LIKELY STAGING" />
+                      <TextBlock Classes="value" Text="{Binding StagingText}" FontSize="10" />
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="label" Text="RECENT SIGHTINGS" />
+                      <ItemsControl ItemsSource="{Binding Sightings}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatTrackerSighting">
+                            <Grid ColumnDefinitions="38,92,*" Margin="0,0,0,1">
+                              <TextBlock Text="{Binding Age}" FontSize="10" Foreground="#8FA2BB" />
+                              <TextBlock Grid.Column="1" Text="{Binding SystemName}" FontSize="10" Foreground="#91C5FC" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="10" Foreground="#B9CCE3" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </StackPanel>
                 </StackPanel>
-              </StackPanel>
-            </StackPanel>
-          </Border>
+              </Grid>
+            </Border>
+          </StackPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Foreground="#90A3BC"
+    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Foreground="#8FA2BB"
                TextWrapping="Wrap" Margin="22" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
-
-    <Border Grid.Row="3" BorderBrush="#29394E" BorderThickness="0,1,0,0" Padding="8,2">
-      <TextBlock Text="{Binding Summary}" Foreground="#7F93AE" FontSize="10" />
-    </Border>
   </Grid>
 </UserControl>

@@ -24,6 +24,13 @@ public sealed record HostileSighting
     public string? Reporter { get; init; }
     public long? KillmailId { get; init; }
     public bool IsVictim { get; init; }
+    /// <summary>Why a killmail-only pilot was recorded ("final blow", "Black Ops", "capital", "likely cyno").</summary>
+    public string? KillmailRole { get; init; }
+    /// <summary>Killmail attackers on this pilot's side (same alliance, or corp): their gang, not the whole blob.</summary>
+    public int? AlliedCount { get; init; }
+
+    /// <summary>The gang size this sighting supports: allied count on killmails, the reported count otherwise.</summary>
+    public int GangSize => AlliedCount is > 0 ? AlliedCount.Value : ReportedCount;
 }
 
 /// <summary>Two pilots seen together (same intel line or same killmail attacker list).</summary>
@@ -202,6 +209,9 @@ public sealed class TrackedHostile
     public ThreatWatchEntry? Watch { get; init; }
     /// <summary>Set when the pilot looks like a cyno alt for an active hot-drop pilot or group.</summary>
     public CynoSuspicion? CynoSuspect { get; init; }
+    public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
+    /// <summary>The group size the score used for this pilot ("+N with them").</summary>
+    public int ObservedGroupSize { get; init; } = 1;
 }
 
 public enum ThreatWatchMode
@@ -235,7 +245,18 @@ public sealed record CynoSuspicion(string LinkedTo, long? LinkedGroupKey, CynoSu
 public sealed record HostileCompanion(long CharacterId, string Name, int TimesSeenTogether);
 
 /// <summary>Per-system threat summary used by the map badge.</summary>
-public sealed record SystemThreatSummary(int Score, ThreatLevel Level, ThreatArchetype Archetypes, string TopPilotName);
+public sealed record SystemThreatSummary(int Score, ThreatLevel Level, ThreatArchetype Archetypes, string TopPilotName)
+{
+    /// <summary>The group the top pilot belongs to, when it is the bigger threat.</summary>
+    public string? GroupName { get; init; }
+    public int GroupSize { get; init; }
+    public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
+    /// <summary>Compact "Critical · Small gang · camping 35m" line (no names).</summary>
+    public string Description { get; init; } = string.Empty;
+    /// <summary>Score and level per pilot reported here, for the chips next to each name.</summary>
+    public IReadOnlyDictionary<string, (int Score, ThreatLevel Level)> PilotScores { get; init; } =
+        new Dictionary<string, (int, ThreatLevel)>(StringComparer.OrdinalIgnoreCase);
+}
 
 /// <summary>One stop on a hostile's trail as drawn on the map.</summary>
 public sealed record ThreatTrailPoint(long SystemId, DateTime TimestampUtc)
@@ -255,6 +276,10 @@ public sealed class HostileGroupView
     public IReadOnlyList<Hisa.Core.ThreatIntel.GroupMember> AllMembers { get; init; } = [];
     /// <summary>Best guess at the group's size: max of members seen and the largest count reported with them recently.</summary>
     public int EstimatedSize { get; init; }
+    /// <summary>Members seen in the last 2h near the group's last system: the size that counts right now.</summary>
+    public int ActiveSize { get; init; }
+    /// <summary>Tracked members actually seen near the group's last system in the last 2h.</summary>
+    public int TogetherNow { get; init; }
     public long? DominantCorporationId { get; init; }
     public long? DominantAllianceId { get; init; }
     public IReadOnlyList<(int ShipTypeId, int Count)> Doctrine { get; init; } = [];
@@ -266,4 +291,5 @@ public sealed class HostileGroupView
     public Hisa.Core.ThreatIntel.MovementSummary Movement { get; init; } = new();
     /// <summary>Ordered trail (oldest first) of the group's sightings over the last 24h, one point per system visit.</summary>
     public IReadOnlyList<HostileSighting> Trail { get; init; } = [];
+    public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
 }

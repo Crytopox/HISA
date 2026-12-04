@@ -90,6 +90,8 @@ public sealed class IntelKillmailAttacker
     public int CorporationId { get; init; }
     public int? AllianceId { get; init; }
     public int? ShipTypeId { get; init; }
+    public bool FinalBlow { get; init; }
+    public int DamageDone { get; init; }
 }
 
 public sealed class IntelSystemSnapshot

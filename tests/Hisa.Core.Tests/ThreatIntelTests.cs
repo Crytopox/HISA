@@ -183,10 +183,25 @@ public sealed class ThreatScoreCalculatorTests
 
         var result = Score(stats, ThreatArchetype.HotDropper | ThreatArchetype.BlackOps, deep: true, killTimes: [Now.AddHours(-1)]);
 
-        Assert.InRange(result.Score, 50, ThreatScoreCalculator.CapabilityMax);
+        Assert.InRange(result.Score, 28, ThreatScoreCalculator.CapabilityMax);
         Assert.True(result.Confidence >= 0.9);
         Assert.Contains(result.Reasons, r => r.Contains("Hot dropper", StringComparison.Ordinal));
         Assert.Contains(result.Reasons, r => r.Contains("last 3h", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void StaleKillboard_HalvesArchetypeWeight()
+    {
+        var active = new ZkillCharacterStats { ShipsDestroyed = 500, ActivePvpKills = 3, KillsLast90Days = 20 };
+        var quiet = new ZkillCharacterStats { ShipsDestroyed = 500, ActivePvpKills = 0, KillsLast90Days = 0 };
+
+        var fresh = Score(active, ThreatArchetype.Capital, deep: true);
+        var old = ThreatScoreCalculator.Compute(new ThreatScoreInput(quiet, new ThreatClassification { Archetypes = ThreatArchetype.Capital },
+            true, 30, [], Now, Now.AddDays(-45)));
+
+        Assert.Contains(fresh.Reasons, r => r.StartsWith("+13 Capitals", StringComparison.Ordinal));
+        Assert.Contains(old.Reasons, r => r.Contains("Capitals profile (last kill 45d ago)", StringComparison.Ordinal)
+                                          && (r.StartsWith("+6 ", StringComparison.Ordinal) || r.StartsWith("+7 ", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -254,8 +269,10 @@ public sealed class ThreatSituationTests
     [Fact]
     public void CorroboratedDropperGroup_CanGoCritical()
     {
-        var result = Apply(55, Dropper, new ThreatSituation { ObservedGroupSize = 10, GroupCorroborated = true, SeenOnKillmail = true });
+        var plain = Apply(40, Dropper, new ThreatSituation { ObservedGroupSize = 12, GroupCorroborated = true, SeenOnKillmail = true });
+        var result = Apply(40, Dropper, new ThreatSituation { ObservedGroupSize = 12, GroupCorroborated = true, SeenOnKillmail = true, BigGunsSeen = true });
 
+        Assert.True(plain.Score < 75, $"12 pilots without big guns or kills scored {plain.Score}");
         Assert.Equal(ThreatLevel.Critical, result.Level);
         Assert.True(result.Score < 90);
     }
@@ -263,13 +280,14 @@ public sealed class ThreatSituationTests
     [Fact]
     public void LargeCapitalFleetWithRecentKills_Reaches90()
     {
-        var situation = new ThreatSituation { ObservedGroupSize = 20, GroupCorroborated = true, SeenOnKillmail = true };
+        var situation = new ThreatSituation { ObservedGroupSize = 30, GroupCorroborated = true, SeenOnKillmail = true,
+            BigGunsSeen = true, ObservedKillsLast3Hours = 2 };
 
-        var withKills = Apply(55, ThreatArchetype.Capital, situation, [Now.AddHours(-1)]);
-        var stale = Apply(55, ThreatArchetype.Capital, situation, [Now.AddHours(-10)]);
+        var withKills = Apply(40, ThreatArchetype.Capital, situation, [Now.AddHours(-1)]);
+        var noBigGuns = Apply(40, ThreatArchetype.Capital, situation with { BigGunsSeen = false }, [Now.AddHours(-1)]);
 
-        Assert.True(withKills.Score >= 90);
-        Assert.True(stale.Score < 90);
+        Assert.True(withKills.Score >= 90, $"scored {withKills.Score}");
+        Assert.True(noBigGuns.Score < 90);
     }
 
     [Fact]
@@ -296,6 +314,103 @@ public sealed class ThreatSituationTests
 
         Assert.Equal(65, result.Score);
         Assert.Contains(result.Reasons, r => r.Contains("watchlist (FC)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void OldBigFleetKillmail_DoesNotCountForALoneSightingNow()
+    {
+        var result = Apply(55, ThreatArchetype.Capital | ThreatArchetype.LargeFleet, new ThreatSituation
+        {
+            IndependentReports = 2, ObservedGroupSize = 1, HistoricGroupSize = 60, HistoricGroupHoursAgo = 7
+        });
+
+        Assert.True(result.Score <= 45);
+        Assert.Contains(result.Reasons, r => r.Contains("flew with ~60 7h ago", StringComparison.Ordinal));
+        Assert.Contains(result.Reasons, r => r.Contains("fleet pilot seen without a fleet", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GroupBonus_FadesWithAge()
+    {
+        ThreatScoreResult At(double minutes) => Apply(30, ThreatArchetype.Hunter, new ThreatSituation
+        {
+            ObservedGroupSize = 10, GroupCorroborated = true, SeenOnKillmail = true,
+            SizeFreshness = ThreatScoreCalculator.Freshness(TimeSpan.FromMinutes(minutes)), LastSeenMinutes = minutes
+        });
+
+        Assert.True(At(20).Score > At(90).Score);
+        Assert.True(At(90).Score > At(130).Score);
+        Assert.True(At(130).Score <= 45);
+    }
+
+    [Fact]
+    public void NotSeenForAWhile_Decays_ButNotBelowSixtyPercentOfCapability()
+    {
+        var group = new ThreatSituation { ObservedGroupSize = 10, GroupCorroborated = true, SeenOnKillmail = true };
+        var fresh = Apply(50, Dropper, group);
+        var stale = Apply(50, Dropper, group with { LastSeenMinutes = 100, SizeFreshness = 0.5 });
+        var lone = Apply(40, ThreatArchetype.Hunter, new ThreatSituation { IndependentReports = 2, LastSeenMinutes = 400 });
+
+        Assert.True(stale.Score < fresh.Score);
+        Assert.True(lone.Score >= 24);
+        Assert.Contains(lone.Reasons, r => r.Contains("not seen for", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SoloAndSmallGangCaps()
+    {
+        Assert.True(Apply(60, ThreatArchetype.Hunter, new ThreatSituation { IndependentReports = 2 }).Score <= 45);
+        Assert.True(Apply(60, ThreatArchetype.Hunter, new ThreatSituation { ObservedGroupSize = 4 }).Score <= 50);
+        Assert.InRange(Apply(60, ThreatArchetype.Hunter,
+            new ThreatSituation { ObservedGroupSize = 4, GroupCorroborated = true, SeenOnKillmail = true }).Score, 51, 55);
+    }
+
+    [Fact]
+    public void Camping_AddsBonus_ButSoloCamperStaysMedium()
+    {
+        var camp = new CampInfo(1, "Jita", Now.AddMinutes(-35), 4);
+        var gang = new ThreatSituation { ObservedGroupSize = 8, GroupCorroborated = true, SeenOnKillmail = true };
+
+        var passing = Apply(40, ThreatArchetype.Hunter, gang);
+        var camping = Apply(40, ThreatArchetype.Hunter, gang with { Camp = camp });
+        var solo = Apply(55, ThreatArchetype.Hunter, new ThreatSituation { IndependentReports = 3, Camp = camp });
+
+        Assert.Equal(passing.Score + 10, camping.Score);
+        Assert.Contains(camping.Reasons, r => r.Contains("camping Jita for 35m", StringComparison.Ordinal));
+        Assert.True(solo.Score <= 45);
+    }
+
+    [Fact]
+    public void DropperFlyingTackleInAGang_IsNotTreatedAsAHotDrop()
+    {
+        // Horned0w1-style: dropper killboard, but the latest killmail has them in an interceptor with ~6 allies.
+        var result = Apply(32, Dropper, new ThreatSituation
+        {
+            ObservedGroupSize = 6, GroupCorroborated = true, SeenOnKillmail = true,
+            ConfirmedShipGroupId = EveShipGroups.Interceptor, ConfirmedShipName = "Malediction"
+        });
+
+        Assert.True(result.Score < 60, $"scored {result.Score}");
+        Assert.NotEqual(ThreatLevel.Critical, result.Level);
+        Assert.Contains(result.Reasons, r => r.Contains("flying Malediction (tackle)", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Reasons, r => r.Contains("dangerous profile", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BigFleetWithoutBigGunsOrKills_StaysBelowCritical()
+    {
+        var result = Apply(40, ThreatArchetype.LargeFleet | ThreatArchetype.Hunter,
+            new ThreatSituation { ObservedGroupSize = 25, GroupCorroborated = true, SeenOnKillmail = true });
+
+        Assert.True(result.Score < 75, $"scored {result.Score}");
+    }
+
+    [Fact]
+    public void DropperInAPod_IsCappedLow()
+    {
+        var result = Apply(60, Dropper, new ThreatSituation { IndependentReports = 2, ConfirmedShipGroupId = EveShipGroups.Capsule });
+
+        Assert.True(result.Score <= 25);
     }
 
     [Fact]
@@ -357,5 +472,45 @@ public sealed class CynoAltDetectorTests
         Assert.Null(CynoAltDetector.Evaluate(Young(), At("Alt", 2, 5), new HashSet<long>(), [Anchor(1, 200)], Graph, Now));
         var veteran = Young() with { BirthdayUtc = Now.AddYears(-5), ShipsDestroyed = 900 };
         Assert.Null(CynoAltDetector.Evaluate(veteran, At("Alt", 2, 5), new HashSet<long> { 1001 }, [Anchor(1, 10)], Graph, Now));
+    }
+}
+
+public sealed class KillmailRelevanceTests
+{
+    private static readonly Dictionary<int, int> Groups = new()
+    {
+        [1] = EveShipGroups.BlackOps, [2] = EveShipGroups.ForceRecon, [3] = EveShipGroups.Dreadnought, [4] = EveShipGroups.Cruiser
+    };
+
+    private static IntelKillmailAttacker A(int id, int ship, bool finalBlow = false, int damage = 0) =>
+        new() { CharacterId = id, Name = $"P{id}", ShipTypeId = ship, FinalBlow = finalBlow, DamageDone = damage };
+
+    private static int? GroupOf(int type) => Groups.TryGetValue(type, out var g) ? g : null;
+
+    [Fact]
+    public void PicksFinalBlowThenBigGunsThenCyno_UpToFour()
+    {
+        var attackers = new[] { A(10, 4, damage: 9000), A(11, 4, finalBlow: true), A(12, 1), A(13, 3), A(14, 2), A(15, 2), A(16, 4) };
+
+        var picks = KillmailRelevance.Pick(attackers, GroupOf);
+
+        Assert.Equal(new[] { (11, "final blow"), (12, "Black Ops"), (13, "capital"), (14, "likely cyno") },
+            picks.Select(p => (p.Attacker.CharacterId!.Value, p.Role)).ToArray());
+    }
+
+    [Fact]
+    public void ReconIsOnlyACynoWhenBlackOpsOrCapitalsArePresent()
+    {
+        var picks = KillmailRelevance.Pick([A(1, 4, finalBlow: true), A(2, 2), A(3, 4, damage: 500)], GroupOf);
+
+        Assert.Equal(new[] { "final blow", "top damage" }, picks.Select(p => p.Role).ToArray());
+    }
+
+    [Fact]
+    public void ExcludedPilotsAreSkipped()
+    {
+        var picks = KillmailRelevance.Pick([A(1, 4, finalBlow: true), A(2, 1)], GroupOf, new HashSet<long> { 1 });
+
+        Assert.Equal(2, Assert.Single(picks).Attacker.CharacterId);
     }
 }
