@@ -395,6 +395,10 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, IReadOnlyList<IntelMapHoverKillmail>>?>(nameof(ZkillRecentReportsByNodeId));
     public static readonly StyledProperty<IReadOnlyDictionary<long, int>?> IntelHostileScoresByNodeIdProperty =
         AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, int>?>(nameof(IntelHostileScoresByNodeId));
+    public static readonly StyledProperty<IReadOnlyDictionary<long, SystemThreatSummary>?> IntelThreatByNodeIdProperty =
+        AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, SystemThreatSummary>?>(nameof(IntelThreatByNodeId));
+    public static readonly StyledProperty<bool> ShowThreatBadgesProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(ShowThreatBadges), true);
     public static readonly StyledProperty<HostileColorSettings> HostileColorSettingsProperty =
         AvaloniaProperty.Register<MapControl, HostileColorSettings>(nameof(HostileColorSettings), new HostileColorSettings());
     public static readonly StyledProperty<bool> ShowInfoBoxCharacterPresenceProperty =
@@ -1150,6 +1154,19 @@ public sealed partial class MapControl : Control
         set => SetValue(IntelHostileScoresByNodeIdProperty, value);
     }
 
+    /// <summary>Highest pilot threat score per system with live intel, drawn as a pip on the intel ring.</summary>
+    public IReadOnlyDictionary<long, SystemThreatSummary>? IntelThreatByNodeId
+    {
+        get => GetValue(IntelThreatByNodeIdProperty);
+        set => SetValue(IntelThreatByNodeIdProperty, value);
+    }
+
+    public bool ShowThreatBadges
+    {
+        get => GetValue(ShowThreatBadgesProperty);
+        set => SetValue(ShowThreatBadgesProperty, value);
+    }
+
     public HostileColorSettings HostileColorSettings
     {
         get => GetValue(HostileColorSettingsProperty);
@@ -1268,6 +1285,8 @@ public sealed partial class MapControl : Control
             IntelRecentReportsByNodeIdProperty,
             ZkillRecentReportsByNodeIdProperty,
             IntelHostileScoresByNodeIdProperty,
+            IntelThreatByNodeIdProperty,
+            ShowThreatBadgesProperty,
             HostileColorSettingsProperty,
             ShowInfoBoxCharacterPresenceProperty,
             CharacterPresenceHoverMaxNamesProperty,
@@ -3078,6 +3097,12 @@ public sealed partial class MapControl : Control
                 }
 
                 DrawIntelRingWithIcons(context, p, radius, intelRingIcons, hostileScoreForNode, shouldShowInlineLabels && !EnableIntelRingAnimations);
+                if (ShowThreatBadges && shouldShowInlineLabels &&
+                    IntelThreatByNodeId is not null &&
+                    IntelThreatByNodeId.TryGetValue(node.Id, out var threat) && threat.Score > 0)
+                {
+                    DrawThreatBadge(context, p, radius, threat);
+                }
             }
             if (ShowMissingConnectionMarkers &&
                 _missingConnectionSet.Contains(node.Id) &&
@@ -7503,6 +7528,34 @@ public sealed partial class MapControl : Control
         context.DrawEllipse(null, fadePen1, center, scaledRingRadius + fadeOffset1, scaledRingRadius + fadeOffset1);
         context.DrawEllipse(null, fadePen2, center, scaledRingRadius + fadeOffset2, scaledRingRadius + fadeOffset2);
         DrawIntelOrbitIcons(context, center, nodeRadius, iconKeys);
+    }
+
+    internal static Color ThreatLevelColor(ThreatLevel level) => level switch
+    {
+        ThreatLevel.Critical => ParsedColors.Color("#E0245E"),
+        ThreatLevel.High => ParsedColors.Color("#F2622E"),
+        ThreatLevel.Medium => ParsedColors.Color("#E8C547"),
+        ThreatLevel.Low => ParsedColors.Color("#5FB88A"),
+        _ => ParsedColors.Color("#8A96A8")
+    };
+
+    /// <summary>Badge centre: on the ring's lower-right diagonal, clear of the orbit icons' start at 12 o'clock.</summary>
+    internal static Point GetThreatBadgeCenter(Point nodeCenter, double nodeRadius)
+    {
+        var ringRadius = nodeRadius * 2.2;
+        var offset = (ringRadius + Math.Max(4.0, nodeRadius * 0.9)) * 0.7071;
+        return new Point(nodeCenter.X + offset, nodeCenter.Y + offset);
+    }
+
+    private void DrawThreatBadge(DrawingContext context, Point nodeCenter, double nodeRadius, SystemThreatSummary threat)
+    {
+        var color = ThreatLevelColor(threat.Level);
+        var text = CreateMapText(threat.Score.ToString(CultureInfo.InvariantCulture), 9,
+            GetCachedBrush(ParsedColors.Color("#0B111A")), FontWeight.Bold);
+        var center = GetThreatBadgeCenter(nodeCenter, nodeRadius);
+        var radius = Math.Max(text.Width, text.Height) / 2 + 2.5;
+        context.DrawEllipse(GetCachedBrush(color), _penCache.Get(ParsedColors.Color("#0B111A"), 1.2), center, radius, radius);
+        context.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
 
     private void DrawIntelOrbitIcons(

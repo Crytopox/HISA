@@ -631,7 +631,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         ILocalCharacterLocationFeed localCharacterLocationFeed,
         IIntelFeed intelFeed,
         IMiningSessionFeed miningSessionFeed,
-        IAlertRuleEngine alertRuleEngine)
+        IAlertRuleEngine alertRuleEngine,
+        IHostileTracker hostileTracker,
+        IPilotProfileService pilotProfileService)
     {
         _mapDataService = mapDataService;
         _settingsService = settingsService;
@@ -648,6 +650,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _intelFeed = intelFeed;
         _miningSessionFeed = miningSessionFeed;
         _alertRuleEngine = alertRuleEngine;
+        AttachThreatIntel(hostileTracker, pilotProfileService);
         ViewModes = new ObservableCollection<MapViewMode>(Enum.GetValues<MapViewMode>());
         CoordinateModes = new ObservableCollection<MapCoordinateMode>(Enum.GetValues<MapCoordinateMode>());
         MiningRangeModes = new ObservableCollection<MiningStatsRangeMode>(Enum.GetValues<MiningStatsRangeMode>());
@@ -3115,6 +3118,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         var initialIncludeChannels = await _settingsService.GetAsync<List<string>>(IntelIncludeChannelsKey) ?? [];
         IntelIncludeChannelsText = string.Join(Environment.NewLine, initialIncludeChannels);
         await InitializeIntelHistoryAsync();
+        await InitializeThreatTrackerAsync();
         EnableLinkAnimations = await _settingsService.GetAsync<bool?>(EnableLinkAnimationsKey) ?? true;
         AnsiblexLinkOpacityPercent = await _settingsService.GetAsync<int?>(AnsiblexLinkOpacityPercentKey) ?? 70;
         EnableIntelReportAnimations = await _settingsService.GetAsync<bool?>(EnableIntelReportAnimationsKey) ?? true;
@@ -4391,6 +4395,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelRecentReportsByNodeIdForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillRecentReportsByNodeIdForView)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelHostileScoresByNodeIdForView)));
+            RebuildIntelThreatForView();
             return;
         }
 
@@ -4612,6 +4617,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelRecentReportsByNodeIdForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillRecentReportsByNodeIdForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelHostileScoresByNodeIdForView)));
+        RebuildIntelThreatForView();
     }
 
     private void PruneIntelStateForCurrentSettings()

@@ -1038,6 +1038,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         }
 
         var reportedHostileNames = parsed.HostileNames;
+        var reportedHostileCharacterIds = ResolveCachedCharacterIds(reportedHostileNames);
         var mergedShipNames = parsed.ShipNames.ToList();
         var mergedFriendlyShipNames = new List<string>();
         if (linkedData is not null)
@@ -1098,6 +1099,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             Alerts = parsed.Alerts,
             ReportedHostileNames = reportedHostileNames,
             ReportedPilotShips = reportedPilotShips,
+            ReportedHostileCharacterIds = reportedHostileCharacterIds,
             IsClear = parsed.IsClear,
             IsQuery = parsed.IsQuery,
             ReportedHostileCount = hostileCount,
@@ -1163,7 +1165,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 {
                     if (charactersByName.TryGetValue(candidate, out var character))
                     {
-                        _characterNameResolutionCache[candidate] = new CharacterNameResolution(character.Name, expiresAtUtc);
+                        _characterNameResolutionCache[candidate] = new CharacterNameResolution(character.Name, expiresAtUtc, character.Id);
                     }
                     else
                     {
@@ -1191,6 +1193,28 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>Character ids for names already confirmed by /universe/ids, so consumers need no second lookup.</summary>
+    private IReadOnlyDictionary<string, long> ResolveCachedCharacterIds(IReadOnlyList<string> names)
+    {
+        if (names.Count == 0)
+        {
+            return EmptyCharacterIds;
+        }
+
+        var result = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            if (_characterNameResolutionCache.TryGetValue(name, out var cached) && cached.CharacterId > 0)
+            {
+                result[name] = cached.CharacterId;
+            }
+        }
+
+        return result;
+    }
+
+    private static readonly IReadOnlyDictionary<string, long> EmptyCharacterIds = new Dictionary<string, long>();
 
     private void SweepCharacterNameResolutionCache(DateTime nowUtc)
     {
@@ -2403,6 +2427,6 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         public string Name { get; init; } = string.Empty;
     }
 
-    private sealed record CharacterNameResolution(string? CanonicalName, DateTime ExpiresAtUtc);
+    private sealed record CharacterNameResolution(string? CanonicalName, DateTime ExpiresAtUtc, long CharacterId = 0);
 
 }

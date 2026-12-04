@@ -1,0 +1,376 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Hisa.Core.Abstractions;
+using Hisa.Core.Models;
+using Hisa.Core.ThreatIntel;
+using Hisa.Data.Database;
+using Hisa.Esi.Clients;
+using Hisa.Services.ThreatIntel;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Hisa.Services.Tests;
+
+public sealed class ZkillParsingTests
+{
+    [Fact]
+    public void ParseStats_ReadsCountsTopListsAndActivity()
+    {
+        const string json = """
+            {
+              "shipsDestroyed": 120, "shipsLost": 30, "soloKills": 40, "soloLosses": 5,
+              "dangerRatio": 80, "gangRatio": 66, "iskDestroyed": 1.5e10,
+              "activepvp": { "kills": { "type": "Total Kills", "count": 7 } },
+              "months": { "202612": { "shipsDestroyed": 9 }, "202611": { "shipsDestroyed": 4 }, "202501": { "shipsDestroyed": 100 } },
+              "topLists": [
+                { "type": "shipType", "values": [ { "kills": 30, "shipTypeID": 11963, "shipName": "Rapier" } ] },
+                { "type": "solarSystem", "values": [ { "kills": 12, "solarSystemID": 30004759, "solarSystemName": "1DQ1-A" } ] }
+              ],
+              "activity": { "max": 5, "0": { "20": 3, "21": 1 }, "3": { "20": 2 }, "days": ["Sun"] }
+            }
+            """;
+        using var document = JsonDocument.Parse(json);
+
+        var stats = ZkillParsing.ParseStats(document.RootElement, new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc))!;
+
+        Assert.Equal(120, stats.ShipsDestroyed);
+        Assert.Equal(7, stats.ActivePvpKills);
+        Assert.Equal(13, stats.KillsLast90Days);
+        Assert.Equal("Rapier", Assert.Single(stats.TopShips).Name);
+        Assert.Equal(30004759, Assert.Single(stats.TopSystems).Id);
+        Assert.Equal(5, stats.ActivityByHour[20]);
+        Assert.Equal(1, stats.ActivityByHour[21]);
+    }
+
+    [Fact]
+    public void ParseKillmailRefs_ReadsHashAndLabels()
+    {
+        using var document = JsonDocument.Parse("""
+            [ { "killmail_id": 5, "zkb": { "hash": "abc", "solo": true, "totalValue": 1000000, "labels": ["solo", "#:1", "loc:nullsec"] } },
+              { "killmail_id": 6, "zkb": { } } ]
+            """);
+
+        var refs = ZkillParsing.ParseKillmailRefs(document.RootElement, losses: true);
+
+        var single = Assert.Single(refs);
+        Assert.Equal("abc", single.Hash);
+        Assert.True(single.IsLoss);
+        Assert.True(single.Solo);
+        Assert.Contains("loc:nullsec", single.Labels);
+    }
+
+    [Fact]
+    public void Summarize_LossWithCovertCyno_FlagsCyno()
+    {
+        const string json = """
+            { "killmail_id": 10, "killmail_time": "2026-12-01T20:00:00Z", "solar_system_id": 30000142,
+              "victim": { "character_id": 7, "ship_type_id": 11963,
+                "items": [ { "item_type_id": 28646, "flag": 27 }, { "item_type_id": 2048, "flag": 5 } ] },
+              "attackers": [ { "character_id": 8, "ship_type_id": 22456 }, { "character_id": 9, "ship_type_id": 22456 } ] }
+            """;
+
+        var summary = ZkillParsing.Summarize(json, 7, t => t == 22456 ? EveShipGroups.BlackOps : t == 11963 ? EveShipGroups.ForceRecon : null,
+            t => ZkillParsing.KnownModuleGroups.TryGetValue(t, out var g) ? g : null)!;
+
+        Assert.True(summary.IsLoss);
+        Assert.True(summary.VictimFitCyno);
+        Assert.True(summary.VictimFitCovertCyno);
+        Assert.Equal(EveShipGroups.ForceRecon, summary.PilotShipGroupId);
+        Assert.Equal(2, summary.AttackerCount);
+        Assert.Empty(summary.OtherAttackerCharacterIds);
+    }
+
+    [Fact]
+    public void Summarize_Kill_RecordsCompanionsAndTheirHulls()
+    {
+        const string json = """
+            { "killmail_id": 11, "killmail_time": "2026-12-01T20:00:00Z", "solar_system_id": 30000142,
+              "victim": { "character_id": 1, "ship_type_id": 670 },
+              "attackers": [ { "character_id": 7, "ship_type_id": 11963 }, { "character_id": 8, "ship_type_id": 22456 } ] }
+            """;
+
+        var summary = ZkillParsing.Summarize(json, 7, t => t == 22456 ? EveShipGroups.BlackOps : t == 11963 ? EveShipGroups.ForceRecon : null, _ => null)!;
+
+        Assert.False(summary.IsLoss);
+        Assert.Equal(11963, summary.PilotShipTypeId);
+        Assert.Equal([8L], summary.OtherAttackerCharacterIds);
+        Assert.Equal([EveShipGroups.BlackOps], summary.AttackerShipGroupIds);
+    }
+}
+
+public sealed class ThreatIntelStoreTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"hisa-threat-{Guid.NewGuid():N}.db");
+    private string ConnectionString => new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString();
+
+    [Fact]
+    public async Task Sightings_RoundTripDeduplicateAndPrune()
+    {
+        using var store = new ThreatIntelStore(ConnectionString);
+        await store.InitializeAsync();
+        var now = DateTime.UtcNow;
+        HostileSighting Make(string key, DateTime at) => new()
+        {
+            CharacterId = 7, Name = "Pilot A", SystemId = 30000142, SystemName = "Jita", TimestampUtc = at,
+            Source = HostileSightingSource.Intel, ReportKey = key, ReportedCount = 4
+        };
+
+        await store.AddSightingsAsync([Make("r1", now), Make("r1", now), Make("old", now.AddDays(-40))],
+            [new HostileCoSighting(8, 7, now, HostileSightingSource.Intel), new HostileCoSighting(7, 9, now, HostileSightingSource.Killmail)]);
+
+        var recent = await store.GetCharacterSightingsAsync(7, 10);
+        Assert.Equal(2, recent.Count);
+        Assert.Equal("r1", recent[0].ReportKey);
+        Assert.Equal(4, recent[0].ReportedCount);
+
+        var companions = await store.GetCompanionsAsync(7, now.AddDays(-1), 10);
+        Assert.Equal([8L, 9L], companions.Select(c => c.CharacterId).Order().ToArray());
+
+        await store.PruneAsync(now.AddDays(-30));
+        Assert.Single(await store.GetCharacterSightingsAsync(7, 10));
+    }
+
+    [Fact]
+    public async Task Profiles_KillmailsAndTypeGroups_RoundTrip()
+    {
+        using var store = new ThreatIntelStore(ConnectionString);
+        await store.InitializeAsync();
+        var profile = new PilotThreatProfile
+        {
+            CharacterId = 7, Name = "Pilot A", Score = 81, Level = ThreatLevel.Critical,
+            Archetypes = ThreatArchetype.HotDropper | ThreatArchetype.BlackOps,
+            TopShips = [new ZkillTopEntry(22456, "Sin", 40)], Reasons = ["+30 Hot dropper profile"],
+            StatsFetchedUtc = DateTime.UtcNow, Stats = new ZkillCharacterStats { ShipsDestroyed = 10, ActivityByHour = new int[24] }
+        };
+
+        await store.SaveProfileAsync(profile);
+        await store.SaveKillmailJsonAsync(55, "h", "{}");
+        await store.SaveTypeGroupAsync(28646, 658);
+
+        var loaded = await store.GetProfileAsync(7);
+        Assert.NotNull(loaded);
+        Assert.Equal(81, loaded!.Score);
+        Assert.Equal(ThreatArchetype.HotDropper | ThreatArchetype.BlackOps, loaded.Archetypes);
+        Assert.Equal("Sin", Assert.Single(loaded.TopShips).Name);
+        Assert.Equal(10, loaded.Stats!.ShipsDestroyed);
+        Assert.Equal("{}", await store.GetKillmailJsonAsync(55));
+        Assert.Equal(658, await store.GetTypeGroupAsync(28646));
+        Assert.Null(await store.GetTypeGroupAsync(1));
+    }
+
+    public void Dispose()
+    {
+        try { File.Delete(_path); } catch (IOException) { }
+    }
+}
+
+public sealed class HostileTrackerServiceTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"hisa-tracker-{Guid.NewGuid():N}.db");
+    private readonly ThreatIntelStore _store;
+    private readonly FakeProfiles _profiles = new();
+    private readonly HostileTrackerService _tracker;
+
+    public HostileTrackerServiceTests()
+    {
+        var connection = new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString();
+        _store = new ThreatIntelStore(connection);
+        _store.InitializeAsync().GetAwaiter().GetResult();
+        _tracker = new HostileTrackerService(new FakeIntelFeed(), _profiles, _store, null!, new FakeNamesClient(),
+            new FakeSettings(), NullLogger<HostileTrackerService>.Instance);
+        _tracker.SetSystemIdsForTests(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Jita"] = 30000142, ["Perimeter"] = 30000144 });
+    }
+
+    private static IntelChatReport Intel(string key, params (string Name, long Id)[] pilots) => new()
+    {
+        DedupeKey = key, TimestampUtc = DateTime.UtcNow, ChannelName = "intel", ReporterName = "scout", MessageText = "x",
+        SourceFilePath = "f", Systems = ["Jita"], ShipClasses = [], ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [],
+        ReportedHostileNames = pilots.Select(p => p.Name).ToList(),
+        ReportedHostileCharacterIds = pilots.ToDictionary(p => p.Name, p => p.Id, StringComparer.OrdinalIgnoreCase),
+        ReportedHostileCount = pilots.Length + 3
+    };
+
+    [Fact]
+    public async Task IntelReport_RecordsSightingsCoSightingsAndRequestsProfiles()
+    {
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7), ("Pilot B", 8)), CancellationToken.None);
+
+        var active = _tracker.GetActiveHostiles(TimeSpan.FromHours(1));
+        Assert.Equal(2, active.Count);
+        Assert.All(active, h => Assert.Equal(5, h.LastSighting.ReportedCount));
+        Assert.Equal(new long[] { 7, 8 }, _profiles.Requested.Order().ToArray());
+        Assert.Equal([8L], (await _store.GetCompanionsAsync(7, DateTime.UtcNow.AddDays(-1), 5)).Select(c => c.CharacterId));
+    }
+
+    [Fact]
+    public async Task Killmail_WithTrackedAttacker_RecordsWholeGang()
+    {
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
+        var killmail = new IntelChatReport
+        {
+            DedupeKey = "km", TimestampUtc = DateTime.UtcNow, ChannelName = "zKillboard", ReporterName = "zKillboard",
+            MessageText = "Killmail", SourceFilePath = "api://zkillboard/r2z2", Systems = ["Perimeter"], ShipClasses = [],
+            ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [],
+            Killmail = new IntelKillmailDetails
+            {
+                KillmailId = 99, VictimCharacterId = 1,
+                Attackers = Enumerable.Range(0, 10).Select(i => new IntelKillmailAttacker { CharacterId = i == 0 ? 7 : 100 + i }).ToList()
+            }
+        };
+
+        await _tracker.RecordAsync(killmail, CancellationToken.None);
+
+        var pilotA = _tracker.GetHostile("Pilot A")!;
+        Assert.Equal("Perimeter", pilotA.LastSighting.SystemName);
+        Assert.Equal(10, pilotA.LastSighting.ReportedCount);
+        Assert.Equal(9, (await _store.GetCompanionsAsync(7, DateTime.UtcNow.AddDays(-1), 20)).Count);
+        Assert.Equal(10, _tracker.GetActiveHostiles(TimeSpan.FromHours(1)).Count);
+    }
+
+    [Fact]
+    public async Task Killmail_WithoutTrackedPilots_IsIgnored()
+    {
+        var killmail = new IntelChatReport
+        {
+            DedupeKey = "km", TimestampUtc = DateTime.UtcNow, ChannelName = "zKillboard", ReporterName = "zKillboard",
+            MessageText = "Killmail", SourceFilePath = "z", Systems = ["Jita"], ShipClasses = [], ReportedShipNames = [],
+            ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [],
+            Killmail = new IntelKillmailDetails { KillmailId = 1, Attackers = [new IntelKillmailAttacker { CharacterId = 500 }] }
+        };
+
+        await _tracker.RecordAsync(killmail, CancellationToken.None);
+
+        Assert.Empty(_tracker.GetActiveHostiles(TimeSpan.FromHours(1)));
+    }
+
+    public void Dispose()
+    {
+        _store.Dispose();
+        try { File.Delete(_path); } catch (IOException) { }
+    }
+
+    private sealed class FakeProfiles : IPilotProfileService
+    {
+        public List<long> Requested { get; } = [];
+        public event EventHandler<PilotThreatProfile>? ProfileUpdated { add { } remove { } }
+        public PilotThreatProfile? GetCached(long characterId) => null;
+        public void RequestProfile(long characterId, string name, int priority = 0) => Requested.Add(characterId);
+        public ThreatScoreResult Rescore(PilotThreatProfile profile, int recentLocalSightings, DateTime nowUtc) => new(0, 0, ThreatLevel.Low, []);
+    }
+
+    private sealed class FakeIntelFeed : IIntelFeed
+    {
+        public event EventHandler<IntelChatReport>? ChannelMessageReceived { add { } remove { } }
+        public event EventHandler<IntelChatReport>? ReportReceived { add { } remove { } }
+        public event EventHandler<IReadOnlyDictionary<long, IntelSystemSnapshot>>? SnapshotUpdated { add { } remove { } }
+        public IReadOnlyDictionary<long, IntelSystemSnapshot> Snapshot { get; } = new Dictionary<long, IntelSystemSnapshot>();
+        public string? GetShipTypeName(int typeId) => null;
+        public Task ApplySettingsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeNamesClient : IEsiPublicClient
+    {
+        public Task<IReadOnlyList<IncursionInfo>> GetIncursionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<int, SystemKillInfo>> GetSystemKillsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<int, SystemJumpInfo>> GetSystemJumpsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<SovCampaignInfo>> GetSovereigntyCampaignsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<int, SovSystemClaimInfo>> GetSovereigntySystemsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<long, string>> ResolveUniverseNamesAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<long, string>>(ids.ToDictionary(id => id, id => $"Pilot {id}"));
+        public DateTimeOffset SovereigntyCampaignsNextFetchAtUtc => DateTimeOffset.MinValue;
+        public DateTimeOffset SovereigntySystemsNextFetchAtUtc => DateTimeOffset.MinValue;
+    }
+}
+
+public sealed class PilotProfileServiceTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"hisa-profile-{Guid.NewGuid():N}.db");
+
+    [Fact]
+    public async Task Process_BuildsQuickThenDeepProfile_AndCachesIt()
+    {
+        var handler = new RoutingHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            return path switch
+            {
+                "/api/stats/characterID/7/" => """{ "shipsDestroyed": 60, "shipsLost": 4, "dangerRatio": 90, "activepvp": { "kills": { "count": 6 } } }""",
+                "/api/kills/characterID/7/" => """[ { "killmail_id": 1, "zkb": { "hash": "a", "labels": ["#:5+"] } } ]""",
+                "/api/losses/characterID/7/" => """[ { "killmail_id": 2, "zkb": { "hash": "b", "labels": ["#:5+"] } } ]""",
+                "/latest/characters/7/" => """{ "name": "Pilot A", "corporation_id": 98000001, "birthday": "2015-01-01T00:00:00Z" }""",
+                "/latest/characters/7/corporationhistory/" => "[]",
+                "/latest/killmails/1/a/" => """{ "killmail_id": 1, "killmail_time": "2026-12-01T00:00:00Z", "victim": { "character_id": 1, "ship_type_id": 670 }, "attackers": [ { "character_id": 7, "ship_type_id": 11963 }, { "character_id": 8, "ship_type_id": 22456 } ] }""",
+                "/latest/killmails/2/b/" => """{ "killmail_id": 2, "killmail_time": "2026-11-30T00:00:00Z", "victim": { "character_id": 7, "ship_type_id": 11963, "items": [ { "item_type_id": 28646, "flag": 28 } ] }, "attackers": [ { "character_id": 50 } ] }""",
+                _ => null
+            };
+        });
+        var factory = new FakeHttpClientFactory(handler);
+        using var store = new ThreatIntelStore(new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString());
+        await store.InitializeAsync();
+        var ships = new ShipTypeCatalog(new Dictionary<int, int> { [22456] = EveShipGroups.BlackOps, [11963] = EveShipGroups.ForceRecon });
+        var service = new PilotProfileService(store,
+            new ZkillboardApiClient(factory, NullLogger<ZkillboardApiClient>.Instance),
+            new ThreatIntelEsiClient(factory, NullLogger<ThreatIntelEsiClient>.Instance),
+            ships, new FakeSettings(), NullLogger<PilotProfileService>.Instance);
+        var updates = new List<PilotThreatProfile>();
+        service.ProfileUpdated += (_, p) => updates.Add(p);
+
+        await service.ProcessAsync(7, "pilot a", CancellationToken.None);
+
+        Assert.Equal(2, updates.Count);
+        Assert.False(updates[0].DeepAnalysisComplete);
+        var deep = updates[1];
+        Assert.True(deep.DeepAnalysisComplete);
+        Assert.Equal("Pilot A", deep.Name);
+        Assert.True(deep.CynoFitSeen);
+        Assert.True(deep.Archetypes.HasFlag(ThreatArchetype.HotDropper));
+        Assert.Equal(2, deep.DeepKillmailCount);
+        Assert.NotNull(await store.GetProfileAsync(7));
+        Assert.NotNull(await store.GetKillmailJsonAsync(1));
+        Assert.Equal([8L], (await store.GetCompanionsAsync(7, DateTime.UtcNow.AddDays(-30), 10)).Select(c => c.CharacterId));
+
+        var requestsBefore = handler.Requests;
+        await service.ProcessAsync(7, "pilot a", CancellationToken.None);
+        Assert.Equal(requestsBefore, handler.Requests); // fresh profile: no network
+    }
+
+    public void Dispose()
+    {
+        try { File.Delete(_path); } catch (IOException) { }
+    }
+
+    private sealed class RoutingHandler(Func<HttpRequestMessage, string?> route) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            var body = route(request);
+            return Task.FromResult(body is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    private sealed class FakeHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false)
+        {
+            BaseAddress = new Uri(name == ZkillboardApiClient.ClientName ? "https://zkillboard.com/" : "https://esi.evetech.net/latest/")
+        };
+    }
+}
+
+internal sealed class FakeSettings : ISettingsService
+{
+    private readonly Dictionary<string, object?> _values = [];
+    public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_values.TryGetValue(key, out var v) ? (T?)v : default);
+    public Task SetAsync<T>(string key, T value, CancellationToken cancellationToken = default)
+    {
+        _values[key] = value;
+        return Task.CompletedTask;
+    }
+}

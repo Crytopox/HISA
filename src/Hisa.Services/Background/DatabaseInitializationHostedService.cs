@@ -5,6 +5,7 @@ using Hisa.Services.Incursions;
 using Hisa.Services.Alerts;
 using Hisa.Services.Routing;
 using Hisa.Services.Storm;
+using Hisa.Services.ThreatIntel;
 using Hisa.Services.SystemActivity;
 using Hisa.Services.Wormholes;
 using Microsoft.Extensions.Configuration;
@@ -83,6 +84,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IntelChatLogFeedHostedService>();
         services.AddSingleton<IIntelFeed>(sp => sp.GetRequiredService<IntelChatLogFeedHostedService>());
         services.AddHostedService(sp => sp.GetRequiredService<IntelChatLogFeedHostedService>());
+        AddThreatIntel(services);
         services.AddSingleton<FleetBoostTrackerService>();
         services.AddSingleton<IFleetBoostTracker>(sp => sp.GetRequiredService<FleetBoostTrackerService>());
         services.AddHostedService(sp => sp.GetRequiredService<FleetBoostTrackerService>());
@@ -96,5 +98,40 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRouteDistanceService, DijkstraRouteDistanceService>();
         services.AddSingleton<IAlertRuleEngine, AlertRuleEngine>();
         return services;
+    }
+
+    private static void AddThreatIntel(IServiceCollection services)
+    {
+        services.AddHttpClient(ZkillboardApiClient.ClientName, (sp, client) =>
+        {
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Hisa.Esi.Options.EsiOptions>>().CurrentValue;
+            client.BaseAddress = new Uri("https://zkillboard.com/");
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+        });
+        services.AddHttpClient(ThreatIntelEsiClient.ClientName, (sp, client) =>
+        {
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Hisa.Esi.Options.EsiOptions>>().CurrentValue;
+            client.BaseAddress = new Uri(options.BaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
+            if (!string.IsNullOrWhiteSpace(options.CompatibilityDate))
+            {
+                client.DefaultRequestHeaders.TryAddWithoutValidation("X-Compatibility-Date", options.CompatibilityDate);
+            }
+        });
+        services.AddSingleton<ZkillboardApiClient>();
+        services.AddSingleton<ThreatIntelEsiClient>();
+        services.AddSingleton<ShipTypeCatalog>();
+        services.AddSingleton<PilotProfileService>();
+        services.AddSingleton<IPilotProfileService>(sp => sp.GetRequiredService<PilotProfileService>());
+        services.AddHostedService(sp => sp.GetRequiredService<PilotProfileService>());
+        services.AddSingleton<HostileTrackerService>();
+        services.AddSingleton<IHostileTracker>(sp => sp.GetRequiredService<HostileTrackerService>());
+        services.AddHostedService(sp => sp.GetRequiredService<HostileTrackerService>());
     }
 }

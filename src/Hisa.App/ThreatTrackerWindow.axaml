@@ -1,0 +1,10 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Hisa.App"
+        x:Class="Hisa.App.ThreatTrackerWindow"
+        x:DataType="vm:ThreatTrackerViewModel"
+        Title="Threat Tracker" Width="340" Height="620" MinWidth="260" MinHeight="200"
+        CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False" ShowInTaskbar="False"
+        Background="#101722">
+  <vm:ThreatTrackerPanel x:Name="Panel" IsFloating="True" />
+</Window>

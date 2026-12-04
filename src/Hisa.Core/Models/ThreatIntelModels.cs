@@ -1,0 +1,189 @@
+namespace Hisa.Core.Models;
+
+public enum HostileSightingSource
+{
+    Intel = 0,
+    Killmail = 1
+}
+
+/// <summary>One observation of a hostile pilot: a confirmed name in an intel line, or a killmail participant.</summary>
+public sealed record HostileSighting
+{
+    public long? CharacterId { get; init; }
+    public required string Name { get; init; }
+    public required long SystemId { get; init; }
+    public string SystemName { get; init; } = string.Empty;
+    public required DateTime TimestampUtc { get; init; }
+    public required HostileSightingSource Source { get; init; }
+    /// <summary>The intel report dedupe key or killmail id, so the same line is never recorded twice.</summary>
+    public required string ReportKey { get; init; }
+    public int? ShipTypeId { get; init; }
+    /// <summary>The hostile count the report claims (intel "+3", or killmail attacker count).</summary>
+    public int ReportedCount { get; init; }
+    public long? KillmailId { get; init; }
+    public bool IsVictim { get; init; }
+}
+
+/// <summary>Two pilots seen together (same intel line or same killmail attacker list).</summary>
+public sealed record HostileCoSighting(long CharacterA, long CharacterB, DateTime TimestampUtc, HostileSightingSource Source);
+
+[Flags]
+public enum ThreatArchetype
+{
+    None = 0,
+    Solo = 1 << 0,
+    SmallGang = 1 << 1,
+    NanoGang = 1 << 2,
+    MediumGang = 1 << 3,
+    LargeFleet = 1 << 4,
+    HotDropper = 1 << 5,
+    BlackOps = 1 << 6,
+    CynoAlt = 1 << 7,
+    Explorer = 1 << 8,
+    Hunter = 1 << 9,
+    Capital = 1 << 10,
+    Ganker = 1 << 11,
+    Pve = 1 << 12,
+    Inactive = 1 << 13,
+    NewCharacter = 1 << 14
+}
+
+public enum ThreatLevel
+{
+    Unknown = 0,
+    Low = 1,
+    Medium = 2,
+    High = 3,
+    Critical = 4
+}
+
+public sealed record ZkillTopEntry(long Id, string Name, int Kills);
+
+/// <summary>Parsed zKillboard /api/stats/characterID/{id}/ response.</summary>
+public sealed class ZkillCharacterStats
+{
+    public int ShipsDestroyed { get; init; }
+    public int ShipsLost { get; init; }
+    public int SoloKills { get; init; }
+    public int SoloLosses { get; init; }
+    public int DangerRatio { get; init; }
+    public int GangRatio { get; init; }
+    public double IskDestroyed { get; init; }
+    /// <summary>Kills in the last 7 days (zKill "activepvp").</summary>
+    public int ActivePvpKills { get; init; }
+    public int KillsLast90Days { get; init; }
+    public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
+    public IReadOnlyList<ZkillTopEntry> TopSystems { get; init; } = [];
+    /// <summary>Kill counts per UTC hour (24 buckets), summed over the week.</summary>
+    public IReadOnlyList<int> ActivityByHour { get; init; } = [];
+    public bool HasData => ShipsDestroyed > 0 || ShipsLost > 0;
+}
+
+/// <summary>An entry from zKill's kills/losses list: id + hash + zkb labels, without the ESI body.</summary>
+public sealed class ZkillKillmailRef
+{
+    public required long KillmailId { get; init; }
+    public required string Hash { get; init; }
+    public bool IsLoss { get; init; }
+    public bool Solo { get; init; }
+    public bool Npc { get; init; }
+    public decimal TotalValue { get; init; }
+    public IReadOnlyList<string> Labels { get; init; } = [];
+}
+
+/// <summary>What the classifier needs from one full ESI killmail, seen from the profiled pilot.</summary>
+public sealed class KillmailSummary
+{
+    public required long KillmailId { get; init; }
+    public DateTime TimeUtc { get; init; }
+    public long SystemId { get; init; }
+    public bool IsLoss { get; init; }
+    public int? PilotShipTypeId { get; init; }
+    public int? PilotShipGroupId { get; init; }
+    public int AttackerCount { get; init; }
+    public IReadOnlyList<int> AttackerShipGroupIds { get; init; } = [];
+    public IReadOnlyList<long> OtherAttackerCharacterIds { get; init; } = [];
+    public bool VictimFitCyno { get; init; }
+    public bool VictimFitCovertCyno { get; init; }
+    public bool VictimFitExploration { get; init; }
+}
+
+public sealed class CharacterPublicInfo
+{
+    public string Name { get; init; } = string.Empty;
+    public DateTime? BirthdayUtc { get; init; }
+    public double? SecurityStatus { get; init; }
+    public long CorporationId { get; init; }
+    public long? AllianceId { get; init; }
+    /// <summary>Corporation changes in the last 365 days.</summary>
+    public int RecentCorporationChanges { get; init; }
+    public bool InNpcCorporation => CorporationId is >= 1_000_000 and < 2_000_000;
+}
+
+public sealed class ThreatClassification
+{
+    public ThreatArchetype Archetypes { get; init; }
+    public double? SoloRatio { get; init; }
+    public double? MedianGangSize { get; init; }
+    public bool CynoFitSeen { get; init; }
+    public bool CovertCynoFitSeen { get; init; }
+    public double BlackOpsDropShare { get; init; }
+    public double CapitalDropShare { get; init; }
+    public IReadOnlyList<string> Signals { get; init; } = [];
+}
+
+public sealed record ThreatScoreResult(int Score, double Confidence, ThreatLevel Level, IReadOnlyList<string> Reasons);
+
+public sealed class PilotThreatProfile
+{
+    public required long CharacterId { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public long CorporationId { get; init; }
+    public long? AllianceId { get; init; }
+    public DateTime? BirthdayUtc { get; init; }
+    public double? SecurityStatus { get; init; }
+    public ThreatArchetype Archetypes { get; init; }
+    public int Score { get; init; }
+    public double Confidence { get; init; }
+    public ThreatLevel Level { get; init; }
+    public IReadOnlyList<string> Reasons { get; init; } = [];
+    /// <summary>Classifier observations ("Lost a ship with a covert cyno fitted"), shown under the score.</summary>
+    public IReadOnlyList<string> Signals { get; init; } = [];
+    public int DeepKillmailCount { get; init; }
+    public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
+    public IReadOnlyList<ZkillTopEntry> TopSystems { get; init; } = [];
+    public IReadOnlyList<int> ActivityByHour { get; init; } = [];
+    public int KillsLast7Days { get; init; }
+    public int KillsLast90Days { get; init; }
+    public int ShipsDestroyed { get; init; }
+    public int ShipsLost { get; init; }
+    public int DangerRatio { get; init; }
+    public double? SoloRatio { get; init; }
+    public double? MedianGangSize { get; init; }
+    public bool CynoFitSeen { get; init; }
+    public double BlackOpsDropShare { get; init; }
+    public double CapitalDropShare { get; init; }
+    public DateTime? LastKillmailUtc { get; init; }
+    public DateTime StatsFetchedUtc { get; init; }
+    public DateTime? DeepFetchedUtc { get; init; }
+    public bool DeepAnalysisComplete { get; init; }
+    /// <summary>Raw inputs kept so the score can be recomputed (e.g. "active now") without refetching.</summary>
+    public ZkillCharacterStats? Stats { get; init; }
+}
+
+/// <summary>Pilot shown in the Threat Tracker: profile (when known) plus latest sighting state.</summary>
+public sealed class TrackedHostile
+{
+    public required string Name { get; init; }
+    public long? CharacterId { get; init; }
+    public PilotThreatProfile? Profile { get; init; }
+    public required HostileSighting LastSighting { get; init; }
+    public int SightingsLast24Hours { get; init; }
+    public IReadOnlyList<HostileSighting> RecentSightings { get; init; } = [];
+}
+
+/// <summary>A pilot seen together with a tracked hostile (same intel line or killmail), with how often.</summary>
+public sealed record HostileCompanion(long CharacterId, string Name, int TimesSeenTogether);
+
+/// <summary>Per-system threat summary used by the map badge.</summary>
+public sealed record SystemThreatSummary(int Score, ThreatLevel Level, ThreatArchetype Archetypes, string TopPilotName);

@@ -52,6 +52,8 @@ public sealed class IntelChatReport
     public required IReadOnlyList<IntelAlertType> Alerts { get; init; }
     public required IReadOnlyList<string> ReportedHostileNames { get; init; }
     public IReadOnlyList<IntelPilotShip> ReportedPilotShips { get; init; } = [];
+    /// <summary>ESI-confirmed character ids for <see cref="ReportedHostileNames"/>, keyed by name (case-insensitive).</summary>
+    public IReadOnlyDictionary<string, long> ReportedHostileCharacterIds { get; init; } = new Dictionary<string, long>();
     public bool IsClear { get; init; }
     /// <summary>A question or other non-sighting chatter: shown in history, never placed on the map.</summary>
     public bool IsQuery { get; init; }
