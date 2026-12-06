@@ -242,7 +242,7 @@ public sealed partial class MainWindowViewModel
             }
 
             var window = TimeSpan.FromMinutes(ThreatTracker.WindowMinutes);
-            var groups = (_hostileTracker.GetGroups() ?? []).Where(g => now - g.LastSighting.TimestampUtc <= window).ToList();
+            var groups = (_hostileTracker.GetUnits() ?? []).Where(g => now - g.LastSighting.TimestampUtc <= window).ToList();
             ThreatTracker.UpdateGroups(groups, jumps, now);
             foreach (var group in ThreatTracker.Groups)
             {
@@ -375,7 +375,7 @@ public sealed partial class MainWindowViewModel
     internal static string DescribeSystemThreat(SystemThreatSummary threat, DateTime nowUtc)
     {
         var parts = new List<string>();
-        var top = ThreatClassifier.Ordered(threat.Archetypes).FirstOrDefault();
+        var top = ThreatClassifier.Visible(threat.Archetypes).FirstOrDefault();
         parts.Add(top == ThreatArchetype.None ? threat.Level.ToString() : ThreatClassifier.Describe(top));
         if (threat.GroupSize > 1) parts.Add($"gang ~{threat.GroupSize}");
         if (threat.Camp is { } camp) parts.Add($"camping {Math.Max(1, (int)(nowUtc - camp.SinceUtc).TotalMinutes)}m");
@@ -435,7 +435,7 @@ public sealed partial class MainWindowViewModel
 
         var lines = new List<string> { $"Threat {profile.Score} · {profile.Level}" };
         if (watchText.Length > 0) lines.Add(watchText);
-        var tags = string.Join(", ", ThreatClassifier.Ordered(profile.Archetypes).Take(3).Select(ThreatClassifier.Describe));
+        var tags = string.Join(", ", ThreatClassifier.Visible(profile.Archetypes).Take(3).Select(ThreatClassifier.Describe));
         if (tags.Length > 0) lines.Add(tags);
         if (hostile.CynoSuspect is { } suspect) lines.Add($"Possible cyno for {suspect.LinkedTo}");
         lines.AddRange(profile.Reasons.Where(r => r.StartsWith("  ", StringComparison.Ordinal)).Select(r => r.Trim()).Take(3));
@@ -506,7 +506,7 @@ public sealed partial class MainWindowViewModel
         if (hostile.CynoSuspect is { } suspect) parts.Add($"possible cyno for {suspect.LinkedTo}");
         if (hostile.Profile is { } profile)
         {
-            var tags = string.Join(", ", ThreatClassifier.Ordered(profile.Archetypes).Take(2).Select(ThreatClassifier.Describe));
+            var tags = string.Join(", ", ThreatClassifier.Visible(profile.Archetypes).Take(2).Select(ThreatClassifier.Describe));
             if (tags.Length > 0) parts.Add(tags);
         }
 

@@ -50,6 +50,19 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
             Value TEXT NOT NULL,
             Stamp INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS KillmailParticipant (
+            KillmailId INTEGER NOT NULL,
+            CharacterId INTEGER NOT NULL,
+            Name TEXT NULL,
+            CorporationId INTEGER NULL,
+            AllianceId INTEGER NULL,
+            ShipTypeId INTEGER NULL,
+            IsVictim INTEGER NOT NULL,
+            SystemId INTEGER NOT NULL,
+            Stamp INTEGER NOT NULL,
+            PRIMARY KEY (KillmailId, CharacterId)
+        );
+        CREATE INDEX IF NOT EXISTS IX_KillmailParticipant_Stamp ON KillmailParticipant(Stamp);
         CREATE TABLE IF NOT EXISTS TypeGroupCache (
             TypeId INTEGER PRIMARY KEY,
             GroupId INTEGER NOT NULL
@@ -192,6 +205,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
                 DELETE FROM HostileSighting WHERE Stamp < $stamp;
                 DELETE FROM HostileCoSighting WHERE Stamp < $stamp;
                 DELETE FROM KillmailCache WHERE Stamp < $stamp;
+                DELETE FROM KillmailParticipant WHERE Stamp < $stamp;
                 DELETE FROM PilotProfileCache WHERE FetchedStamp < $stamp;
                 """, ("$stamp", stamp));
             return await command.ExecuteNonQueryAsync(cancellationToken);
@@ -200,6 +214,55 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         {
             _writeGate.Release();
         }
+    }
+
+    public async Task AddParticipantsAsync(IReadOnlyList<KillmailParticipant> participants, CancellationToken cancellationToken = default)
+    {
+        if (participants.Count == 0) return;
+        await _writeGate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await OpenAsync(cancellationToken);
+            await using var transaction = (SqliteTransaction)await db.BeginTransactionAsync(cancellationToken);
+            foreach (var p in participants)
+            {
+                await using var insert = Create(db, transaction, """
+                    INSERT OR IGNORE INTO KillmailParticipant
+                        (KillmailId, CharacterId, Name, CorporationId, AllianceId, ShipTypeId, IsVictim, SystemId, Stamp)
+                    VALUES ($km, $cid, $name, $corp, $alliance, $ship, $victim, $sys, $stamp)
+                    """,
+                    ("$km", p.KillmailId), ("$cid", p.CharacterId), ("$name", p.Name), ("$corp", p.CorporationId),
+                    ("$alliance", p.AllianceId), ("$ship", p.ShipTypeId), ("$victim", p.IsVictim ? 1 : 0),
+                    ("$sys", p.SystemId), ("$stamp", ToStamp(p.TimestampUtc)));
+                await insert.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<KillmailParticipant>> GetParticipantsSinceAsync(DateTime sinceUtc, int limit,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await OpenAsync(cancellationToken);
+        await using var command = Create(db, null, """
+            SELECT KillmailId, CharacterId, Name, CorporationId, AllianceId, ShipTypeId, IsVictim, SystemId, Stamp
+            FROM KillmailParticipant WHERE Stamp >= $since ORDER BY Stamp DESC LIMIT $limit
+            """, ("$since", ToStamp(sinceUtc)), ("$limit", limit));
+        var result = new List<KillmailParticipant>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new KillmailParticipant(reader.GetInt64(0), reader.GetInt64(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
+                reader.IsDBNull(5) ? null : reader.GetInt32(5), reader.GetInt64(6) != 0, reader.GetInt64(7), FromStamp(reader.GetInt64(8))));
+        }
+
+        return result;
     }
 
     public async Task<PilotThreatProfile?> GetProfileAsync(long characterId, CancellationToken cancellationToken = default)

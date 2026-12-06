@@ -335,7 +335,7 @@ public sealed partial class MapControl
             {
                 var summary = !string.IsNullOrWhiteSpace(threat.Description) ? threat.Description
                     : string.Join(" · ", new[] { threat.Level.ToString() }.Concat(Hisa.Core.ThreatIntel.ThreatClassifier
-                        .Ordered(threat.Archetypes).Take(2).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe)));
+                        .Visible(threat.Archetypes).Take(2).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe)));
                 AddIconText(summary, ScorePill(threat.Score, threat.Level, $"System threat {threat.Score} · {threat.Level}"),
                     brush: GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(threat.Level))));
             }

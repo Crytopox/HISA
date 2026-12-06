@@ -99,7 +99,7 @@ public sealed class ThreatTrackerTests
     }
 
     [Fact]
-    public void Row_ShowsTrendArrowAfterABigScoreJump_AndKillmailRole()
+    public void Row_ShowsTrendArrowAfterABigScoreJump_AndNoKillmailRole()
     {
         var vm = new ThreatTrackerViewModel();
         var now = DateTime.UtcNow;
@@ -118,7 +118,60 @@ public sealed class ThreatTrackerTests
             ReportKey = "km:1", ReportedCount = 30, KillmailRole = "final blow"
         };
         vm.Update([new TrackedHostile { Name = "Closer", LastSighting = km, RecentSightings = [km] }], new Dictionary<long, int>(), now);
-        Assert.Equal("KM · final blow", vm.Rows.Single(r => r.Name == "Closer").KillmailNote);
+        var closer = vm.Rows.Single(r => r.Name == "Closer");
+        Assert.DoesNotContain(closer.Sightings, s => s.Detail.Contains("final blow", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Tags_HideGangSizesAndKillboardCapitals_ButShowInCapitalNow()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var hostile = Hostile("Pilot", 50, 1);
+        var profile = hostile.Profile! with
+        {
+            Archetypes = ThreatArchetype.SmallGang | ThreatArchetype.LargeFleet | ThreatArchetype.Capital | ThreatArchetype.Explorer
+        };
+        vm.Update([new TrackedHostile { Name = hostile.Name, Profile = profile, LastSighting = hostile.LastSighting,
+            RecentSightings = hostile.RecentSightings, InCapital = true }], new Dictionary<long, int>(), DateTime.UtcNow);
+
+        Assert.Equal(["In capital", "Explorer"], vm.Rows[0].Tags.Select(t => t.Text));
+    }
+
+    [Fact]
+    public void Fleets_MixGroupAndSoloUnits_WithTheRoster()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow;
+        var a = Hostile("Alpha", 60, 1);
+        var b = Hostile("Bravo", 40, 1);
+        var solo = Hostile("Lone", 30, 2);
+        var roster = new RosterView
+        {
+            Members =
+            [
+                new RosterMember(1, "Alpha", now, now, null, 2, null, false, RosterStatus.Active),
+                new RosterMember(2, "Bravo", now, now, null, 2, null, false, RosterStatus.Active),
+                new RosterMember(3, "Charlie", now, now, null, 1, now.AddMinutes(-4), true, RosterStatus.Lost)
+            ],
+            LastMailTotal = 3, LastMailKnown = 2, LastMailUtc = now.AddMinutes(-2), KillmailCount = 2
+        };
+        vm.UpdateGroups(
+        [
+            new HostileGroupView { Key = 1, UnitKey = "g:1", Name = "Alpha +1", ActiveMembers = [a, b], ActiveSize = 2, MaxScore = 60,
+                Level = ThreatLevel.High, LastSighting = a.LastSighting, Roster = roster },
+            new HostileGroupView { Key = 9, UnitKey = "p:Lone", IsSolo = true, Name = "Lone", ActiveMembers = [solo], ActiveSize = 1,
+                MaxScore = 30, Level = ThreatLevel.Medium, LastSighting = solo.LastSighting }
+        ], new Dictionary<long, int>(), now);
+
+        Assert.Equal("Fleets 2", vm.GroupsTabText);
+        var group = vm.Groups.Single(g => g.IsGroup);
+        Assert.Equal("~2 now · 1 lost", group.SizeText);
+        Assert.Contains("known 3 · active 2 · lost 1", group.RosterText, StringComparison.Ordinal);
+        Assert.Contains("3 = 2 known + 1 new", group.RosterMailText, StringComparison.Ordinal);
+        Assert.Equal("Charlie", Assert.Single(group.LostChips).Name);
+        var loner = vm.Groups.Single(g => g.IsSolo);
+        Assert.Equal("p:Lone", loner.TrailKey);
+        Assert.Equal(string.Empty, loner.SizeText);
     }
 
     [Fact]

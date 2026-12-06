@@ -77,7 +77,8 @@ public static class ThreatScoreCalculator
     [
         (ThreatArchetype.HotDropper, 16),
         (ThreatArchetype.BlackOps, 15),
-        (ThreatArchetype.Capital, 13),
+        // Killboard capitals say little about now: a capital seen right now counts through BigGunsSeen instead.
+        (ThreatArchetype.Capital, 0),
         (ThreatArchetype.CynoAlt, 11),
         (ThreatArchetype.Hunter, 10),
         (ThreatArchetype.MiningHunter, 10),
@@ -92,7 +93,7 @@ public static class ThreatScoreCalculator
     ];
 
     private const ThreatArchetype Droppers = ThreatArchetype.HotDropper | ThreatArchetype.BlackOps | ThreatArchetype.CynoAlt;
-    private const ThreatArchetype Dangerous = Droppers | ThreatArchetype.Capital | ThreatArchetype.LargeFleet;
+    private const ThreatArchetype Dangerous = Droppers | ThreatArchetype.LargeFleet;
     /// <summary>Pilots whose danger comes from the fleet they fly with.</summary>
     private const ThreatArchetype FleetType = ThreatArchetype.LargeFleet | ThreatArchetype.Capital | ThreatArchetype.MediumGang;
     /// <summary>Pilots who are dangerous on their own.</summary>
@@ -163,6 +164,10 @@ public static class ThreatScoreCalculator
         {
             var lastKill = input.LastKillUtc ?? (input.RecentKillTimesUtc.Count > 0 ? input.RecentKillTimesUtc.Max() : null);
             var (factor, note) = ArchetypeRecency(stats, lastKill, input.NowUtc);
+            if (input.Classification.EvidenceWindowDays > ThreatClassifier.EvidenceDays && factor > 0.75)
+            {
+                (factor, note) = (0.75, $"few kills lately, widened to {input.Classification.EvidenceWindowDays}d");
+            }
             var weighted = (int)Math.Round(archetypeBonus * factor);
             score += weighted;
             reasons.Add($"+{weighted} {ThreatClassifier.Describe(archetype)} profile{(note is null ? "" : $" ({note})")}");

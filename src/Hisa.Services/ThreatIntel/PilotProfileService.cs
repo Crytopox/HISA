@@ -17,8 +17,8 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     public const string DeepAnalysisSettingsKey = "ThreatIntel.DeepAnalysis";
     internal static readonly TimeSpan StatsLifetime = TimeSpan.FromHours(6);
     internal static readonly TimeSpan DeepLifetime = TimeSpan.FromHours(24);
-    private const int DeepKillCount = 25;
-    private const int DeepLossCount = 15;
+    private const int DeepKillCount = 40;
+    private const int DeepLossCount = 20;
     private static readonly TimeSpan CompanionWindow = TimeSpan.FromDays(30);
 
     private readonly IHostileSightingStore _store;
@@ -78,7 +78,7 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     {
         var capability = ThreatScoreCalculator.Compute(new ThreatScoreInput(
             profile.Stats,
-            new ThreatClassification { Archetypes = profile.Archetypes },
+            new ThreatClassification { Archetypes = profile.Archetypes, EvidenceWindowDays = profile.EvidenceWindowDays },
             profile.DeepAnalysisComplete,
             profile.DeepKillmailCount,
             profile.RecentKillTimesUtc,
@@ -168,14 +168,21 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         var killRefs = (await _zkill.GetKillmailRefsAsync(characterId, losses: false, cancellationToken)).Take(DeepKillCount).ToList();
         var lossRefs = (await _zkill.GetKillmailRefsAsync(characterId, losses: true, cancellationToken)).Take(DeepLossCount).ToList();
         var summaries = new List<KillmailSummary>();
-        foreach (var reference in killRefs.Concat(lossRefs))
+        var oldest = now - TimeSpan.FromDays(ThreatClassifier.WideEvidenceDays);
+        foreach (var list in new[] { killRefs, lossRefs })
         {
-            var json = await LoadKillmailAsync(reference, cancellationToken);
-            if (json is null) continue;
-            var moduleGroups = reference.IsLoss ? await ResolveModuleGroupsAsync(json, cancellationToken) : new Dictionary<int, int>();
-            var summary = ZkillParsing.Summarize(json, characterId, id => _ships.GroupOf(id),
-                id => moduleGroups.TryGetValue(id, out var g) ? g : null);
-            if (summary is not null) summaries.Add(summary);
+            // zKill lists newest first: once a mail is older than the widest evidence window, the rest are too.
+            foreach (var reference in list)
+            {
+                var json = await LoadKillmailAsync(reference, cancellationToken);
+                if (json is null) continue;
+                var moduleGroups = reference.IsLoss ? await ResolveModuleGroupsAsync(json, cancellationToken) : new Dictionary<int, int>();
+                var summary = ZkillParsing.Summarize(json, characterId, id => _ships.GroupOf(id),
+                    id => moduleGroups.TryGetValue(id, out var g) ? g : null);
+                if (summary is null) continue;
+                summaries.Add(summary);
+                if (summary.TimeUtc > DateTime.MinValue && summary.TimeUtc < oldest) break;
+            }
         }
 
         await RecordCompanionsAsync(characterId, summaries, now, cancellationToken);
@@ -288,6 +295,7 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
             Reasons = score.Reasons,
             Signals = classification.Signals,
             DeepKillmailCount = summaries.Count,
+            EvidenceWindowDays = classification.EvidenceWindowDays,
             TopShips = stats?.TopShips ?? [],
             TopSystems = stats?.TopSystems ?? [],
             ActivityByHour = stats?.ActivityByHour ?? [],

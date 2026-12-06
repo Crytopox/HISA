@@ -3110,7 +3110,7 @@ public sealed partial class MapControl : Control
                     intelRingIcons = configuredIcons;
                 }
 
-                DrawIntelRingWithIcons(context, p, radius, intelRingIcons, ColorScoreFor(node.Id, hostileScoreForNode),
+                DrawIntelRingWithIcons(context, p, radius, intelRingIcons, IntelColorFor(node.Id, hostileScoreForNode),
                     shouldShowInlineLabels && !EnableIntelRingAnimations);
             }
             if (ShowMissingConnectionMarkers &&
@@ -7509,38 +7509,35 @@ public sealed partial class MapControl : Control
             return ParsedColors.Color("#98A6B8");
         }
 
-        return GetIntelHostileColor(ColorScoreFor(nodeId, score));
+        return IntelColorFor(nodeId, score);
     }
 
     /// <summary>
-    /// The count used for intel colours: the reported hostile count, raised to match the threat score of the pilots
-    /// there, so two known droppers colour like a big fleet would. Uses the user's own hostile-count colour bands.
+    /// Intel colour for a node: the threat-level colour once the pilots there have a score, otherwise the user's
+    /// hostile-count colour bands (while profiles load, or with threat colouring turned off).
     /// </summary>
-    private int ColorScoreFor(long nodeId, int hostileCount)
+    private Color IntelColorFor(long nodeId, int hostileCount)
     {
-        if (!ShowThreatBadges || IntelThreatByNodeId is null || !IntelThreatByNodeId.TryGetValue(nodeId, out var threat))
-        {
-            return hostileCount;
-        }
-
-        return Math.Max(hostileCount, ThreatEquivalentCount(threat.Score, HostileColorSettings));
+        if (ShowThreatBadges && IntelThreatByNodeId?.TryGetValue(nodeId, out var threat) == true && threat.Score > 0)
+            return ThreatScoreColor(threat.Score);
+        return GetIntelHostileColor(hostileCount);
     }
 
-    /// <summary>Maps a 0–100 threat score onto the hostile-count bands: Medium → low..medium, High → medium..high, Critical → above.</summary>
-    internal static int ThreatEquivalentCount(int threatScore, HostileColorSettings? settings)
+    /// <summary>The level colour for a score, nudged towards the next level as the score climbs within its level.</summary>
+    internal static Color ThreatScoreColor(int score)
     {
-        settings ??= new HostileColorSettings();
-        var lowMax = Math.Max(1, settings.LowMaxHostiles);
-        var mediumMax = Math.Max(lowMax + 1, settings.MediumMaxHostiles);
-        var highMax = Math.Max(mediumMax + 1, settings.HighMaxHostiles);
-        static int Lerp(int from, int to, double t) => (int)Math.Round(from + (to - from) * Math.Clamp(t, 0, 1));
-        return threatScore switch
+        score = Math.Clamp(score, 0, 100);
+        var level = Hisa.Core.ThreatIntel.ThreatScoreCalculator.LevelFor(score);
+        var (from, to, start, span) = level switch
         {
-            < 25 => 0,
-            < 50 => Lerp(lowMax, mediumMax, (threatScore - 25) / 25.0),
-            < 75 => Lerp(mediumMax, highMax, (threatScore - 50) / 25.0),
-            _ => Lerp(highMax + 1, highMax + (highMax - mediumMax), (threatScore - 75) / 25.0)
+            ThreatLevel.Low => (ThreatLevelColor(ThreatLevel.Low), ThreatLevelColor(ThreatLevel.Medium), 0, 25),
+            ThreatLevel.Medium => (ThreatLevelColor(ThreatLevel.Medium), ThreatLevelColor(ThreatLevel.High), 25, 25),
+            ThreatLevel.High => (ThreatLevelColor(ThreatLevel.High), ThreatLevelColor(ThreatLevel.Critical), 50, 25),
+            _ => (ThreatLevelColor(ThreatLevel.Critical), ParsedColors.Color("#B0007A"), 75, 25)
         };
+        var t = Math.Clamp((score - start) / (double)span, 0, 1) * 0.4;
+        static byte Mix(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);
+        return Color.FromRgb(Mix(from.R, to.R, t), Mix(from.G, to.G, t), Mix(from.B, to.B, t));
     }
 
     private static readonly ConcurrentDictionary<string, Bitmap?> ShipClassIconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -7550,10 +7547,9 @@ public sealed partial class MapControl : Control
         Point center,
         double nodeRadius,
         IReadOnlyList<string> iconKeys,
-        int hostileScore,
+        Color ringColor,
         bool showOrbitIcons)
     {
-        var ringColor = GetIntelHostileColor(hostileScore);
         var scaledRingRadius = nodeRadius * 2.2;
         var corePen = _penCache.Get(Color.FromArgb(220, ringColor.R, ringColor.G, ringColor.B), Math.Max(1.8, nodeRadius * 0.67));
         context.DrawEllipse(null, corePen, center, scaledRingRadius, scaledRingRadius);

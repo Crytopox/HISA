@@ -6,14 +6,18 @@ namespace Hisa.Rendering.Tests;
 public sealed class ThreatColorTests
 {
     [Fact]
-    public void ThreatEquivalentCount_MapsScoreBandsOntoHostileCountBands()
+    public void ThreatScoreColor_UsesTheLevelColourAtTheStartOfEachLevel()
     {
-        var settings = new HostileColorSettings { LowMaxHostiles = 5, MediumMaxHostiles = 15, HighMaxHostiles = 25 };
+        Assert.Equal(MapControl.ThreatLevelColor(ThreatLevel.Low), MapControl.ThreatScoreColor(0));
+        Assert.Equal(MapControl.ThreatLevelColor(ThreatLevel.Medium), MapControl.ThreatScoreColor(25));
+        Assert.Equal(MapControl.ThreatLevelColor(ThreatLevel.High), MapControl.ThreatScoreColor(50));
+        Assert.Equal(MapControl.ThreatLevelColor(ThreatLevel.Critical), MapControl.ThreatScoreColor(75));
+    }
 
-        Assert.Equal(0, MapControl.ThreatEquivalentCount(20, settings));
-        Assert.InRange(MapControl.ThreatEquivalentCount(30, settings), 5, 15);
-        Assert.InRange(MapControl.ThreatEquivalentCount(60, settings), 15, 25);
-        Assert.True(MapControl.ThreatEquivalentCount(80, settings) > 25);
-        Assert.True(MapControl.ThreatEquivalentCount(70, settings) > MapControl.ThreatEquivalentCount(55, settings));
+    [Fact]
+    public void ThreatScoreColor_ShiftsWithinALevel()
+    {
+        Assert.NotEqual(MapControl.ThreatScoreColor(50), MapControl.ThreatScoreColor(70));
+        Assert.Equal(MapControl.ThreatScoreColor(100), MapControl.ThreatScoreColor(140));
     }
 }
