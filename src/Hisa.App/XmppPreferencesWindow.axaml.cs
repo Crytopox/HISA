@@ -84,6 +84,9 @@ internal partial class XmppPreferencesWindow : Window
             display.ScrollToLatestOnTabSwitch);
         LeaveRoomOnCloseBox.IsChecked = XmppDisplayPreferences.NormalizeLeaveRoomOnTabClose(
             display.LeaveRoomOnTabClose);
+        RoomPresenceBox.IsChecked = XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(
+            display.ShowRoomPresenceNotices);
+        HideFeedTabBox.IsChecked = display.HideNotificationsTab;
         MessageHistoryDaysBox.Text = XmppDisplayPreferences.NormalizeMessageHistoryDays(
             display.MessageHistoryDays).ToString();
         FeedAutoClearDaysBox.Text = XmppDisplayPreferences.NormalizeFeedAutoClearDays(
@@ -348,7 +351,9 @@ internal partial class XmppPreferencesWindow : Window
             ScrollLatestBox.IsChecked == true,
             LeaveRoomOnCloseBox.IsChecked == true,
             historyDays,
-            feedDays));
+            feedDays,
+            RoomPresenceBox.IsChecked == true,
+            HideFeedTabBox.IsChecked == true));
         await _client.SaveAlertSoundPreferencesAsync(new(
             DirectPingBox.IsChecked == true,
             DirectVolume.Value / 100,

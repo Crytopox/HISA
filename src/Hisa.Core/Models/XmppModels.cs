@@ -84,7 +84,9 @@ public sealed record XmppDisplayPreferences(
     bool? ScrollToLatestOnTabSwitch = null,
     bool? LeaveRoomOnTabClose = null,
     int MessageHistoryDays = 30,
-    int FeedAutoClearDays = 7)
+    int FeedAutoClearDays = 7,
+    bool? ShowRoomPresenceNotices = null,
+    bool HideNotificationsTab = false)
 {
     public const double DefaultMessageBlockPadding = 2;
     public const double MaxMessageBlockPadding = 12;
@@ -98,6 +100,9 @@ public sealed record XmppDisplayPreferences(
     public static bool NormalizeScrollToLatestOnTabSwitch(bool? value) => value != false;
 
     public static bool NormalizeLeaveRoomOnTabClose(bool? value) => value != false;
+
+    /// <summary>Room enter/leave lines are on unless explicitly turned off.</summary>
+    public static bool NormalizeShowRoomPresenceNotices(bool? value) => value != false;
 
     /// <summary>0 keeps forever; otherwise 1–365 days.</summary>
     public static int NormalizeMessageHistoryDays(int days) => Math.Clamp(days, 0, MaxHistoryDays);
@@ -118,7 +123,8 @@ public sealed record XmppOwnPresencePreferences(
 public sealed record XmppWorkspace(IReadOnlyList<XmppConversation> Tabs, XmppConversation? Selected,
     bool FleetSelected, double Width = 900, double Height = 600, int? X = null, int? Y = null, bool Pinned = false,
     IReadOnlyList<string>? CollapsedGroups = null, IReadOnlyList<string>? CollapsedTopics = null,
-    bool Open = false, double SidebarWidth = 200, double OccupantWidth = 168);
+    bool Open = false, double SidebarWidth = 200, double OccupantWidth = 168,
+    double? ComposeHeight = null, double? SplitComposeHeight = null);
 
 public static class XmppOccupantOrder
 {
@@ -160,6 +166,52 @@ public sealed record XmppMessage(XmppConversation Conversation, string Sender, s
     public string? Html { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public int? JoinHistoryOrdinal { get; init; }
+    /// <summary>Local-only room event line (someone entered, left or renamed); never stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RoomNotice { get; init; }
+}
+
+public enum XmppOccupantChangeKind { Joined, Left, Kicked, Banned, NickChanged }
+
+/// <summary>Someone else entering, leaving or renaming in a room we have already joined.</summary>
+public sealed record XmppOccupantChange(string Room, string Nick, XmppOccupantChangeKind Kind,
+    string? NewNick = null, string? Reason = null)
+{
+    /// <summary>When the presence arrived; the window may drain the queue later.</summary>
+    public DateTimeOffset At { get; init; } = DateTimeOffset.UtcNow;
+
+    public bool Departure => Kind is XmppOccupantChangeKind.Left or XmppOccupantChangeKind.Kicked
+        or XmppOccupantChangeKind.Banned;
+
+    public string Describe()
+    {
+        var text = Kind switch
+        {
+            XmppOccupantChangeKind.Joined => $"{Nick} entered the room",
+            XmppOccupantChangeKind.Kicked => $"{Nick} was kicked from the room",
+            XmppOccupantChangeKind.Banned => $"{Nick} was banned from the room",
+            XmppOccupantChangeKind.NickChanged => $"{Nick} is now known as {NewNick}",
+            _ => $"{Nick} left the room"
+        };
+        return string.IsNullOrWhiteSpace(Reason) || Kind is XmppOccupantChangeKind.NickChanged
+            ? text
+            : $"{text} ({Reason.Trim()})";
+    }
+
+    /// <summary>
+    /// Maps a MUC occupant presence (XEP-0045) to a change, or null when nothing worth showing happened
+    /// (a status update from someone already present, or a presence for someone we never saw).
+    /// </summary>
+    public static XmppOccupantChangeKind? Classify(string? type, IReadOnlyCollection<string> statusCodes,
+        bool wasPresent, string? newNick)
+    {
+        if (type is null) return wasPresent ? null : XmppOccupantChangeKind.Joined;
+        if (type != "unavailable" || !wasPresent) return null;
+        if (statusCodes.Contains("303") && !string.IsNullOrEmpty(newNick)) return XmppOccupantChangeKind.NickChanged;
+        if (statusCodes.Contains("301")) return XmppOccupantChangeKind.Banned;
+        if (statusCodes.Contains("307")) return XmppOccupantChangeKind.Kicked;
+        return XmppOccupantChangeKind.Left;
+    }
 }
 
 public enum XmppAlertMatch { AnyMessage, ContainsText, NicknameMention, EqualsText, Regex }

@@ -3,7 +3,8 @@
         xmlns:local="clr-namespace:Hisa.App"
         x:Class="Hisa.App.XmppWindow" Title="HISA · Jabber" Width="960" Height="620"
         MinWidth="490" MinHeight="380" Background="#0E1520" FontFamily="Inter"
-        SystemDecorations="None" CanResize="True" ExtendClientAreaToDecorationsHint="False"
+        SystemDecorations="Full" CanResize="True" ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="0"
         Icon="avares://HISA/Assets/HISA-Logo.ico">
   <Window.Resources>
     <SolidColorBrush x:Key="XmppWindowBg">#0E1520</SolidColorBrush>
@@ -39,6 +40,8 @@
     <StreamGeometry x:Key="IconPin">M12,2 L14.5,8.5 L21.5,9 L16,13.5 L17.5,20.5 L12,16.8 L6.5,20.5 L8,13.5 L2.5,9 L9.5,8.5 Z</StreamGeometry>
     <StreamGeometry x:Key="IconMore">M6,12 A1.5,1.5 0 1 1 6,11.99 Z M12,12 A1.5,1.5 0 1 1 12,11.99 Z M18,12 A1.5,1.5 0 1 1 18,11.99 Z</StreamGeometry>
     <StreamGeometry x:Key="IconPlus">M11,5 H13 V11 H19 V13 H13 V19 H11 V13 H5 V11 H11 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconExpandUp">M3,14 L12,5 L21,14 V17.5 L12,8.5 L3,17.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconExpandDown">M3,6.5 L12,15.5 L21,6.5 V10 L12,19 L3,10 Z</StreamGeometry>
     <StreamGeometry x:Key="IconSend">M3,12 L21,3 L14,12 L21,21 Z</StreamGeometry>
     <StreamGeometry x:Key="IconPeople">M8,10 A3,3 0 1 0 8,9.99 Z M16,11 A2.5,2.5 0 1 0 16,10.99 Z M3.5,18 C3.5,15.5 5.7,14 8,14 C10.3,14 12.5,15.5 12.5,18 Z M13.5,18 C13.5,16.2 14.8,15 16.5,15 C18.2,15 20.5,16.2 20.5,18 Z</StreamGeometry>
     <StreamGeometry x:Key="IconCog">M9.5,2.2 H14.5 L15.1,5.1 L17.6,4.1 L20.4,6.9 L19.4,9.4 L22.3,10 V14 L19.4,14.6 L20.4,17.1 L17.6,19.9 L15.1,18.9 L14.5,21.8 H9.5 L8.9,18.9 L6.4,19.9 L3.6,17.1 L4.6,14.6 L1.7,14 V10 L4.6,9.4 L3.6,6.9 L6.4,4.1 L8.9,5.1 Z M12,8.2 A3.8,3.8 0 1 0 12,15.8 A3.8,3.8 0 1 0 12,8.2 Z</StreamGeometry>
@@ -116,6 +119,106 @@
       <Setter Property="MinHeight" Value="18" />
       <Setter Property="Height" Value="18" />
     </Style>
+    <Style Selector="Border.composer">
+      <Setter Property="Background" Value="#0B121C" />
+      <Setter Property="BorderBrush" Value="#2A3A50" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.composer:pointerover">
+      <Setter Property="BorderBrush" Value="#3A4F6A" />
+    </Style>
+    <Style Selector="Border.composer:focus-within">
+      <Setter Property="BorderBrush" Value="#4A90BC" />
+    </Style>
+    <Style Selector="Border.compose-grip">
+      <Setter Property="Height" Value="6" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="SizeNorthSouth" />
+    </Style>
+    <Style Selector="Border.compose-grip-pill">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="3" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Background" Value="#33465E" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <DoubleTransition Property="Width" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.composer:pointerover Border.compose-grip-pill">
+      <Setter Property="Background" Value="#4A6080" />
+    </Style>
+    <Style Selector="Border.compose-grip:pointerover Border.compose-grip-pill">
+      <Setter Property="Background" Value="#5EB8E8" />
+      <Setter Property="Width" Value="44" />
+    </Style>
+    <Style Selector="Border.compose-grip.dragging Border.compose-grip-pill">
+      <Setter Property="Background" Value="#5EB8E8" />
+      <Setter Property="Width" Value="44" />
+    </Style>
+    <Style Selector="TextBox.composer-input">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="9,7,6,7" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <Style Selector="TextBox.composer-input:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.composer-input:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.composer-input:disabled /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.composer-tool">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#7E8EA4" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.composer-tool:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1C2A3C" />
+      <Setter Property="Foreground" Value="#E8EEF7" />
+    </Style>
+    <Style Selector="Button.composer-send">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="#1E3A52" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#5EB8E8" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.composer-send:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2A5677" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.composer-send:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#356A90" />
+    </Style>
+    <Style Selector="Button.composer-send:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#152434" />
+      <Setter Property="Foreground" Value="#4A5A6E" />
+    </Style>
     <Style Selector="GridSplitter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
@@ -131,7 +234,7 @@
       <Setter Property="ResizeDirection" Value="Rows" />
     </Style>
   </Window.Styles>
-  <Grid>
+  <Grid x:Name="WindowRoot">
   <Border x:Name="ChromeBorder" BorderBrush="#304057" BorderThickness="1" CornerRadius="0"
           Background="{StaticResource XmppWindowBg}" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4,4,4,2" RowSpacing="2">
@@ -358,7 +461,7 @@
                               PointerPressed="FocusTopPane"
                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                   <Panel>
-                    <local:XmppLinkText x:Name="TranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch"
+                    <local:XmppLinkText x:Name="TranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch" Background="Transparent"
                                         Padding="10,0,0,0"
                                         Foreground="{StaticResource XmppTextPrimary}"
                                         LinkActivated="OnLinkActivated"
@@ -550,17 +653,31 @@
                 <Button x:Name="NewMessagesButton" Grid.Row="1" Classes="compact" Content="New messages ↓"
                         Click="JumpToLatest" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                         Margin="0,0,0,4" IsVisible="False" />
-                <Grid x:Name="ComposeArea" Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="3">
-                  <TextBox x:Name="Compose" Watermark="Write a message" AcceptsReturn="True" AcceptsTab="True"
-                           TextWrapping="Wrap" MaxHeight="80" MinHeight="28" FontSize="13"
-                           TextChanged="ComposeTextChanged" />
-                  <Button x:Name="SendButton" Grid.Column="1" Classes="icon" Click="SendMessage"
-                          VerticalAlignment="Bottom" ToolTip.Tip="Send" MinWidth="30" MinHeight="28"
-                          Background="#1E3A52">
-                    <PathIcon Data="{StaticResource IconSend}" Width="12" Height="12"
-                              Foreground="{StaticResource XmppAccent}" />
-                  </Button>
-                </Grid>
+                <Border x:Name="ComposeArea" Grid.Row="2" Margin="0,4,0,0" Classes="composer">
+                  <Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox x:Name="Compose" Classes="composer-input" Watermark="Write a message" AcceptsReturn="True" AcceptsTab="True"
+                               TextChanged="ComposeTextChanged"
+                               TextWrapping="Wrap" MaxHeight="100" FontSize="13" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom"
+                                  Margin="0,3,3,3">
+                        <Button x:Name="ComposeExpandButton" Classes="composer-tool" Click="ToggleComposeExpanded"
+                                ToolTip.Tip="Expand message box" AutomationProperties.Name="Expand message box">
+                          <PathIcon x:Name="ComposeExpandIcon" Data="{StaticResource IconExpandUp}" Width="10" Height="10" />
+                        </Button>
+                        <Button x:Name="SendButton" Classes="composer-send" Click="SendMessage"
+                                ToolTip.Tip="Send (Enter) · new line (Shift+Enter)" AutomationProperties.Name="Send">
+                          <PathIcon Data="{StaticResource IconSend}" Width="12" Height="12" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                    <Border x:Name="ComposeGrip" Classes="compose-grip" VerticalAlignment="Top"
+                            ToolTip.Tip="Drag to resize · double-click to reset"
+                            PointerPressed="OnComposeGripPressed" DoubleTapped="OnComposeGripDoubleTapped">
+                      <Border Classes="compose-grip-pill" />
+                    </Border>
+                  </Grid>
+                </Border>
               </Grid>
               <GridSplitter x:Name="SplitSplitter" Grid.Row="1" Classes="row" IsVisible="False" />
               <Border x:Name="SplitPane" Grid.Row="2" IsVisible="False" BorderBrush="#304057" BorderThickness="0,1,0,0" Padding="0,4,0,0">
@@ -615,23 +732,37 @@
                   <ScrollViewer x:Name="SplitTranscriptScroll" Grid.Row="3" Background="Transparent"
                                 PointerPressed="FocusBottomPane"
                                 HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <local:XmppLinkText x:Name="SplitTranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch"
+                    <local:XmppLinkText x:Name="SplitTranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch" Background="Transparent"
                                         Padding="10,0,0,0"
                                         Foreground="{StaticResource XmppTextPrimary}"
                                         LinkActivated="OnLinkActivated"
                                         SenderActivated="MessageSenderActivated"
                                         ActionActivated="TranscriptAction" />
                   </ScrollViewer>
-                  <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="3">
-                    <TextBox x:Name="SplitCompose" Watermark="Write a message" AcceptsReturn="True"
-                             TextWrapping="Wrap" MaxHeight="80" MinHeight="28" FontSize="13" />
-                    <Button x:Name="SplitSendButton" Grid.Column="1" Classes="icon" Click="SendSplitMessage"
-                            VerticalAlignment="Bottom" ToolTip.Tip="Send" MinWidth="30" MinHeight="28"
-                            Background="#1E3A52">
-                      <PathIcon Data="{StaticResource IconSend}" Width="12" Height="12"
-                                Foreground="{StaticResource XmppAccent}" />
-                    </Button>
+                  <Border x:Name="SplitComposeArea" Grid.Row="4" Classes="composer">
+                  <Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox x:Name="SplitCompose" Classes="composer-input" Watermark="Write a message" AcceptsReturn="True"
+                               TextWrapping="Wrap" MaxHeight="100" FontSize="13" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom"
+                                  Margin="0,3,3,3">
+                        <Button x:Name="SplitComposeExpandButton" Classes="composer-tool" Click="ToggleComposeExpanded"
+                                ToolTip.Tip="Expand message box" AutomationProperties.Name="Expand message box">
+                          <PathIcon x:Name="SplitComposeExpandIcon" Data="{StaticResource IconExpandUp}" Width="10" Height="10" />
+                        </Button>
+                        <Button x:Name="SplitSendButton" Classes="composer-send" Click="SendSplitMessage"
+                                ToolTip.Tip="Send (Enter) · new line (Shift+Enter)" AutomationProperties.Name="Send">
+                          <PathIcon Data="{StaticResource IconSend}" Width="12" Height="12" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                    <Border x:Name="SplitComposeGrip" Classes="compose-grip" VerticalAlignment="Top"
+                            ToolTip.Tip="Drag to resize · double-click to reset"
+                            PointerPressed="OnComposeGripPressed" DoubleTapped="OnComposeGripDoubleTapped">
+                      <Border Classes="compose-grip-pill" />
+                    </Border>
                   </Grid>
+                </Border>
                 </Grid>
               </Border>
             </Grid>

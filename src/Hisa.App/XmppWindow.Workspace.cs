@@ -148,9 +148,6 @@ public partial class XmppWindow
     private bool _nickCompleting;
     private string _occupantJidSignature = "";
     private int _headerProfileGeneration;
-    private sealed record ResizeGesture(WindowEdge Edge, Point PointerStart, PixelPoint WindowStart,
-        Size WindowSize, double Scaling, Control Handle, IPointer Pointer);
-    private ResizeGesture? _resizeGesture;
     private readonly HashSet<string> _expandedFilterKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _tabLayoutRunning;
 
@@ -174,12 +171,11 @@ public partial class XmppWindow
         _client.PresenceChanged += InvalidatePresence;
         _client.MessageReceived += OnMessage;
         AddHandler(PointerPressedEvent, XmppLinkText.ClearSelectionOnOutsideClick, RoutingStrategies.Tunnel);
-        AddHandler(PointerMovedEvent, OnResizePointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerReleasedEvent, OnResizePointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent, OnTabDragPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnTabDragPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         Opened += async (_, _) =>
         {
+            XmppWindowFrame.HideSystemBorder(this);
             if (_ready) return;
             await RunAsync(async () =>
             {
@@ -213,6 +209,8 @@ public partial class XmppWindow
                 UpdateReadFocus();
                 UpdateRefreshTimer();
             }
+            if (args.Property == OffScreenMarginProperty)
+                ApplyChromeState();
             if (args.Property == WindowStateProperty)
             {
                 ApplyChromeState();
@@ -267,6 +265,7 @@ public partial class XmppWindow
         OccupantsToggle.IsChecked = _client.DisplayPreferences.ShowOccupantSidebar;
         TranscriptScroll.ScrollChanged += TranscriptScrolled;
         SplitTranscriptScroll.ScrollChanged += (_, _) => VisibleRowsChanged();
+        InitializeComposeSizing();
         TranscriptScroll.GotFocus += (_, _) => FocusPane(split: false);
         SplitPane.GotFocus += (_, _) => FocusPane(split: true);
         Compose.GotFocus += (_, _) => FocusPane(split: false);
@@ -435,11 +434,15 @@ public partial class XmppWindow
             _sidebarWidth = Math.Clamp(saved.SidebarWidth, DefaultSidebarWidth * 0.5, 360);
             _occupantWidth = Math.Clamp(saved.OccupantWidth, DefaultOccupantWidth * 0.5, 280);
             _windowOpen = saved.Open;
+            SetComposeHeight(false, NormalizeSavedComposeHeight(saved.ComposeHeight), save: false);
+            SetComposeHeight(true, NormalizeSavedComposeHeight(saved.SplitComposeHeight), save: false);
         }
         else
         {
             PinButton.IsChecked = Topmost = false;
             _windowOpen = true;
+            SetComposeHeight(false, null, save: false);
+            SetComposeHeight(true, null, save: false);
         }
         OccupantsToggle.IsChecked = _client.DisplayPreferences.ShowOccupantSidebar;
         _active = saved is { FleetSelected: false } ? _tabs.Find(tab => tab.Conversation == saved.Selected) ?? _tabs[0] : _tabs[0];
@@ -475,7 +478,7 @@ public partial class XmppWindow
                 (_normalPosition ?? Position).Y, Topmost,
                 _collapsedGroups.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
                 _collapsedTopics.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
-                _windowOpen && IsVisible, _sidebarWidth, _occupantWidth));
+                _windowOpen && IsVisible, _sidebarWidth, _occupantWidth, _composeHeight, _splitComposeHeight));
         }
         catch (Exception) { SetFeedback("The chat workspace settings could not be saved."); }
         finally { _saving = false; }
@@ -530,7 +533,7 @@ public partial class XmppWindow
             return;
         }
 
-        var noticed = DrainTopicChanges();
+        var noticed = DrainRoomNotices();
         _counts = counts;
         _feedUnread = feedUnread;
         UpdateSidebar();
@@ -571,7 +574,8 @@ public partial class XmppWindow
         }
         var messages = await _client.ReadAsync(split.Conversation, split.Conversation is null);
         if (_splitTab != split) return;
-        var changed = _renderedSplitTab != split || !SameTranscript(split.Messages, messages);
+        var changed = _renderedSplitTab != split || !SameTranscript(split.Messages, messages) || _splitNoticesChanged;
+        _splitNoticesChanged = false;
         split.Messages = messages;
         if (changed) RenderSplit(split);
         var canSend = split.Conversation is not null && _client.Online;
@@ -699,26 +703,48 @@ public partial class XmppWindow
 
     private Task SendSplitAsync() => SendComposerAsync(SplitCompose, SplitSendButton, _splitTab, split: true);
 
-    private bool DrainTopicChanges()
+    private const int MaxRoomNotices = 300;
+    private bool _splitNoticesChanged;
+
+    /// <summary>
+    /// Moves queued topic and enter/leave changes into the open room tabs. Returns true when the active
+    /// tab changed; a changed split tab is flagged for <see cref="RefreshSplitAsync"/>.
+    /// </summary>
+    private bool DrainRoomNotices()
     {
         var affected = false;
+        void Add(string room, Func<XmppConversation, XmppMessage> notice)
+        {
+            var tab = _tabs.Find(item => item.Conversation is { Kind: XmppConversationKind.Room } open &&
+                open.Jid.Equals(room, StringComparison.OrdinalIgnoreCase));
+            if (tab?.Conversation is not { } conversation) return;
+            tab.RoomNotices.Add(notice(conversation) with { LocalId = _topicNoticeId-- });
+            if (tab.RoomNotices.Count > MaxRoomNotices)
+                tab.RoomNotices.RemoveRange(0, tab.RoomNotices.Count - MaxRoomNotices);
+            tab.NoticeVersion++;
+            if (tab == _active) affected = true;
+            if (tab == _splitTab) _splitNoticesChanged = true;
+        }
+
         while (_client.TryDequeueTopicChange(out var change))
         {
-            var tab = _tabs.Find(item => item.Conversation is { Kind: XmppConversationKind.Room } room &&
-                room.Jid.Equals(change.Room, StringComparison.OrdinalIgnoreCase));
-            if (tab?.Conversation is not { } conversation) continue;
             var nick = string.IsNullOrWhiteSpace(change.Nick) ? "Someone" : change.Nick;
             var body = string.IsNullOrEmpty(change.Topic)
                 ? $"{nick} cleared the channel topic."
                 : $"{nick} changed the channel topic: {change.Topic}";
-            tab.TopicNotices.Add(new XmppMessage(
-                conversation,
-                conversation.Jid + "/Channel topic",
-                body,
-                DateTimeOffset.UtcNow,
-                false, true, false, false, [])
-            { LocalId = _topicNoticeId-- });
-            if (tab == _active || tab == _splitTab) affected = true;
+            Add(change.Room, conversation => new XmppMessage(conversation, conversation.Jid + "/Channel topic", body,
+                DateTimeOffset.UtcNow, false, true, false, false, []));
+        }
+
+        var showPresence = XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(
+            _client.DisplayPreferences.ShowRoomPresenceNotices);
+        while (_client.TryDequeueOccupantChange(out var occupant))
+        {
+            if (!showPresence || occupant is null) continue;
+            Add(occupant.Room, conversation => new XmppMessage(conversation, conversation.Jid + "/" + occupant.Nick,
+                (occupant.Departure ? "← " : "→ ") + occupant.Describe(),
+                occupant.At, false, true, false, false, [])
+            { RoomNotice = true });
         }
         return affected;
     }
@@ -1392,8 +1418,7 @@ public partial class XmppWindow
             if (from >= 0 && insert > from) insert--;
         }
 
-        var min = targetSplit ? 0 : 1;
-        if (!targetSplit && ordered[0].Conversation is null) min = 1;
+        var min = !targetSplit && ordered[0].Conversation is null ? 1 : 0;
         return Math.Clamp(insert, min, Math.Max(min, ordered.Count - (tab.InSplit == targetSplit ? 1 : 0)));
     }
 
@@ -1412,7 +1437,7 @@ public partial class XmppWindow
         var ordered = StripTabs(targetSplit).ToList();
         var from = ordered.IndexOf(tab);
         if (from < 0) return;
-        insertIndex = Math.Clamp(insertIndex, targetSplit ? 0 : 1, ordered.Count - 1);
+        insertIndex = Math.Clamp(insertIndex, 0, ordered.Count - 1);
         if (!targetSplit && ordered[0].Conversation is null && insertIndex < 1) insertIndex = 1;
         if (insertIndex == from)
         {
@@ -1476,7 +1501,7 @@ public partial class XmppWindow
             if (pointerX >= mid) insert = index + 1;
         }
         if (insert > from) insert--;
-        insert = Math.Clamp(insert, tab.InSplit ? 0 : 1, ordered.Count - 1);
+        insert = Math.Clamp(insert, 0, ordered.Count - 1);
         if (!tab.InSplit && ordered[0].Conversation is null && insert < 1) insert = 1;
         if (insert == from) return;
 
@@ -1505,7 +1530,11 @@ public partial class XmppWindow
     }
 
     private IEnumerable<ConversationTab> StripTabs(bool split) =>
-        _tabs.Where(tab => tab.InSplit == split);
+        _tabs.Where(tab => tab.InSplit == split && !IsHiddenFeedTab(tab));
+
+    /// <summary>The Notifications tab stays in <see cref="_tabs"/> (index 0) but is kept off the strip when hidden.</summary>
+    private bool IsHiddenFeedTab(ConversationTab tab) =>
+        tab.Conversation is null && !tab.InSplit && _client.DisplayPreferences.HideNotificationsTab;
 
     private void SyncTabStripChildren(bool split)
     {
@@ -1532,10 +1561,17 @@ public partial class XmppWindow
     {
         if (tab.Header is null) BuildTabHeader(tab);
         if (tab.Header is not { } header) return;
+        if (IsHiddenFeedTab(tab))
+        {
+            (header.Parent as Panel)?.Children.Remove(header);
+            return;
+        }
         var strip = tab.InSplit ? SplitTabStrip : TabStrip;
         if (ReferenceEquals(header.Parent, strip)) return;
         (header.Parent as Panel)?.Children.Remove(header);
-        strip.Children.Add(header);
+        // The Notifications tab always leads the top strip (e.g. when it is shown again).
+        if (tab.Conversation is null && !tab.InSplit) strip.Children.Insert(0, header);
+        else strip.Children.Add(header);
     }
 
     private void QueueTabLayout()
@@ -2158,6 +2194,9 @@ public partial class XmppWindow
         SplitTranscriptText.FontSize = XmppLinkText.TranscriptBaseFontSize;
         Compose.FontFamily = font;
         Compose.FontSize = size;
+        // Keep the first text line centred on the 32px row the send button sits on.
+        var pad = Math.Max(3, Math.Floor((ComposeRowHeight - size * 1.3) / 2));
+        Compose.Padding = new Thickness(9, pad, 6, pad);
     }
 
     private void OnTitleBarPressed(object? sender, PointerPressedEventArgs args)
@@ -2191,66 +2230,21 @@ public partial class XmppWindow
 
     private void OnResizePointerPressed(object? sender, PointerPressedEventArgs args)
     {
+        // The window keeps its native resizable frame (extended client area), so the OS runs the
+        // resize; that also lets snap / FancyZones treat this like any other window.
         if (WindowState != WindowState.Normal ||
             !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed ||
-            sender is not Control { Tag: string tag } handle ||
+            sender is not Control { Tag: string tag } ||
             !Enum.TryParse<WindowEdge>(tag, out var edge)) return;
-        EndResize();
-        _resizeGesture = new(edge, GetResizePointerPosition(args), Position, Bounds.Size, RenderScaling, handle, args.Pointer);
-        handle.PointerCaptureLost += OnResizePointerCaptureLost;
-        args.Pointer.Capture(handle);
         args.Handled = true;
-    }
-
-    private void OnResizePointerMoved(object? sender, PointerEventArgs args)
-    {
-        if (_resizeGesture is not { } resize || args.Pointer != resize.Pointer) return;
-        var point = GetResizePointerPosition(args);
-        var dx = (point.X - resize.PointerStart.X) / resize.Scaling;
-        var dy = (point.Y - resize.PointerStart.Y) / resize.Scaling;
-        var west = resize.Edge is WindowEdge.West or WindowEdge.NorthWest or WindowEdge.SouthWest;
-        var east = resize.Edge is WindowEdge.East or WindowEdge.NorthEast or WindowEdge.SouthEast;
-        var north = resize.Edge is WindowEdge.North or WindowEdge.NorthEast or WindowEdge.NorthWest;
-        var south = resize.Edge is WindowEdge.South or WindowEdge.SouthEast or WindowEdge.SouthWest;
-        var width = Math.Max(MinWidth, resize.WindowSize.Width + (west ? -dx : east ? dx : 0));
-        var height = Math.Max(MinHeight, resize.WindowSize.Height + (north ? -dy : south ? dy : 0));
-        Width = width;
-        Height = height;
-        if (west || north)
-            Position = new PixelPoint(
-                resize.WindowStart.X + (west ? (int)Math.Round((resize.WindowSize.Width - width) * resize.Scaling) : 0),
-                resize.WindowStart.Y + (north ? (int)Math.Round((resize.WindowSize.Height - height) * resize.Scaling) : 0));
-        args.Handled = true;
-    }
-
-    private void OnResizePointerReleased(object? sender, PointerReleasedEventArgs args)
-    {
-        if (_resizeGesture is null || args.Pointer != _resizeGesture.Pointer) return;
-        EndResize();
-        args.Handled = true;
-    }
-
-    private void OnResizePointerCaptureLost(object? sender, PointerCaptureLostEventArgs args) => EndResize();
-
-    private Point GetResizePointerPosition(PointerEventArgs args)
-    {
-        var origin = this.PointToScreen(default);
-        var point = args.GetPosition(this);
-        return new Point(origin.X + point.X * RenderScaling, origin.Y + point.Y * RenderScaling);
-    }
-
-    private void EndResize()
-    {
-        if (_resizeGesture is not { } resize) return;
-        _resizeGesture = null;
-        resize.Handle.PointerCaptureLost -= OnResizePointerCaptureLost;
-        if (resize.Pointer.Captured == resize.Handle) resize.Pointer.Capture(null);
-        QueueWorkspaceSave();
+        BeginResizeDrag(edge, args);
     }
 
     private void ApplyChromeState()
     {
         var maximized = WindowState == WindowState.Maximized;
+        // A maximized native frame overhangs the screen edges; keep the content inside the work area.
+        WindowRoot.Margin = maximized ? OffScreenMargin : default;
         MaximizeButton.Content = maximized ? "❐" : "□";
         foreach (var grip in new Control[]
                  {
@@ -2472,7 +2466,11 @@ public partial class XmppWindow
         /// <summary>Rows held after the last "Earlier messages" load; the read cap grows from here.</summary>
         public int LoadedCount { get; set; }
         public bool InSplit { get; set; }
-        public List<XmppMessage> TopicNotices { get; } = [];
+        /// <summary>Local-only topic and enter/leave lines, merged into the transcript by time.</summary>
+        public List<XmppMessage> RoomNotices { get; } = [];
+        /// <summary>Bumped whenever <see cref="RoomNotices"/> changes; the append path needs it unchanged since the last full render.</summary>
+        public int NoticeVersion { get; set; }
+        public int RenderedNoticeVersion { get; set; } = -1;
         public Border? Header { get; set; }
         public Button? SelectButton { get; set; }
         public MenuItem? MoveItem { get; set; }

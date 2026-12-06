@@ -661,7 +661,7 @@ internal sealed partial class XmppProtocolSession(
                 PublishPresence();
             }
 
-            ApplyOccupantPresence(from, fullFrom, type, extension);
+            ApplyOccupantPresence(from, fullFrom, type, extension, self, PresenceStatus(stanza));
             return;
         }
 
@@ -749,7 +749,8 @@ internal sealed partial class XmppProtocolSession(
 
     private readonly record struct ResourcePresence(XmppPresenceShow Show, string? StatusText);
 
-    private void ApplyOccupantPresence(string roomJid, string fullFrom, string? type, XElement? extension)
+    private void ApplyOccupantPresence(string roomJid, string fullFrom, string? type, XElement? extension,
+        bool self = false, string? statusText = null)
     {
         var separator = fullFrom.IndexOf('/');
         if (separator < 0 || separator == fullFrom.Length - 1) return;
@@ -758,7 +759,19 @@ internal sealed partial class XmppProtocolSession(
             _occupants[roomJid] = roomOccupants = new(StringComparer.Ordinal);
 
         var item = extension?.Element(MucUser + "item");
-        var nickChange = extension?.Elements(MucUser + "status").Any(status => Attr(status, "code") == "303") == true;
+        var codes = extension?.Elements(MucUser + "status").Select(status => Attr(status, "code"))
+            .OfType<string>().ToArray() ?? [];
+        var nickChange = codes.Contains("303");
+        // The roster the room sends while we join ends with our own presence (status 110); only
+        // changes after that are announced, and never our own.
+        if (!self && _joined.ContainsKey(roomJid) &&
+            XmppOccupantChange.Classify(type, codes, roomOccupants.ContainsKey(nick), Attr(item, "nick")) is { } kind)
+        {
+            var reason = item?.Element(MucUser + "reason")?.Value;
+            client.EnqueueOccupantChange(new XmppOccupantChange(roomJid, nick, kind,
+                kind == XmppOccupantChangeKind.NickChanged ? Attr(item, "nick") : null,
+                string.IsNullOrWhiteSpace(reason) ? statusText : reason.Trim()));
+        }
         if (type == "unavailable")
         {
             if (nickChange && Attr(item, "nick") is { Length: > 0 } newNick)
