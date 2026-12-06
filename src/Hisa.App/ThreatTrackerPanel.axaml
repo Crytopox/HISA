@@ -132,6 +132,33 @@
       <Setter Property="Foreground" Value="#8FA2BB" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- Slim scrollbar that stays slim on hover; the lists keep a gutter for it so it never covers a row. -->
+    <Style Selector="ScrollBar:vertical">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="MinWidth" Value="6" />
+      <Setter Property="AllowAutoHide" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent" UseLayoutRounding="False">
+            <Track Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                   Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"
+                   Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+              <Thumb Classes="slim" />
+            </Track>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Thumb.slim">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="#2C3E55" CornerRadius="3" Margin="1,0" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Thumb.slim:pointerover /template/ Border">
+      <Setter Property="Background" Value="#46607F" />
+    </Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -190,7 +217,7 @@
     </Border>
 
     <!-- Pilots -->
-    <ListBox Grid.Row="2" x:Name="PilotList" ItemsSource="{Binding Rows}" IsVisible="{Binding ShowPilots}" Background="Transparent" BorderThickness="0"
+    <ListBox Grid.Row="2" x:Name="PilotList" ItemsSource="{Binding Rows}" IsVisible="{Binding ShowPilots}" Background="Transparent" BorderThickness="0" Padding="0,0,7,0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ThreatTrackerRow">
@@ -202,8 +229,8 @@
               <Grid ColumnDefinitions="3,*">
                 <Border Background="{Binding ScoreBrush}" Opacity="0.9" />
                 <StackPanel Grid.Column="1" Margin="4,3,3,3" Spacing="3">
-                  <!-- Two-line summary; click to expand -->
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
+                  <!-- Three-line summary (name / where / tags); click to expand -->
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,15" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
                         PointerPressed="OnRowHeaderPressed" ToolTip.Tip="{Binding TagsTooltip}">
                     <Grid.ContextMenu>
                       <ContextMenu>
@@ -212,7 +239,7 @@
                         <MenuItem Header="Ignore this name (false positive / friendly)" Click="OnRowWatchIgnoreClicked" />
                       </ContextMenu>
                     </Grid.ContextMenu>
-                    <Grid Width="24" Height="24" VerticalAlignment="Center">
+                    <Grid Grid.RowSpan="3" Width="24" Height="24" VerticalAlignment="Center">
                       <Border Height="17" CornerRadius="4" Background="{Binding ScoreBrush}" VerticalAlignment="Center" ToolTip.Tip="{Binding LevelText}">
                         <TextBlock Text="{Binding ScoreText}" FontSize="11" FontWeight="Bold" Foreground="#0B111A"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -220,36 +247,34 @@
                       <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}" FontSize="9" FontWeight="Bold"
                                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0" />
                     </Grid>
-                    <Border Grid.Column="1" Width="24" Height="24" CornerRadius="3" ClipToBounds="True" Background="#1B2636" VerticalAlignment="Center">
+                    <Border Grid.Column="1" Grid.RowSpan="3" Width="32" Height="32" CornerRadius="3" ClipToBounds="True" Background="#1B2636" VerticalAlignment="Center">
                       <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
                     </Border>
-                    <StackPanel Grid.Column="2" Spacing="0" VerticalAlignment="Center">
-                      <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
-                        <Run Text="{Binding WatchText}" Foreground="#FFD54A" FontWeight="SemiBold" />
-                        <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8F0FA" />
-                        <Run Text="{Binding GroupText}" Foreground="#E8C547" FontSize="10" FontWeight="SemiBold" />
-                        <Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
-                      </TextBlock>
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                          <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
-                          <Run Text="{Binding ShipText}" Foreground="#C1D0E4" />
-                        </TextBlock>
-                        <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
-                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ThreatTrackerTag">
-                              <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0">
-                                <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
-                              </Border>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="#7F93AE" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </StackPanel>
+                    <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center">
+                      <Run Text="{Binding WatchText}" Foreground="#FFD54A" FontWeight="SemiBold" />
+                      <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8F0FA" />
+                      <Run Text="{Binding GroupText}" Foreground="#E8C547" FontSize="10" FontWeight="SemiBold" />
+                      <Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
+                    </TextBlock>
                     <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="#8FA2BB" VerticalAlignment="Center" />
                     <Button Grid.Column="4" Classes="jump" Click="OnShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                      <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
+                      <Run Text="{Binding ShipText}" Foreground="#C1D0E4" />
+                    </TextBlock>
+                    <StackPanel Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="3" ClipToBounds="True" VerticalAlignment="Center">
+                      <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatTrackerTag">
+                            <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0">
+                              <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="#7F93AE" VerticalAlignment="Center" />
+                    </StackPanel>
                   </Grid>
 
                   <!-- Details -->
@@ -359,7 +384,7 @@
     </ListBox>
 
     <!-- Groups -->
-    <ListBox Grid.Row="2" ItemsSource="{Binding Groups}" IsVisible="{Binding ShowGroups}" Background="Transparent" BorderThickness="0"
+    <ListBox Grid.Row="2" ItemsSource="{Binding Groups}" IsVisible="{Binding ShowGroups}" Background="Transparent" BorderThickness="0" Padding="0,0,7,0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ThreatTrackerGroupRow">
@@ -371,49 +396,47 @@
               <Grid ColumnDefinitions="3,*">
                 <Border Background="{Binding ScoreBrush}" Opacity="0.9" />
                 <StackPanel Grid.Column="1" Margin="4,3,3,3" Spacing="3">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,15" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
                         PointerPressed="OnGroupHeaderPressed" ToolTip.Tip="{Binding TagsTooltip}">
-                    <Border Width="24" Height="17" CornerRadius="4" Background="{Binding ScoreBrush}" VerticalAlignment="Center"
+                    <Border Grid.RowSpan="3" Width="24" Height="17" CornerRadius="4" Background="{Binding ScoreBrush}" VerticalAlignment="Center"
                             ToolTip.Tip="Threat score">
                       <TextBlock Text="{Binding ScoreText}" FontSize="11" FontWeight="Bold" Foreground="#0B111A"
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <!-- Solo pilot: portrait; group: headcount badge -->
-                    <Border Grid.Column="1" Width="24" Height="24" CornerRadius="3" ClipToBounds="True" Background="#1B2636"
+                    <Border Grid.Column="1" Grid.RowSpan="3" Width="32" Height="32" CornerRadius="3" ClipToBounds="True" Background="#1B2636"
                             VerticalAlignment="Center" IsVisible="{Binding IsSolo}">
                       <Image Source="{Binding PilotRow.Portrait}" Stretch="UniformToFill" />
                     </Border>
-                    <Border Grid.Column="1" Width="24" Height="24" CornerRadius="12" Background="#2A3A50" VerticalAlignment="Center"
+                    <Border Grid.Column="1" Grid.RowSpan="3" Width="32" Height="32" CornerRadius="16" Background="#2A3A50" VerticalAlignment="Center"
                             IsVisible="{Binding IsGroup}" ToolTip.Tip="Pilots in the group right now">
-                      <TextBlock Text="{Binding ActiveSize}" FontSize="10" FontWeight="Bold" Foreground="#E8C547"
+                      <TextBlock Text="{Binding ActiveSize}" FontSize="12" FontWeight="Bold" Foreground="#E8C547"
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <StackPanel Grid.Column="2" Spacing="0" VerticalAlignment="Center">
-                      <TextBlock TextTrimming="CharacterEllipsis" FontSize="12">
-                        <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8F0FA" />
-                        <Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
-                      </TextBlock>
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                          <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
-                          <Run Text="{Binding ShipText}" Foreground="#C1D0E4" />
-                          <Run Text="{Binding SizeText}" Foreground="#E8C547" />
-                        </TextBlock>
-                        <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
-                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ThreatTrackerTag">
-                              <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0">
-                                <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
-                              </Border>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="#7F93AE" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </StackPanel>
+                    <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center">
+                      <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8F0FA" />
+                      <Run Text="{Binding Membership}" Foreground="#7FA3CA" FontSize="10" />
+                    </TextBlock>
                     <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="#8FA2BB" VerticalAlignment="Center" />
                     <Button Grid.Column="4" Classes="jump" Click="OnGroupShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                      <Run Text="{Binding LastSystemName}" Foreground="#91C5FC" />
+                      <Run Text="{Binding ShipText}" Foreground="#C1D0E4" />
+                      <Run Text="{Binding SizeText}" Foreground="#E07A86" />
+                    </TextBlock>
+                    <StackPanel Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="3" ClipToBounds="True" VerticalAlignment="Center">
+                      <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ThreatTrackerTag">
+                            <Border Background="{Binding Background}" CornerRadius="3" Padding="4,0">
+                              <TextBlock Text="{Binding Text}" FontSize="9" Foreground="#E1EBF7" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="#7F93AE" VerticalAlignment="Center" />
+                    </StackPanel>
                   </Grid>
 
                   <StackPanel Spacing="7" IsVisible="{Binding IsExpanded}" Margin="0,2,2,3">

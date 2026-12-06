@@ -367,6 +367,57 @@ public sealed class HostileTrackerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Killmail_WithAttackerFromWatchedCorp_IsRecorded_AndFlaggedByCorp()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(new ThreatWatchEntry
+        {
+            Name = "Bad Corp", Kind = ThreatWatchKind.Corporation, CorporationId = 9001, Ticker = "BAD"
+        }));
+
+        await tracker.RecordAsync(KillmailWith(2, new IntelKillmailAttacker { CharacterId = 700, Name = "Corp Guy", CorporationId = 9001 },
+            new IntelKillmailAttacker { CharacterId = 701, Name = "Random", CorporationId = 1234 }), CancellationToken.None);
+
+        Assert.NotNull(tracker.GetHostile("Corp Guy"));
+        Assert.Null(tracker.GetHostile("Random"));
+    }
+
+    [Fact]
+    public async Task WatchedCorpMember_IsStarred_ButNotRaisedToHigh()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(new ThreatWatchEntry
+        {
+            Name = "BAD", Kind = ThreatWatchKind.Corporation, CorporationId = 9001, Ticker = "BAD"
+        }));
+        _profiles.Profiles[7] = new PilotThreatProfile
+        {
+            CharacterId = 7, Name = "Pilot A", CorporationId = 9001, CapabilityScore = 10, Score = 10, Level = ThreatLevel.Low,
+            SchemaVersion = PilotThreatProfile.CurrentSchemaVersion
+        };
+
+        await tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
+
+        var pilot = tracker.GetHostile("Pilot A")!;
+        Assert.Equal(ThreatWatchKind.Corporation, pilot.Watch?.Kind);
+        Assert.True(pilot.Profile!.Score < 50, $"score {pilot.Profile.Score}");
+    }
+
+    [Fact]
+    public async Task IgnoredCorpMember_IsHiddenOnceTheirCorpIsKnown()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(new ThreatWatchEntry
+        {
+            Name = "Friends", Kind = ThreatWatchKind.Corporation, CorporationId = 4242, Mode = ThreatWatchMode.Ignore
+        }));
+        _profiles.Profiles[7] = new PilotThreatProfile { CharacterId = 7, Name = "Pilot A", CorporationId = 4242 };
+
+        await tracker.RecordAsync(Intel("r1", ("Pilot A", 7), ("Pilot B", 8)), CancellationToken.None);
+
+        Assert.Null(tracker.GetHostile("Pilot A"));
+        Assert.DoesNotContain(tracker.GetActiveHostiles(TimeSpan.FromHours(1)), h => h.Name == "Pilot A");
+        Assert.NotNull(tracker.GetHostile("Pilot B"));
+    }
+
+    [Fact]
     public async Task Killmail_StoresAlliedCount_AndSizesThePilotByTheirOwnSide()
     {
         await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
@@ -518,6 +569,8 @@ public sealed class HostileTrackerServiceTests : IDisposable
         public Task LoadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SaveAsync(IReadOnlyList<ThreatWatchEntry> entries, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void LearnCharacterId(string name, long characterId) { }
+        public ThreatWatchEntry? FindCorporation(long? corporationId) =>
+            corporationId is null ? null : Entries.FirstOrDefault(e => e.IsCorporation && e.CorporationId == corporationId);
     }
 
     private sealed class FakeProfiles : IPilotProfileService

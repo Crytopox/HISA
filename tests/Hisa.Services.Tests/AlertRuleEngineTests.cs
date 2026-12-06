@@ -291,37 +291,166 @@ public sealed class AlertRuleEngineTests
     }
 
     [Theory]
-    [InlineData(true, 0, true, 10, true)]   // watchlisted pilot, watchlist rule
-    [InlineData(true, 0, false, 80, false)] // high score but rule only wants watchlist
-    [InlineData(false, 60, false, 70, true)] // score rule met
-    [InlineData(false, 60, false, 40, false)] // score rule not met
-    [InlineData(false, 60, true, 10, false)] // watchlisted, but rule ignores watchlist
-    public void Evaluate_ThreatSighting_MatchesWatchlistOrScore(bool includeWatchlist, int minimumScore, bool watchlisted, int score, bool expected)
+    [InlineData(AlertEventType.ThreatSighting, true, 10, true)]   // watchlisted pilot -> watchlist rule
+    [InlineData(AlertEventType.ThreatSighting, false, 95, false)] // high score alone never fires the watchlist rule
+    [InlineData(AlertEventType.ThreatScore, false, 80, true)]     // score met
+    [InlineData(AlertEventType.ThreatScore, false, 60, false)]    // score not met
+    [InlineData(AlertEventType.ThreatScore, true, 10, false)]     // watchlisted but low score -> no score alert
+    public void Evaluate_ThreatRules_WatchlistAndScoreAreSeparate(AlertEventType ruleType, bool watchlisted, int score, bool expected)
     {
-        var request = new AlertEvaluationRequest
+        // The app emits one event per rule kind, so each source event carries the matching type.
+        var result = new AlertRuleEngine(new DijkstraRouteDistanceService()).Evaluate(
+            CreateThreatRequest([ThreatRule("rule", ruleType, AlertLocationScopeMode.Global)], ruleType, watchlisted, score));
+
+        Assert.Equal(expected, result.Count == 1);
+    }
+
+    [Fact]
+    public void Evaluate_ThreatEvents_AreMatchedOnlyByTheirOwnRuleKind()
+    {
+        var rules = new[]
         {
-            Rules =
-            [
-                new AlertRule
-                {
-                    Id = "threat", Name = "Threat", EventType = AlertEventType.ThreatSighting,
-                    ThreatIncludeWatchlist = includeWatchlist, ThreatMinimumScore = minimumScore
-                }
-            ],
-            SourceEvent = new AlertSourceEvent
-            {
-                EventType = AlertEventType.ThreatSighting, TimestampUtc = DateTime.UtcNow, SolarSystemId = 30000142,
-                DedupeKey = $"threat:{includeWatchlist}:{minimumScore}:{watchlisted}:{score}",
-                ThreatPilotName = "Some FC", ThreatScore = score, ThreatWatchlisted = watchlisted
-            },
-            Graph = null,
-            CharacterLocationsByCharacterId = new Dictionary<int, long>()
+            ThreatRule("watch", AlertEventType.ThreatSighting, AlertLocationScopeMode.Global),
+            ThreatRule("score", AlertEventType.ThreatScore, AlertLocationScopeMode.Global)
         };
+        var engine = new AlertRuleEngine(new DijkstraRouteDistanceService());
+
+        // A watchlisted, high-score pilot: the per-pilot event goes to the watchlist rule,
+        // the per-report score event goes to the score rule.
+        var watchHit = Assert.Single(engine.Evaluate(CreateThreatRequest(rules, AlertEventType.ThreatSighting, true, 95)));
+        var scoreHit = Assert.Single(engine.Evaluate(CreateThreatRequest(rules, AlertEventType.ThreatScore, true, 95)));
+
+        Assert.Equal("watch", watchHit.RuleId);
+        Assert.Equal("score", scoreHit.RuleId);
+    }
+
+    [Theory]
+    [InlineData(30000142L, true)]  // inside the open map
+    [InlineData(30002187L, false)] // outside the open map
+    public void Evaluate_OpenMapScope_FollowsTheOpenMapFilter(long systemId, bool expected)
+    {
+        var openMap = new HashSet<long> { 30000142 };
+        var request = CreateThreatRequest(
+            [ThreatRule("watch", AlertEventType.ThreatSighting, AlertLocationScopeMode.OpenMap)],
+            AlertEventType.ThreatSighting, true, 0, systemId, openMap.Contains);
 
         var result = new AlertRuleEngine(new DijkstraRouteDistanceService()).Evaluate(request);
 
         Assert.Equal(expected, result.Count == 1);
     }
+
+    [Fact]
+    public void Evaluate_OpenMapScope_WithNoFilter_MatchesEverywhere()
+    {
+        var request = CreateThreatRequest(
+            [ThreatRule("watch", AlertEventType.ThreatSighting, AlertLocationScopeMode.OpenMap)],
+            AlertEventType.ThreatSighting, true, 0, 30002187, openMapFilter: null);
+
+        Assert.Single(new AlertRuleEngine(new DijkstraRouteDistanceService()).Evaluate(request));
+    }
+
+    [Fact]
+    public void Evaluate_OpenMapScope_AppliesToNonThreatEventsToo()
+    {
+        var request = new AlertEvaluationRequest
+        {
+            Rules = [new AlertRule { Id = "intel", Name = "Intel", EventType = AlertEventType.IntelReport, ScopeMode = AlertLocationScopeMode.OpenMap }],
+            SourceEvent = new AlertSourceEvent { EventType = AlertEventType.IntelReport, TimestampUtc = DateTime.UtcNow, SolarSystemId = 30002187, DedupeKey = "intel-open-map" },
+            Graph = null,
+            CharacterLocationsByCharacterId = new Dictionary<int, long>(),
+            OpenMapFilter = id => id == 30000142
+        };
+
+        Assert.Empty(new AlertRuleEngine(new DijkstraRouteDistanceService()).Evaluate(request));
+    }
+
+    [Fact]
+    public void Migrate_MixedGlobalRule_SplitsIntoOpenMapWatchlistAndScoreRules()
+    {
+        var old = new AlertRule
+        {
+            Id = "old", Name = "Threats", EventType = AlertEventType.ThreatSighting, ScopeMode = AlertLocationScopeMode.Global,
+            ThreatIncludeWatchlist = true, ThreatMinimumScore = 60, CooldownSeconds = 45,
+            Actions = [AlertActionType.ShowPopup, AlertActionType.PlaySound]
+        };
+        var intel = new AlertRule { Id = "intel", Name = "Intel", EventType = AlertEventType.IntelReport };
+
+        var result = ThreatAlertRuleMigration.Migrate([intel, old]);
+
+        Assert.Equal(3, result.Count);
+        Assert.Same(intel, result[0]);
+        var watch = result.Single(r => r.EventType == AlertEventType.ThreatSighting);
+        var score = result.Single(r => r.EventType == AlertEventType.ThreatScore);
+        Assert.Equal("old", watch.Id);
+        Assert.Equal(0, watch.ThreatMinimumScore);
+        Assert.Equal(AlertLocationScopeMode.OpenMap, watch.ScopeMode);
+        Assert.NotEqual("old", score.Id);
+        Assert.Equal(60, score.ThreatMinimumScore);
+        Assert.Equal(AlertLocationScopeMode.OpenMap, score.ScopeMode);
+        Assert.Equal(45, score.CooldownSeconds);
+        Assert.Equal(old.Actions, score.Actions);
+    }
+
+    [Fact]
+    public void Migrate_ScoreOnlyRule_BecomesScoreRuleAndKeepsItsScope()
+    {
+        var old = new AlertRule
+        {
+            Id = "old", Name = "Big threats", EventType = AlertEventType.ThreatSighting, ScopeMode = AlertLocationScopeMode.SelectedRegions,
+            RegionIds = [10000060], ThreatIncludeWatchlist = false, ThreatMinimumScore = 80
+        };
+
+        var rule = Assert.Single(ThreatAlertRuleMigration.Migrate([old]));
+
+        Assert.Equal("old", rule.Id);
+        Assert.Equal(AlertEventType.ThreatScore, rule.EventType);
+        Assert.Equal(AlertLocationScopeMode.SelectedRegions, rule.ScopeMode);
+        Assert.Equal([10000060], rule.RegionIds);
+        Assert.Equal(80, rule.ThreatMinimumScore);
+    }
+
+    [Fact]
+    public void Migrate_WatchlistOnlyRule_SeedsDefaultHighThreatRule()
+    {
+        var old = new AlertRule
+        {
+            Id = "old", Name = "Watchlist pilot seen", EventType = AlertEventType.ThreatSighting, ScopeMode = AlertLocationScopeMode.Global
+        };
+
+        var result = ThreatAlertRuleMigration.Migrate([old]);
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal(AlertLocationScopeMode.OpenMap, result[0].ScopeMode);
+        var seeded = result[1];
+        Assert.Equal("High-threat pilot seen", seeded.Name);
+        Assert.Equal(AlertEventType.ThreatScore, seeded.EventType);
+        Assert.Equal(AlertLocationScopeMode.OpenMap, seeded.ScopeMode);
+        Assert.Equal(75, seeded.ThreatMinimumScore);
+        Assert.Equal(60, seeded.CooldownSeconds);
+        Assert.Equal([AlertActionType.ShowPopup, AlertActionType.PlaySound], seeded.Actions);
+    }
+
+    private static AlertRule ThreatRule(string id, AlertEventType eventType, AlertLocationScopeMode scope) => new()
+    {
+        Id = id, Name = id, EventType = eventType, ScopeMode = scope,
+        ThreatMinimumScore = eventType == AlertEventType.ThreatScore ? 75 : 0
+    };
+
+    private static AlertEvaluationRequest CreateThreatRequest(
+        IReadOnlyList<AlertRule> rules, AlertEventType sourceType, bool watchlisted, int score,
+        long systemId = 30000142, Func<long, bool>? openMapFilter = null) => new()
+    {
+        Rules = rules,
+        SourceEvent = new AlertSourceEvent
+        {
+            EventType = sourceType, TimestampUtc = DateTime.UtcNow, SolarSystemId = systemId,
+            DedupeKey = $"threat:{sourceType}:{watchlisted}:{score}:{systemId}",
+            ThreatPilotName = "Some FC", ThreatScore = score, ThreatWatchlisted = watchlisted
+        },
+        Graph = null,
+        CharacterLocationsByCharacterId = new Dictionary<int, long>(),
+        OpenMapFilter = openMapFilter
+    };
 
     private static AlertEvaluationRequest CreateIntelRequest(string dedupeKey)
     {

@@ -229,11 +229,22 @@ public enum ThreatWatchMode
     Ignore = 1
 }
 
-/// <summary>A pilot the user listed by hand (known FCs, droppers, or names to ignore).</summary>
+public enum ThreatWatchKind
+{
+    Pilot = 0,
+    /// <summary>Every member of a corporation, entered by full name or ticker.</summary>
+    Corporation = 1
+}
+
+/// <summary>A pilot or corporation the user listed by hand (known FCs, droppers, or names to ignore).</summary>
 public sealed class ThreatWatchEntry
 {
     public required string Name { get; set; }
+    public ThreatWatchKind Kind { get; set; } = ThreatWatchKind.Pilot;
     public long? CharacterId { get; set; }
+    public long? CorporationId { get; set; }
+    public string? Ticker { get; set; }
+    public bool IsCorporation => Kind == ThreatWatchKind.Corporation;
     public string Label { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;
     public ThreatWatchMode Mode { get; set; } = ThreatWatchMode.Priority;

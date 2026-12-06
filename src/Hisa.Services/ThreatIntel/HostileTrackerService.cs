@@ -95,6 +95,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             return _recentByName
                 .Where(pair => pair.Value.Count > 0 && pair.Value[^1].TimestampUtc >= since)
                 .Select(pair => BuildTracked(pair.Key, pair.Value, now))
+                .Where(t => !HiddenByCorporation(t))
                 .OrderByDescending(t => t.Profile?.Score ?? -1)
                 .ThenByDescending(t => t.LastSighting.TimestampUtc)
                 .ToList();
@@ -106,7 +107,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         lock (_gate)
         {
             return _recentByName.TryGetValue(name, out var list) && list.Count > 0
-                ? BuildTracked(name, list, DateTime.UtcNow)
+                && BuildTracked(name, list, DateTime.UtcNow) is { } tracked && !HiddenByCorporation(tracked)
+                ? tracked
                 : null;
         }
     }
@@ -263,11 +265,19 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         RaiseChanged();
     }
 
-    private ThreatWatchEntry? Watch(string? name, long? characterId) => _watchlist?.Find(name, characterId);
+    /// <summary>The pilot's own entry first, then their corporation's.</summary>
+    private ThreatWatchEntry? Watch(string? name, long? characterId, long? corporationId = null) =>
+        _watchlist?.Find(name, characterId) ?? (corporationId is > 0 ? _watchlist?.FindCorporation(corporationId) : null);
 
-    private bool IsIgnored(string? name, long? characterId) => Watch(name, characterId)?.Mode == ThreatWatchMode.Ignore;
+    private bool IsIgnored(string? name, long? characterId, long? corporationId = null) =>
+        Watch(name, characterId, corporationId)?.Mode == ThreatWatchMode.Ignore;
 
-    private bool IsPriority(string? name, long? characterId) => Watch(name, characterId)?.Mode == ThreatWatchMode.Priority;
+    private bool IsPriority(string? name, long? characterId, long? corporationId = null) =>
+        Watch(name, characterId, corporationId)?.Mode == ThreatWatchMode.Priority;
+
+    /// <summary>Members of an ignored corporation (friendlies) are dropped once their profile says which corp they're in.</summary>
+    private bool HiddenByCorporation(TrackedHostile hostile) =>
+        hostile.Profile is { CorporationId: > 0 } p && IsIgnored(hostile.Name, hostile.CharacterId, p.CorporationId);
 
     internal async Task RecordAsync(IntelChatReport report, CancellationToken cancellationToken)
     {
@@ -344,6 +354,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             pilots = sightings.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(n => _recentByName.TryGetValue(n, out var l) && l.Count > 0)
                 .Select(n => BuildTracked(n, _recentByName[n], now))
+                .Where(t => !HiddenByCorporation(t))
                 .ToList();
         }
 
@@ -420,8 +431,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 
         // Watchlisted pilots are recorded from any killmail, even before intel has reported them.
         involvesTracked = involvesTracked
-            || attackers.Any(a => IsPriority(a.Name, a.CharacterId))
-            || (killmail.VictimCharacterId is { } watchedVictim && IsPriority(killmail.VictimName, watchedVictim));
+            || attackers.Any(a => IsPriority(a.Name, a.CharacterId, a.CorporationId))
+            || (killmail.VictimCharacterId is { } watchedVictim && IsPriority(killmail.VictimName, watchedVictim, killmail.VictimCorporationId));
         if (!involvesTracked && !involvesRoster) return (sightings, [], []);
         var participants = attackers.Select(a => new KillmailParticipant(killmail.KillmailId, a.CharacterId!.Value,
                 string.IsNullOrWhiteSpace(a.Name) ? null : a.Name, a.CorporationId > 0 ? a.CorporationId : null, a.AllianceId,
@@ -455,14 +466,14 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             foreach (var attacker in attackers)
             {
                 var aid = (long)attacker.CharacterId!.Value;
-                if (IsTracked(aid) || IsPriority(attacker.Name, aid))
+                if (IsTracked(aid) || IsPriority(attacker.Name, aid, attacker.CorporationId))
                 {
                     if (known.Add(aid)) recorded.Add((attacker, null));
                 }
             }
         }
 
-        var ignored = attackers.Where(a => IsIgnored(a.Name, a.CharacterId)).Select(a => (long)a.CharacterId!.Value);
+        var ignored = attackers.Where(a => IsIgnored(a.Name, a.CharacterId, a.CorporationId)).Select(a => (long)a.CharacterId!.Value);
         var exclude = new HashSet<long>(known.Concat(ignored));
         foreach (var pick in KillmailRelevance.Pick(attackers, t => _ships?.GroupOf(t), exclude))
         {
@@ -476,7 +487,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         foreach (var (attacker, role) in recorded)
         {
             var id = (long)attacker.CharacterId!.Value;
-            if (IsIgnored(attacker.Name, id)) continue;
+            if (IsIgnored(attacker.Name, id, attacker.CorporationId)) continue;
             var allied = Allied(attacker);
             sightings.Add(new HostileSighting
             {
@@ -614,7 +625,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var characterId = list.LastOrDefault(s => s.CharacterId is not null)?.CharacterId;
         var recent24 = list.Count(s => now - s.TimestampUtc <= MemoryWindow);
         var profile = characterId is { } id ? _profiles.GetCached(id) : null;
-        var watch = Watch(name, characterId);
+        var watch = Watch(name, characterId, profile?.CorporationId);
         if (watch?.Mode == ThreatWatchMode.Ignore) watch = null;
         long? groupKey = characterId is { } cid0 && _groupKeyByCharacterId.TryGetValue(cid0, out var gk) ? gk : null;
         if (profile is not null && characterId is { } liveId && _ships is not null)

@@ -36,6 +36,7 @@ public sealed partial class MainWindowViewModel
     public IReadOnlyDictionary<long, SystemThreatSummary> IntelThreatByNodeIdForView => _intelThreatByNodeId;
 
     private const string ThreatAlertSeededKey = "ThreatIntel.WatchlistAlertSeeded";
+    private const string ThreatAlertSplitKey = "ThreatIntel.ThreatAlertRulesSplit";
     private static readonly TimeSpan PendingThreatAlertWindow = TimeSpan.FromMinutes(3);
     private IReadOnlyList<ThreatTrailPoint>? _threatTrail;
     private string _threatTrailLabel = string.Empty;
@@ -264,9 +265,16 @@ public sealed partial class MainWindowViewModel
         return ids.Contains;
     }
 
+    // Open-map filter for "On the open map" alert rules; null box = not built yet for the current view.
+    private System.Runtime.CompilerServices.StrongBox<Func<long, bool>?>? _openMapAlertFilter;
+
+    private Func<long, bool>? GetOpenMapAlertFilter() =>
+        (_openMapAlertFilter ??= new(BuildCurrentMapFilter())).Value;
+
     /// <summary>Called when the open map changes, so the "Map" filter follows it.</summary>
     private void OnThreatMapViewChanged()
     {
+        _openMapAlertFilter = null;
         if (ThreatTracker.MaxJumps == ThreatTrackerViewModel.CurrentMapJumps) QueueThreatTrackerRefresh();
     }
 
@@ -426,7 +434,9 @@ public sealed partial class MainWindowViewModel
         }
 
         var star = watch is not null ? "★" : string.Empty;
-        var watchText = watch is null ? string.Empty : $"★ Watchlist{(watch.Label.Length > 0 ? $": {watch.Label}" : string.Empty)}";
+        var watchText = watch is null ? string.Empty
+            : watch.IsCorporation ? $"★ Corp on watchlist: [{watch.Ticker ?? watch.Name}]{(watch.Label.Length > 0 ? $" {watch.Label}" : string.Empty)}"
+            : $"★ Watchlist{(watch.Label.Length > 0 ? $": {watch.Label}" : string.Empty)}";
         if (hostile?.Profile is not { } profile)
         {
             card.SetThreatChip($"{star}…", null, watch is null ? "Profiling…" : $"{watchText} · profiling…");
@@ -500,6 +510,7 @@ public sealed partial class MainWindowViewModel
         var last = hostile.LastSighting;
         var watch = hostile.Watch is { Mode: ThreatWatchMode.Priority } w ? w : null;
         var parts = new List<string>();
+        if (watch is { IsCorporation: true } corp) parts.Add($"[{corp.Ticker ?? corp.Name}] corp on watchlist{(corp.Label.Length > 0 ? $" ({corp.Label})" : string.Empty)}");
         if (last.ReportedCount > 1) parts.Add($"with ~{last.ReportedCount} pilots");
         if (last.Source == HostileSightingSource.Killmail) parts.Add(last.IsVictim ? "died on a killmail" : "on a killmail");
         if (last.ShipTypeId is { } ship && _intelFeed.GetShipTypeName(ship) is { Length: > 0 } shipName) parts.Add(shipName);
@@ -510,48 +521,73 @@ public sealed partial class MainWindowViewModel
             if (tags.Length > 0) parts.Add(tags);
         }
 
-        EvaluateAlertRules(new AlertSourceEvent
+        var summary = parts.Count == 0 ? $"Seen in {last.SystemName}" : string.Join(" · ", parts);
+        var score = hostile.Profile?.Score ?? 0;
+        var characterKey = hostile.CharacterId?.ToString() ?? hostile.Name;
+        // Watchlist hits alert per pilot; score hits alert once per intel report, however many pilots it names.
+        if (watch is not null)
         {
-            EventType = AlertEventType.ThreatSighting,
+            EvaluateAlertRules(BuildThreatAlertEvent(AlertEventType.ThreatSighting, $"threat:{characterKey}:{last.ReportKey}"));
+        }
+
+        if (score > 0)
+        {
+            EvaluateAlertRules(BuildThreatAlertEvent(AlertEventType.ThreatScore, $"threat-score:{last.ReportKey}"));
+        }
+
+        AlertSourceEvent BuildThreatAlertEvent(AlertEventType eventType, string dedupeKey) => new()
+        {
+            EventType = eventType,
             TimestampUtc = last.TimestampUtc,
             SolarSystemId = last.SystemId,
             RegionId = ResolveRegionId(last.SystemId),
-            DedupeKey = $"threat:{hostile.CharacterId?.ToString() ?? hostile.Name}:{last.ReportKey}",
-            Summary = parts.Count == 0 ? $"Seen in {last.SystemName}" : string.Join(" · ", parts),
+            DedupeKey = dedupeKey,
+            Summary = summary,
             SystemName = last.SystemName,
             ThreatPilotName = hostile.Name,
             ThreatCharacterId = hostile.CharacterId,
-            ThreatScore = hostile.Profile?.Score ?? 0,
+            ThreatScore = score,
             ThreatLevel = hostile.Profile?.Level ?? ThreatLevel.Unknown,
             ThreatWatchlisted = watch is not null,
             ThreatLabel = watch?.Label
-        });
+        };
     }
 
-    /// <summary>Adds a "Watchlist pilot seen" rule once, so the watchlist alerts out of the box.</summary>
+    /// <summary>
+    /// Adds a "Watchlist pilot seen" rule once, then (once) splits old mixed watchlist/score rules into
+    /// separate watchlist and score rules scoped to the open map, seeding a score rule if none exists.
+    /// </summary>
     private async Task SeedThreatAlertRuleAsync()
     {
-        if (await _settingsService.GetAsync<bool?>(ThreatAlertSeededKey) == true) return;
-        if (_alertRules.All(r => r.EventType != AlertEventType.ThreatSighting))
+        if (await _settingsService.GetAsync<bool?>(ThreatAlertSeededKey) != true)
         {
-            var rules = _alertRules.ToList();
-            rules.Add(new AlertRule
+            if (_alertRules.All(r => r.EventType != AlertEventType.ThreatSighting))
             {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = "Watchlist pilot seen",
-                Enabled = true,
-                EventType = AlertEventType.ThreatSighting,
-                ScopeMode = AlertLocationScopeMode.Global,
-                ThreatIncludeWatchlist = true,
-                ThreatMinimumScore = 0,
-                CooldownSeconds = 60,
-                Actions = [AlertActionType.ShowPopup, AlertActionType.PlaySound]
-            });
-            _alertRules = rules;
-            await _settingsService.SetAsync(AlertRulesKey, rules);
+                var rules = _alertRules.ToList();
+                rules.Add(new AlertRule
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Name = "Watchlist pilot seen",
+                    Enabled = true,
+                    EventType = AlertEventType.ThreatSighting,
+                    ScopeMode = AlertLocationScopeMode.OpenMap,
+                    CooldownSeconds = 60,
+                    Actions = [AlertActionType.ShowPopup, AlertActionType.PlaySound]
+                });
+                _alertRules = rules;
+                await _settingsService.SetAsync(AlertRulesKey, rules);
+            }
+
+            await _settingsService.SetAsync(ThreatAlertSeededKey, true);
         }
 
-        await _settingsService.SetAsync(ThreatAlertSeededKey, true);
+        if (await _settingsService.GetAsync<bool?>(ThreatAlertSplitKey) != true)
+        {
+            var rules = Hisa.Services.Alerts.ThreatAlertRuleMigration.Migrate(_alertRules);
+            _alertRules = rules;
+            await _settingsService.SetAsync(AlertRulesKey, rules);
+            await _settingsService.SetAsync(ThreatAlertSplitKey, true);
+        }
     }
 
     // ---- watchlist editing
@@ -559,7 +595,8 @@ public sealed partial class MainWindowViewModel
     public IReadOnlyList<ThreatWatchEntry> GetWatchlistSnapshot() =>
         (_threatWatchlist?.Entries ?? []).Select(e => new ThreatWatchEntry
         {
-            Name = e.Name, CharacterId = e.CharacterId, Label = e.Label, Note = e.Note, Mode = e.Mode
+            Name = e.Name, Kind = e.Kind, CharacterId = e.CharacterId, CorporationId = e.CorporationId, Ticker = e.Ticker,
+            Label = e.Label, Note = e.Note, Mode = e.Mode
         }).ToList();
 
     public async Task SaveWatchlistAsync(IReadOnlyList<ThreatWatchEntry> entries)
@@ -572,7 +609,7 @@ public sealed partial class MainWindowViewModel
     public async Task AddToWatchlistAsync(string name, long? characterId, ThreatWatchMode mode, string label = "")
     {
         if (_threatWatchlist is null || string.IsNullOrWhiteSpace(name)) return;
-        var entries = GetWatchlistSnapshot().Where(e => !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var entries = GetWatchlistSnapshot().Where(e => e.IsCorporation || !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
         entries.Add(new ThreatWatchEntry { Name = name.Trim(), CharacterId = characterId, Mode = mode, Label = label });
         await SaveWatchlistAsync(entries);
     }
@@ -580,7 +617,7 @@ public sealed partial class MainWindowViewModel
     public async Task RemoveFromWatchlistAsync(string name)
     {
         if (_threatWatchlist is null) return;
-        await SaveWatchlistAsync(GetWatchlistSnapshot().Where(e => !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList());
+        await SaveWatchlistAsync(GetWatchlistSnapshot().Where(e => e.IsCorporation || !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList());
     }
 
     /// <summary>Max pilot threat per system that currently shows intel on the map.</summary>

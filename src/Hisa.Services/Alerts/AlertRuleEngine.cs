@@ -166,7 +166,8 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
             return rule.EventType switch
             {
                 AlertEventType.IntelTextMatch => MatchesTextPattern(rule, source.Summary),
-                AlertEventType.ThreatSighting => MatchesThreat(rule, source),
+                AlertEventType.ThreatSighting => source.ThreatWatchlisted,
+                AlertEventType.ThreatScore => MatchesThreatScore(rule, source),
                 _ => true
             };
         }
@@ -178,9 +179,8 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
                MatchesTextPattern(rule, source.Summary);
     }
 
-    private static bool MatchesThreat(AlertRule rule, AlertSourceEvent source) =>
-        (rule.ThreatIncludeWatchlist && source.ThreatWatchlisted)
-        || (rule.ThreatMinimumScore > 0 && source.ThreatScore >= rule.ThreatMinimumScore);
+    private static bool MatchesThreatScore(AlertRule rule, AlertSourceEvent source) =>
+        rule.ThreatMinimumScore > 0 && source.ThreatScore >= rule.ThreatMinimumScore;
 
     private static bool MatchesTextPattern(AlertRule rule, string text)
     {
@@ -215,6 +215,11 @@ public sealed class AlertRuleEngine : IAlertRuleEngine
         if (rule.ScopeMode == AlertLocationScopeMode.Global)
         {
             return true;
+        }
+
+        if (rule.ScopeMode == AlertLocationScopeMode.OpenMap)
+        {
+            return request.OpenMapFilter?.Invoke(source.SolarSystemId) ?? true;
         }
 
         if (rule.ScopeMode == AlertLocationScopeMode.SelectedRegions)

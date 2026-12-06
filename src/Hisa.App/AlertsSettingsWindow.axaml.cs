@@ -33,10 +33,12 @@ public partial class AlertsSettingsWindow : Window
             new AlertChoice<AlertEventType>(AlertEventType.IncursionSpawn, "Incursion Spawn"),
             new AlertChoice<AlertEventType>(AlertEventType.StormSpawn, "Storm Moved"),
             new AlertChoice<AlertEventType>(AlertEventType.MiningSiteReady, "Mining site ready / check"),
-            new AlertChoice<AlertEventType>(AlertEventType.ThreatSighting, "Threat sighting (watchlist / score)")
+            new AlertChoice<AlertEventType>(AlertEventType.ThreatSighting, "Watchlist pilot / corp seen"),
+            new AlertChoice<AlertEventType>(AlertEventType.ThreatScore, "High-threat pilot seen")
         };
         ScopeModeComboBox.ItemsSource = new[]
         {
+            new AlertChoice<AlertLocationScopeMode>(AlertLocationScopeMode.OpenMap, "On the open map"),
             new AlertChoice<AlertLocationScopeMode>(AlertLocationScopeMode.Global, "Everywhere"),
             new AlertChoice<AlertLocationScopeMode>(AlertLocationScopeMode.AnyTrackedCharacter, "Near any tracked character"),
             new AlertChoice<AlertLocationScopeMode>(AlertLocationScopeMode.SpecificCharacters, "Near specific characters"),
@@ -102,7 +104,7 @@ public partial class AlertsSettingsWindow : Window
             Name = "New Alert Rule",
             Enabled = true,
             EventType = AlertEventType.IntelReport,
-            ScopeMode = AlertLocationScopeMode.Global,
+            ScopeMode = AlertLocationScopeMode.OpenMap,
             CharacterIds = [],
             DistanceMode = AlertDistanceMode.Any,
             MaxJumps = 3,
@@ -162,7 +164,6 @@ public partial class AlertsSettingsWindow : Window
         ShowClearIntelReportsCheckBox.IsChecked = rule.ShowClearIntelReports;
         TextPatternTextBox.Text = rule.TextPattern;
         UseRegexCheckBox.IsChecked = rule.UseRegex;
-        ThreatWatchlistCheckBox.IsChecked = rule.ThreatIncludeWatchlist;
         ThreatMinimumScoreTextBox.Text = rule.ThreatMinimumScore.ToString();
         CooldownSecondsTextBox.Text = rule.CooldownSeconds.ToString();
         SoundFileComboBox.Text = string.IsNullOrWhiteSpace(rule.SoundFile) ? "default-alert.wav" : rule.SoundFile;
@@ -250,7 +251,7 @@ public partial class AlertsSettingsWindow : Window
         }
 
         var eventType = SelectedValue(EventTypeComboBox, AlertEventType.IntelReport);
-        var scopeMode = SelectedValue(ScopeModeComboBox, AlertLocationScopeMode.Global);
+        var scopeMode = SelectedValue(ScopeModeComboBox, AlertLocationScopeMode.OpenMap);
         var distanceMode = SelectedValue(DistanceModeComboBox, AlertDistanceMode.Any);
 
         var characterNames = _selectedCharacterNames
@@ -292,8 +293,10 @@ public partial class AlertsSettingsWindow : Window
             ShowClearIntelReports = ShowClearIntelReportsCheckBox.IsChecked == true,
             TextPattern = TextPatternTextBox.Text?.Trim() ?? string.Empty,
             UseRegex = UseRegexCheckBox.IsChecked == true,
-            ThreatIncludeWatchlist = ThreatWatchlistCheckBox.IsChecked == true,
-            ThreatMinimumScore = int.TryParse(ThreatMinimumScoreTextBox.Text, out var minScore) ? Math.Clamp(minScore, 0, 100) : 0,
+            ThreatIncludeWatchlist = eventType == AlertEventType.ThreatSighting,
+            ThreatMinimumScore = eventType == AlertEventType.ThreatScore && int.TryParse(ThreatMinimumScoreTextBox.Text, out var minScore)
+                ? Math.Clamp(minScore, 0, 100)
+                : 0,
             CooldownSeconds = cooldown,
             SoundFile = string.IsNullOrWhiteSpace(SoundFileComboBox.Text) ? "default-alert.wav" : SoundFileComboBox.Text.Trim(),
             SoundVolume = volumePercent / 100.0,
@@ -502,7 +505,7 @@ public partial class AlertsSettingsWindow : Window
 
     private void UpdateEditorVisibility()
     {
-        var scopeMode = SelectedValue(ScopeModeComboBox, AlertLocationScopeMode.Global);
+        var scopeMode = SelectedValue(ScopeModeComboBox, AlertLocationScopeMode.OpenMap);
         var distanceMode = SelectedValue(DistanceModeComboBox, AlertDistanceMode.Any);
         var soundEnabled = ActionSoundCheckBox.IsChecked == true;
         var eventType = SelectedValue(EventTypeComboBox, AlertEventType.IntelReport);
@@ -519,12 +522,14 @@ public partial class AlertsSettingsWindow : Window
         DistanceModeComboBox.IsEnabled = usesCharacterDistance;
         ShowClearIntelReportsCheckBox.IsVisible = eventType is AlertEventType.IntelReport or AlertEventType.IntelTextMatch;
         IntelTextMatchPanel.IsVisible = eventType == AlertEventType.IntelTextMatch;
-        ThreatSightingPanel.IsVisible = eventType == AlertEventType.ThreatSighting;
+        ThreatWatchlistPanel.IsVisible = eventType == AlertEventType.ThreatSighting;
+        ThreatScorePanel.IsVisible = eventType == AlertEventType.ThreatScore;
         SoundFileComboBox.IsEnabled = soundEnabled;
         SoundVolumeTextBox.IsEnabled = soundEnabled;
         SoundVolumeSlider.IsEnabled = soundEnabled;
         ScopeHelpTextBlock.Text = scopeMode switch
         {
+            AlertLocationScopeMode.OpenMap => "On the open map: the region / custom map you have open; anywhere in universe view.",
             AlertLocationScopeMode.Global => "Everywhere ignores distance and character location: any matching event can alert.",
             AlertLocationScopeMode.AnyTrackedCharacter => "Uses every tracked character as a reference. Choose the distance below.",
             AlertLocationScopeMode.SpecificCharacters => "Uses only the selected characters as references. Choose the distance below.",

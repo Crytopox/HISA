@@ -37,6 +37,7 @@ public static class ServiceCollectionExtensions
             client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
         });
         services.AddSingleton<IEveCharacterResolver,EveCharacterResolver>();
+        services.AddSingleton<IEveCorporationResolver, Clients.EveCorporationResolver>();
         services.AddHttpClient<IEsiAuthService, EsiAuthService>((sp, client) =>
         {
             ApplyCommonHeaders(sp, client);
