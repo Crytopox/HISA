@@ -4000,7 +4000,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             Graph = CurrentGraph,
             RoutingGraph = _systemJumpGraph,
             CharacterLocationsByCharacterId = characterLocations,
-            AnsiblexLinks = _ansiblexNetworkStateService.CurrentLinks
+            AnsiblexLinks = _ansiblexNetworkStateService.CurrentLinks,
+            OpenMapFilter = GetOpenMapAlertFilter()
         });
         if (triggered.Count == 0)
         {

@@ -59,8 +59,10 @@ public sealed class ThreatWatchlistEditor : INotifyPropertyChanged
     private string _newName = string.Empty;
     private string _newLabel = string.Empty;
     private ThreatWatchMode _newMode = ThreatWatchMode.Priority;
+    private ThreatWatchKind _newKind = ThreatWatchKind.Pilot;
 
     public static IReadOnlyList<ThreatWatchMode> Modes { get; } = [ThreatWatchMode.Priority, ThreatWatchMode.Ignore];
+    public static IReadOnlyList<ThreatWatchKind> Kinds { get; } = [ThreatWatchKind.Pilot, ThreatWatchKind.Corporation];
 
     public ObservableCollection<ThreatWatchlistEditorRow> Entries { get; } = [];
     public bool IsEmpty => Entries.Count == 0;
@@ -68,17 +70,25 @@ public sealed class ThreatWatchlistEditor : INotifyPropertyChanged
     public string NewName { get => _newName; set => Set(ref _newName, value); }
     public string NewLabel { get => _newLabel; set => Set(ref _newLabel, value); }
     public ThreatWatchMode NewMode { get => _newMode; set => Set(ref _newMode, value); }
+    public ThreatWatchKind NewKind
+    {
+        get => _newKind;
+        set { if (!EqualityComparer<ThreatWatchKind>.Default.Equals(_newKind, value)) { _newKind = value; OnChanged(nameof(NewKind)); OnChanged(nameof(NewNameWatermark)); } }
+    }
+
+    public string NewNameWatermark => NewKind == ThreatWatchKind.Corporation ? "Corporation name or ticker" : "Character name";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public void Load(IEnumerable<ThreatWatchEntry> entries)
     {
         Entries.Clear();
-        foreach (var e in entries.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var e in entries.OrderBy(e => e.Kind).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
         {
             Entries.Add(new ThreatWatchlistEditorRow
             {
-                Name = e.Name, CharacterId = e.CharacterId, Label = e.Label, Note = e.Note, Mode = e.Mode
+                Name = e.Name, Kind = e.Kind, CharacterId = e.CharacterId, CorporationId = e.CorporationId, Ticker = e.Ticker,
+                Label = e.Label, Note = e.Note, Mode = e.Mode
             });
         }
 
@@ -90,7 +100,7 @@ public sealed class ThreatWatchlistEditor : INotifyPropertyChanged
     {
         var name = NewName.Trim();
         if (name.Length == 0) return;
-        var existing = Entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+        var existing = Entries.FirstOrDefault(e => e.Kind == NewKind && string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             existing.Mode = NewMode;
@@ -98,9 +108,10 @@ public sealed class ThreatWatchlistEditor : INotifyPropertyChanged
         }
         else
         {
-            var row = new ThreatWatchlistEditorRow { Name = name, Label = NewLabel.Trim(), Mode = NewMode };
+            var row = new ThreatWatchlistEditorRow { Name = name, Kind = NewKind, Label = NewLabel.Trim(), Mode = NewMode };
             var index = 0;
-            while (index < Entries.Count && string.Compare(Entries[index].Name, name, StringComparison.OrdinalIgnoreCase) < 0) index++;
+            while (index < Entries.Count && (Entries[index].Kind < NewKind
+                   || (Entries[index].Kind == NewKind && string.Compare(Entries[index].Name, name, StringComparison.OrdinalIgnoreCase) < 0))) index++;
             Entries.Insert(index, row);
         }
 
@@ -117,7 +128,7 @@ public sealed class ThreatWatchlistEditor : INotifyPropertyChanged
 
     public List<ThreatWatchEntry> ToEntries() => Entries.Select(r => new ThreatWatchEntry
     {
-        Name = r.Name, CharacterId = r.CharacterId, Label = r.Label?.Trim() ?? string.Empty, Note = r.Note?.Trim() ?? string.Empty, Mode = r.Mode
+        Name = r.Name, Kind = r.Kind, CharacterId = r.CharacterId, CorporationId = r.CorporationId, Ticker = r.Ticker, Label = r.Label?.Trim() ?? string.Empty, Note = r.Note?.Trim() ?? string.Empty, Mode = r.Mode
     }).ToList();
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
@@ -137,8 +148,18 @@ public sealed class ThreatWatchlistEditorRow : INotifyPropertyChanged
     private ThreatWatchMode _mode;
 
     public required string Name { get; init; }
+    public ThreatWatchKind Kind { get; init; }
     public long? CharacterId { get; init; }
-    public string IdText => CharacterId is { } id ? $"id {id}" : "id not resolved yet";
+    public long? CorporationId { get; init; }
+    public string? Ticker { get; init; }
+    public string KindText => Kind == ThreatWatchKind.Corporation ? "CORP" : "PILOT";
+    public string IdText => Kind switch
+    {
+        ThreatWatchKind.Corporation when CorporationId is { } corp => Ticker is { Length: > 0 } t ? $"[{t}] · id {corp}" : $"id {corp}",
+        ThreatWatchKind.Corporation when Ticker is { Length: > 0 } t => $"ticker [{t}] · matched when a member is seen",
+        ThreatWatchKind.Corporation => "name or ticker, resolving…",
+        _ => CharacterId is { } id ? $"id {id}" : "id not resolved yet"
+    };
     public string Label { get => _label; set { _label = value; Changed(); } }
     public string Note { get => _note; set { _note = value; Changed(); } }
     public ThreatWatchMode Mode { get => _mode; set { _mode = value; Changed(); } }

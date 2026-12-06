@@ -54,6 +54,18 @@ public interface IThreatWatchlist
 
     /// <summary>Records the id seen for a watchlisted name, so killmails (which carry ids) match too.</summary>
     void LearnCharacterId(string name, long characterId);
+
+    /// <summary>Corporation entry matching the id, or its ticker once that corp's ticker is known.</summary>
+    ThreatWatchEntry? FindCorporation(long? corporationId) => null;
+}
+
+/// <summary>Public corporation lookups (name → id, id → ticker) for the corporation watchlist.</summary>
+public interface IEveCorporationResolver
+{
+    Task<long?> ResolveIdByNameAsync(string corporationName, CancellationToken cancellationToken = default);
+    Task<string?> GetTickerAsync(long corporationId, CancellationToken cancellationToken = default);
+    /// <summary>The ticker if it was already looked up; never blocks.</summary>
+    string? GetCachedTicker(long corporationId);
 }
 
 public interface IHostileTracker

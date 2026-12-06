@@ -377,7 +377,7 @@ public static class ThreatScoreCalculator
             }
         }
 
-        if (situation.Watch is { } watch && score < WatchlistFloor)
+        if (situation.Watch is { Kind: ThreatWatchKind.Pilot } watch && score < WatchlistFloor)
         {
             score = WatchlistFloor;
             now.Add(string.IsNullOrWhiteSpace(watch.Label) ? "raised: on your watchlist" : $"raised: watchlist ({watch.Label})");

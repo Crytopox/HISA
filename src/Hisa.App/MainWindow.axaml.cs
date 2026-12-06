@@ -796,7 +796,7 @@ public partial class MainWindow : Window
             };
         }
 
-        if (source.EventType == AlertEventType.ThreatSighting)
+        if (source.EventType is AlertEventType.ThreatSighting or AlertEventType.ThreatScore)
         {
             var accent = source.ThreatLevel switch
             {

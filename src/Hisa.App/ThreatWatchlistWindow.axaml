@@ -19,13 +19,14 @@
   </Window.Styles>
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12" RowSpacing="8">
     <TextBlock Grid.Row="0" Classes="hint"
-               Text="Priority pilots (known FCs, droppers, anyone you care about) always show as at least High threat with a ★, are recorded from any killmail, and trigger the 'Threat sighting' alert rule. Ignored names are never profiled or scored: use it for common words that happen to be character names, or friendlies." />
+               Text="Priority pilots (known FCs, droppers, anyone you care about) always show as at least High threat with a ★, are recorded from any killmail, and trigger the 'Watchlist pilot / corp seen' alert. Priority corporations (full name or ticker) mark every member with a ★ and alert too, without raising their score. Ignored pilots or corporations are never profiled or scored: use it for friendlies, or common words that happen to be character names." />
 
-    <Grid Grid.Row="1" ColumnDefinitions="2*,1.4*,Auto,Auto" ColumnSpacing="6">
-      <TextBox x:Name="NewNameBox" Watermark="Character name" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
-      <TextBox Grid.Column="1" Watermark="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
-      <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding NewMode}" MinWidth="96" FontSize="11" />
-      <Button Grid.Column="3" Content="Add" Click="OnAddClicked" IsDefault="False" />
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,2*,1.4*,Auto,Auto" ColumnSpacing="6">
+      <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Kinds}" SelectedItem="{Binding NewKind}" MinWidth="100" FontSize="11" />
+      <TextBox Grid.Column="1" x:Name="NewNameBox" Watermark="{Binding NewNameWatermark}" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
+      <TextBox Grid.Column="2" Watermark="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
+      <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding NewMode}" MinWidth="96" FontSize="11" />
+      <Button Grid.Column="4" Content="Add" Click="OnAddClicked" IsDefault="False" />
     </Grid>
 
     <Border Grid.Row="2" BorderBrush="#263346" BorderThickness="1" CornerRadius="4">
@@ -38,7 +39,10 @@
                   <Grid ColumnDefinitions="Auto,1.6*,1.2*,2*,Auto" ColumnSpacing="6">
                     <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding Mode}" MinWidth="92" FontSize="11" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" Foreground="#E1EBF7" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+                        <Run Text="{Binding KindText}" Foreground="#7FA3CA" FontSize="9" FontWeight="SemiBold" />
+                        <Run Text="{Binding Name}" Foreground="#E1EBF7" FontWeight="SemiBold" />
+                      </TextBlock>
                       <TextBlock Text="{Binding IdText}" Foreground="#6F84A1" FontSize="9" />
                     </StackPanel>
                     <TextBox Grid.Column="2" Watermark="Label" Text="{Binding Label}" />
@@ -51,7 +55,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
-        <TextBlock Text="No pilots yet. Add a name above, or right-click a pilot in the Threat Tracker." Classes="hint"
+        <TextBlock Text="Nothing yet. Add a pilot or corporation above, or right-click a pilot in the Threat Tracker." Classes="hint"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" IsVisible="{Binding IsEmpty}" />
       </Grid>
     </Border>

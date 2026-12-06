@@ -165,7 +165,7 @@ public sealed class ThreatTrackerTests
 
         Assert.Equal("Fleets 2", vm.GroupsTabText);
         var group = vm.Groups.Single(g => g.IsGroup);
-        Assert.Equal("~2 now · 1 lost", group.SizeText);
+        Assert.Equal("· 1 lost", group.SizeText);
         Assert.Contains("known 3 · active 2 · lost 1", group.RosterText, StringComparison.Ordinal);
         Assert.Contains("3 = 2 known + 1 new", group.RosterMailText, StringComparison.Ordinal);
         Assert.Equal("Charlie", Assert.Single(group.LostChips).Name);
@@ -228,5 +228,24 @@ public sealed class ThreatTrackerTests
 
         var limited = MainWindowViewModel.BreadthFirstJumps(adjacency, [1], maxDepth: 2);
         Assert.False(limited.ContainsKey(4));
+    }
+
+    [Fact]
+    public void WatchlistEditor_AddsACorporation_SeparateFromAPilotOfTheSameName()
+    {
+        var editor = new ThreatWatchlistEditor();
+        editor.NewName = "Echo";
+        editor.AddNew();
+        editor.NewKind = ThreatWatchKind.Corporation;
+        Assert.Equal("Corporation name or ticker", editor.NewNameWatermark);
+        editor.NewName = "ECHO";
+        editor.NewLabel = "droppers";
+        editor.AddNew();
+
+        var entries = editor.ToEntries();
+        Assert.Equal(2, entries.Count);
+        var corp = Assert.Single(entries, e => e.Kind == ThreatWatchKind.Corporation);
+        Assert.Equal("droppers", corp.Label);
+        Assert.Equal("CORP", editor.Entries.Single(e => e.Kind == ThreatWatchKind.Corporation).KindText);
     }
 }

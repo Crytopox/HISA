@@ -428,8 +428,14 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public long LastSystemId => _hostile?.LastSighting.SystemId ?? 0;
     public DateTime LastSeenUtc => _hostile?.LastSighting.TimestampUtc ?? DateTime.MinValue;
     public ThreatWatchEntry? Watch => _hostile?.Watch;
-    public bool IsWatchlisted => _hostile?.Watch is not null;
-    public string WatchText => _hostile?.Watch is { } w ? (w.Label.Length > 0 ? $"★ {w.Label}" : "★") : string.Empty;
+    /// <summary>The pilot has their own watchlist entry (a corporation entry is edited in the watchlist window).</summary>
+    public bool IsWatchlisted => _hostile?.Watch is { Kind: ThreatWatchKind.Pilot };
+    public string WatchText => _hostile?.Watch switch
+    {
+        { Kind: ThreatWatchKind.Corporation } c => $"★ [{c.Ticker ?? c.Name}]{(c.Label.Length > 0 ? $" {c.Label}" : string.Empty)}",
+        { } w => w.Label.Length > 0 ? $"★ {w.Label}" : "★",
+        _ => string.Empty
+    };
     public string JumpTooltip => $"Show {LastSystemName} on the map{(Jumps is { } j ? $" · {j}j" : "")}";
     public string CynoText => _hostile?.CynoSuspect is { } s
         ? $"{(s.Strength == CynoSuspicionStrength.Strong ? "Likely" : "Possible")} cyno for {s.LinkedTo}: {string.Join("; ", s.Evidence)}"
@@ -446,8 +452,8 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     }
 
     public bool HasSection => _sectionTitle.Length > 0;
-    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(2).ToList();
-    public string MoreTagsText => Tags.Count > 2 ? $"+{Tags.Count - 2}" : string.Empty;
+    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();
+    public string MoreTagsText => Tags.Count > 3 ? $"+{Tags.Count - 3}" : string.Empty;
     public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
     public IReadOnlyList<string> NowReasons { get; private set; } = [];
     public IReadOnlyList<string> KillboardReasons { get; private set; } = [];
@@ -745,13 +751,11 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public string ScoreText => _group is null || _group.Level == ThreatLevel.Unknown ? "…" : Score.ToString(CultureInfo.InvariantCulture);
     public IBrush ScoreBrush => new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown));
     public string SizeText => _group is null || _group.IsSolo ? string.Empty
-        : _group.Roster is { Lost: > 0 } r
-            ? $"~{_group.ActiveSize} now · {r.Lost} lost"
-            : $"~{_group.ActiveSize} now";
+        : _group.Roster is { Lost: > 0 } r ? $"· {r.Lost} lost" : string.Empty;
     public string CohesionText => _group is null ? string.Empty
         : $"{_group.ActiveMembers.Count} tracked · cohesion {_group.Cohesion:0.#}";
-    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(2).ToList();
-    public string MoreTagsText => Tags.Count > 2 ? $"+{Tags.Count - 2}" : string.Empty;
+    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();
+    public string MoreTagsText => Tags.Count > 3 ? $"+{Tags.Count - 3}" : string.Empty;
     public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
     public IReadOnlyList<ThreatMemberChip> MemberChips { get; private set; } = [];
     public void FocusMember(string name) => _owner.FocusPilot(name);
