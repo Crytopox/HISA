@@ -19,6 +19,47 @@ public partial class PreferencesWindow : Window
 
     private bool _formattingZkillMinimumValue;
 
+    private static readonly Dictionary<string, (string Title, string Subtitle)> PageInfo = new()
+    {
+        ["General"] = ("General", "How HISA behaves when windows close, and how the map window is laid out."),
+        ["MapDisplay"] = ("Map display", "What systems and links look like on the map."),
+        ["Overlays"] = ("Overlays", "Extra layers drawn on top of the map: wormholes, incursions, sov campaigns and Ansiblex links."),
+        ["Intel"] = ("Intel and kills", "Threat profiling of reported pilots and which zKillmails are shown."),
+        ["Logs"] = ("Logs and mining", "Where HISA reads EVE logs from, and optional mining tracking."),
+    };
+
+    private void OnNavClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string page })
+        {
+            ShowPage(page);
+        }
+    }
+
+    private void ShowPage(string page)
+    {
+        GeneralPage.IsVisible = page == "General";
+        MapDisplayPage.IsVisible = page == "MapDisplay";
+        OverlaysPage.IsVisible = page == "Overlays";
+        IntelPage.IsVisible = page == "Intel";
+        LogsPage.IsVisible = page == "Logs";
+
+        foreach (var nav in new[] { NavGeneral, NavMapDisplay, NavOverlays, NavIntel, NavLogs })
+        {
+            nav.Classes.Set("active", Equals(nav.Tag, page));
+        }
+
+        if (PageInfo.TryGetValue(page, out var info))
+        {
+            PageTitle.Text = info.Title;
+            PageSubtitle.Text = info.Subtitle;
+        }
+
+        PageScroller.Offset = default;
+    }
+
+    private void OnCloseClicked(object? sender, RoutedEventArgs e) => Close();
+
     private void OnZkillMinimumValueChanged(object? sender, TextChangedEventArgs e)
     {
         if (_formattingZkillMinimumValue || sender is not TextBox box || DataContext is not MainWindowViewModel vm)

@@ -341,17 +341,20 @@
             <Button Classes="top-toolbar-action" Content="Settings">
               <Button.Flyout>
                 <MenuFlyout>
-                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Preferences" Click="OnOpenPreferencesClicked" />
-                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
-                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
-                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
-                  <MenuItem Header="Alerts Settings" Click="OnOpenAlertsSettingsClicked" />
-                  <MenuItem Header="Alert Popup Settings" Click="OnOpenAlertPopupSettingsClicked" />
                   <MenuItem Header="Characters" Click="OnOpenCharactersClicked" />
+                  <Separator />
+                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
+                  <MenuItem Header="Alert Rules" Click="OnOpenAlertsSettingsClicked" />
+                  <MenuItem Header="Alert Popups" Click="OnOpenAlertPopupSettingsClicked" />
+                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
+                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
+                  <Separator />
                   <MenuItem Header="SOV Upgrades" Click="OnOpenSovUpgradesClicked" />
                   <MenuItem Header="Ansiblex Network" Click="OnOpenAnsiblexNetworkClicked" />
                   <MenuItem Header="Pharolux Cyno Beacons" Click="OnOpenPharoluxCynoBeaconsClicked" />
+                  <Separator />
+                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Debug Window" Click="OnOpenDebugConsoleClicked" />
                   <Separator />
                   <MenuItem Header="About HISA" Click="OnOpenAboutClicked" />
@@ -380,17 +383,20 @@
 				  <MenuItem Header="Jump Route Optimizer" Click="OnOpenJumpRouteOptimizerClicked" />
                 </MenuItem>
                 <MenuItem Header="Settings">
-                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Preferences" Click="OnOpenPreferencesClicked" />
-                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
-                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
-                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
-                  <MenuItem Header="Alerts Settings" Click="OnOpenAlertsSettingsClicked" />
-                  <MenuItem Header="Alert Popup Settings" Click="OnOpenAlertPopupSettingsClicked" />
                   <MenuItem Header="Characters" Click="OnOpenCharactersClicked" />
+                  <Separator />
+                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
+                  <MenuItem Header="Alert Rules" Click="OnOpenAlertsSettingsClicked" />
+                  <MenuItem Header="Alert Popups" Click="OnOpenAlertPopupSettingsClicked" />
+                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
+                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
+                  <Separator />
                   <MenuItem Header="SOV Upgrades" Click="OnOpenSovUpgradesClicked" />
                   <MenuItem Header="Ansiblex Network" Click="OnOpenAnsiblexNetworkClicked" />
                   <MenuItem Header="Pharolux Cyno Beacons" Click="OnOpenPharoluxCynoBeaconsClicked" />
+                  <Separator />
+                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Debug Window" Click="OnOpenDebugConsoleClicked" />
                   <Separator />
                   <MenuItem Header="About HISA" Click="OnOpenAboutClicked" />

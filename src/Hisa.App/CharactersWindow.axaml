@@ -3,83 +3,111 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:Hisa.App"
-        mc:Ignorable="d" d:DesignWidth="760" d:DesignHeight="560"
+        mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="620"
         x:Class="Hisa.App.CharactersWindow"
         x:DataType="vm:MainWindowViewModel"
+        Classes="settings"
         Title="Characters"
-        SizeToContent="Width"
-        MinWidth="700"
-        MaxWidth="980"
-        Background="#0D131D">
-  <Border Margin="12" Padding="12" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
-    <Grid RowDefinitions="Auto,*" RowSpacing="10">
-      <StackPanel Grid.Row="0" Spacing="4">
-        <TextBlock Text="Character Tracking" FontSize="16" FontWeight="SemiBold" Foreground="#D8E5F8" />
-        <TextBlock Text="Drag enabled cards to set marker priority. Disabled cards are ignored for map tracking."
-                   Foreground="#8A96A8"
-                   TextWrapping="Wrap" />
+        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Width="720" Height="640"
+        MinWidth="580" MinHeight="420"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="Border.character">
+      <Setter Property="Background" Value="#101826" />
+      <Setter Property="BorderBrush" Value="#243247" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="Border.portrait">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Background" Value="#0B111A" />
+      <Setter Property="BorderBrush" Value="#2B3C55" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.group">
+      <Setter Property="Background" Value="#0F1724" />
+      <Setter Property="BorderBrush" Value="#243247" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="10,8,10,4" />
+    </Style>
+    <Style Selector="Border.drag-handle">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="7,3" />
+      <Setter Property="Cursor" Value="SizeAll" />
+    </Style>
+    <Style Selector="Border.drag-handle:pointerover">
+      <Setter Property="Background" Value="#22344B" />
+    </Style>
+  </Window.Styles>
+
+  <Border Classes="shell">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="title" Text="Characters" />
+        <TextBlock Classes="subtitle" Text="Drag enabled characters (or use the arrows) to set marker priority. Disabled characters are ignored for map tracking." />
       </StackPanel>
 
       <ScrollViewer x:Name="CharacterCardsScrollViewer"
                     Grid.Row="1"
+                    Padding="0,0,6,0"
                     VerticalScrollBarVisibility="Auto"
                     DragDrop.AllowDrop="True"
                     DragDrop.DragOver="OnCharactersScrollDragOver"
                     DragDrop.DragLeave="OnCharactersScrollDragLeave"
                     DragDrop.Drop="OnCharactersScrollDrop">
         <StackPanel Spacing="10">
-          <Border Background="#0F1724" BorderBrush="#243247" BorderThickness="1" CornerRadius="8" Padding="8">
+          <!-- Enabled -->
+          <Border Classes="group">
             <StackPanel Spacing="8">
-              <TextBlock Text="{Binding EnabledCharacterTrackingCards.Count, StringFormat=Enabled ({0})}" Foreground="#C9D9EE" FontWeight="SemiBold" />
+              <TextBlock Classes="caption" Text="{Binding EnabledCharacterTrackingCards.Count, StringFormat=ENABLED · {0}}" />
               <ItemsControl ItemsSource="{Binding EnabledCharacterTrackingCards}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Background="#101826"
-                            BorderBrush="#2A3A51"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Margin="0,0,0,8"
-                            Padding="8"
+                    <Border Classes="character"
                             DragDrop.AllowDrop="True"
                             DragDrop.DragOver="OnEnabledCharacterCardDragOver"
                             DragDrop.Drop="OnEnabledCharacterCardDrop">
                       <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
-                        <StackPanel Spacing="4" VerticalAlignment="Center">
-                          <Border Background="#1B2737" BorderBrush="#2B3C55" BorderThickness="1" CornerRadius="4" Padding="5,4"
+                        <StackPanel VerticalAlignment="Center" Spacing="0">
+                          <Button Classes="icon-small" Content="▲" ToolTip.Tip="Move up" Click="OnMoveCharacterUpClicked" />
+                          <Border Classes="drag-handle" ToolTip.Tip="Drag to reorder"
                                   PointerPressed="OnDragEnabledCharacterPointerPressed" Tag="{Binding CharacterId}">
-                            <UniformGrid Rows="3" Columns="2" Width="10" Height="14">
-                              <Ellipse Fill="#C9D9EE" Width="2.2" Height="2.2" />
-                              <Ellipse Fill="#C9D9EE" Width="2.2" Height="2.2" />
-                              <Ellipse Fill="#C9D9EE" Width="2.2" Height="2.2" />
-                              <Ellipse Fill="#C9D9EE" Width="2.2" Height="2.2" />
-                              <Ellipse Fill="#C9D9EE" Width="2.2" Height="2.2" />
-                              <Ellipse Fill="#C9D9EE" Width="2.2" Height="2.2" />
+                            <UniformGrid Rows="3" Columns="2" Width="10" Height="12">
+                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
                             </UniformGrid>
                           </Border>
-                          <Button Width="24" Height="20" FontSize="10" Padding="0" Click="OnMoveCharacterUpClicked">
-                            <TextBlock Text="^" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Button>
-                          <Button Width="24" Height="20" FontSize="10" Padding="0" Click="OnMoveCharacterDownClicked">
-                            <TextBlock Text="v" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Button>
+                          <Button Classes="icon-small" Content="▼" ToolTip.Tip="Move down" Click="OnMoveCharacterDownClicked" />
                         </StackPanel>
 
-                        <Border Grid.Column="1" Width="56" Height="56" Background="#0B111A" CornerRadius="6" BorderBrush="#2B3C55" BorderThickness="1">
+                        <Border Grid.Column="1" Classes="portrait" VerticalAlignment="Center">
                           <Image Source="{Binding DisplayPortrait}" Stretch="UniformToFill" />
                         </Border>
 
-                        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="#D8E5F8" />
-                            <TextBlock Text="{Binding CharacterId}" Foreground="#6E7D94" />
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#D8E5F8" />
+                            <TextBlock Text="{Binding CharacterId}" Classes="label" Foreground="#6E7D94" VerticalAlignment="Center" />
                           </StackPanel>
-                          <TextBlock Text="{Binding LastLocation, StringFormat=Last: {0}}" Foreground="#A9BDD7" />
-                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated: {0}}" Foreground="#7F93AA" />
+                          <TextBlock Text="{Binding LastLocation, StringFormat=Last seen in {0}}" Foreground="#A9BDD7" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0}}" Classes="label" Foreground="#7F93AA" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                          <Border Background="#1B2737" BorderBrush="#2B3C55" BorderThickness="1" CornerRadius="4" Padding="6,2">
-                            <TextBlock Text="{Binding Priority, StringFormat=# {0}}" Foreground="#C9D9EE" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                          <Border Classes="pill" ToolTip.Tip="Marker priority">
+                            <TextBlock Text="{Binding Priority, StringFormat=#{0}}" Classes="label" Foreground="#C9D9EE" FontWeight="SemiBold" />
                           </Border>
                           <CheckBox Content="Enabled"
                                     IsChecked="{Binding IsEnabled}"
@@ -94,36 +122,32 @@
             </StackPanel>
           </Border>
 
-          <Border Background="#0F1724" BorderBrush="#243247" BorderThickness="1" CornerRadius="8" Padding="8">
+          <!-- Disabled -->
+          <Border Classes="group">
             <StackPanel Spacing="8">
-              <TextBlock Text="{Binding DisabledCharacterTrackingCards.Count, StringFormat=Disabled ({0})}" Foreground="#C9D9EE" FontWeight="SemiBold" />
+              <TextBlock Classes="caption" Text="{Binding DisabledCharacterTrackingCards.Count, StringFormat=DISABLED · {0}}" />
               <ItemsControl ItemsSource="{Binding DisabledCharacterTrackingCards}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Background="#101826" BorderBrush="#2A3A51" BorderThickness="1" CornerRadius="8" Margin="0,0,0,8" Padding="8">
+                    <Border Classes="character">
                       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <Border Width="56" Height="56" Background="#0B111A" CornerRadius="6" BorderBrush="#2B3C55" BorderThickness="1">
+                        <Border Classes="portrait" Opacity="0.6">
                           <Image Source="{Binding DisplayPortrait}" Stretch="UniformToFill" />
                         </Border>
 
-                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="#D8E5F8" />
-                            <TextBlock Text="{Binding CharacterId}" Foreground="#6E7D94" />
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Opacity="0.75">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#D8E5F8" />
+                            <TextBlock Text="{Binding CharacterId}" Classes="label" Foreground="#6E7D94" VerticalAlignment="Center" />
                           </StackPanel>
-                          <TextBlock Text="{Binding LastLocation, StringFormat=Last: {0}}" Foreground="#A9BDD7" />
-                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated: {0}}" Foreground="#7F93AA" />
+                          <TextBlock Text="{Binding LastLocation, StringFormat=Last seen in {0}}" Foreground="#A9BDD7" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0}}" Classes="label" Foreground="#7F93AA" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                          <Border Background="#1B2737" BorderBrush="#2B3C55" BorderThickness="1" CornerRadius="4" Padding="6,2">
-                            <TextBlock Text="{Binding Priority, StringFormat=# {0}}" Foreground="#C9D9EE" />
-                          </Border>
-                          <CheckBox Content="Enabled"
-                                    IsChecked="{Binding IsEnabled}"
-                                    Checked="OnCharacterEnabledChanged"
-                                    Unchecked="OnCharacterEnabledChanged" />
-                        </StackPanel>
+                        <CheckBox Grid.Column="2" Content="Enabled" VerticalAlignment="Center"
+                                  IsChecked="{Binding IsEnabled}"
+                                  Checked="OnCharacterEnabledChanged"
+                                  Unchecked="OnCharacterEnabledChanged" />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -133,6 +157,11 @@
           </Border>
         </StackPanel>
       </ScrollViewer>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Classes="status" Text="Changes apply immediately." />
+        <Button Grid.Column="1" Classes="footer" Content="Close" Click="OnCloseClicked" />
+      </Grid>
     </Grid>
   </Border>
 </Window>

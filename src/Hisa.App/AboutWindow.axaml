@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Hisa.App.AboutWindow"
+        Classes="settings"
         Title="About HISA"
         Icon="avares://HISA/Assets/HISA-Logo.ico"
         Width="680"
@@ -152,8 +153,8 @@
         </StackPanel>
       </Border>
 
-      <Button Content="Close"
-              MinWidth="92"
+      <Button Classes="footer"
+              Content="Close"
               HorizontalAlignment="Right"
               Click="OnCloseClicked" />
     </StackPanel>

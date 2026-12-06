@@ -99,7 +99,7 @@ public partial class AlertPopupSettingsWindow : Window
 
     private void ApplyPlacementModeUiState()
     {
-        PlacementToggleButton.Content = _placementModeActive ? "Stop Placement" : "Start Placement";
+        PlacementToggleButton.Content = _placementModeActive ? "Stop placement" : "Start placement";
         PlacementStatusTextBlock.Text = _placementModeActive ? "Placement mode: On" : "Placement mode: Off";
     }
 }

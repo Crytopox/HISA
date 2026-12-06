@@ -1,0 +1,292 @@
+<!--
+  Shared look for the Settings menu windows.
+  A window opts in with Classes="settings"; every rule here is scoped to such windows,
+  so the main window, Jabber windows and overlays are untouched.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <SolidColorBrush x:Key="Settings.WindowBg">#0D131D</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Surface">#121A26</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Card">#101826</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Inset">#0D1420</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Border">#263244</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.CardBorder">#243247</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.TextPrimary">#D8E5F8</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.TextTitle">#C9D9EE</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.TextHint">#8A96A8</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.TextLabel">#6E829C</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Accent">#24476E</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.AccentHover">#2E5A88</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.AccentText">#5EB8E8</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Danger">#5C2830</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.DangerHover">#7A2E36</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Success">#7FD1A8</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.Error">#FF8F8F</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.ButtonBg">#1A2638</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.ButtonHover">#22344B</SolidColorBrush>
+    <SolidColorBrush x:Key="Settings.ListBg">#0D1420</SolidColorBrush>
+  </Styles.Resources>
+
+  <!-- Window -->
+  <Style Selector=":is(Window).settings">
+    <Setter Property="Background" Value="{StaticResource Settings.WindowBg}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- Containers -->
+  <Style Selector=":is(Window).settings Border.shell">
+    <Setter Property="Margin" Value="12" />
+    <Setter Property="Padding" Value="14" />
+    <Setter Property="Background" Value="{StaticResource Settings.Surface}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Settings.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.card">
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Background" Value="{StaticResource Settings.Card}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Settings.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.card-inset">
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Background" Value="{StaticResource Settings.Inset}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Settings.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.sidebar">
+    <Setter Property="Padding" Value="8" />
+    <Setter Property="Background" Value="{StaticResource Settings.Card}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Settings.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{StaticResource Settings.CardBorder}" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.chip">
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="Background" Value="#16243A" />
+    <Setter Property="BorderBrush" Value="#2B3C55" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.pill">
+    <Setter Property="Padding" Value="7,1" />
+    <Setter Property="Background" Value="#16243A" />
+    <Setter Property="BorderBrush" Value="#2B3C55" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Text -->
+  <Style Selector=":is(Window).settings TextBlock.title">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextPrimary}" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.subtitle">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextHint}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.card-title">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextTitle}" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.label">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextHint}" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.hint">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextHint}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <!-- Hint sitting directly under a CheckBox, aligned with the checkbox label -->
+  <Style Selector=":is(Window).settings TextBlock.check-hint">
+    <Setter Property="Margin" Value="28,-4,0,4" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.value">
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextPrimary}" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.caption">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextLabel}" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.status">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextHint}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.status.ok">
+    <Setter Property="Foreground" Value="{StaticResource Settings.Success}" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBlock.status.error, :is(Window).settings TextBlock.error">
+    <Setter Property="Foreground" Value="{StaticResource Settings.Error}" />
+  </Style>
+
+  <!-- Buttons -->
+  <Style Selector=":is(Window).settings Button">
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{StaticResource Settings.ButtonBg}" />
+    <Setter Property="Foreground" Value="#C4D5EA" />
+    <Setter Property="BorderBrush" Value="#2B3C55" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector=":is(Window).settings Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Settings.ButtonHover}" />
+    <Setter Property="BorderBrush" Value="#3A5070" />
+    <Setter Property="Foreground" Value="#E8F0FA" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.primary">
+    <Setter Property="Background" Value="{StaticResource Settings.Accent}" />
+    <Setter Property="BorderBrush" Value="#35618F" />
+    <Setter Property="Foreground" Value="#EAF2FF" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Settings.AccentHover}" />
+    <Setter Property="BorderBrush" Value="#4475A8" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.danger">
+    <Setter Property="Background" Value="{StaticResource Settings.Danger}" />
+    <Setter Property="BorderBrush" Value="#7A3A44" />
+    <Setter Property="Foreground" Value="#F3D6D9" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Settings.DangerHover}" />
+    <Setter Property="BorderBrush" Value="#9A4652" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.footer">
+    <Setter Property="MinWidth" Value="84" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.icon-small">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="#9FB3CC" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.nav">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="#B4C4D9" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.nav.active">
+    <Setter Property="Background" Value="#203650" />
+    <Setter Property="Foreground" Value="#EAF2FF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector=":is(Window).settings Button.nav.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#26405E" />
+  </Style>
+
+  <!-- Inputs: compact, consistent heights -->
+  <Style Selector=":is(Window).settings TextBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector=":is(Window).settings TextBox.multiline">
+    <Setter Property="AcceptsReturn" Value="True" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+  </Style>
+  <Style Selector=":is(Window).settings ComboBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector=":is(Window).settings NumericUpDown">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector=":is(Window).settings CheckBox">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{StaticResource Settings.TextPrimary}" />
+  </Style>
+  <Style Selector=":is(Window).settings CheckBox.sub">
+    <Setter Property="Margin" Value="22,0,0,0" />
+  </Style>
+
+  <!-- Lists -->
+  <Style Selector=":is(Window).settings ListBox.list">
+    <Setter Property="Background" Value="{StaticResource Settings.ListBg}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Settings.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector=":is(Window).settings ListBox.list ListBoxItem">
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector=":is(Window).settings ListBox.list ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#152131" />
+  </Style>
+  <Style Selector=":is(Window).settings ListBox.list ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="#203650" />
+  </Style>
+  <Style Selector=":is(Window).settings ListBox.list ListBoxItem:selected:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#26405E" />
+  </Style>
+  <Style Selector=":is(Window).settings ListBox.table ListBoxItem">
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <!-- Slim scrollbar, same as the Threat Tracker panel -->
+  <Style Selector=":is(Window).settings ScrollBar:vertical">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="MinWidth" Value="8" />
+    <Setter Property="AllowAutoHide" Value="False" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent" UseLayoutRounding="False">
+          <Track Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                 Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"
+                 Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+            <Thumb Classes="settings-slim" />
+          </Track>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Thumb.settings-slim">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="#2C3E55" CornerRadius="3" Margin="1,0" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Thumb.settings-slim:pointerover /template/ Border">
+    <Setter Property="Background" Value="#46607F" />
+  </Style>
+</Styles>

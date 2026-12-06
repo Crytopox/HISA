@@ -4,7 +4,8 @@
         x:Class="Hisa.App.ThreatWatchlistWindow"
         x:DataType="vm:ThreatWatchlistEditor"
         Title="Threat watchlist" Width="560" Height="520" MinWidth="420" MinHeight="300"
-        WindowStartupLocation="CenterOwner" Background="#101722">
+        Classes="settings" Icon="avares://HISA/Assets/HISA-Logo.ico"
+        WindowStartupLocation="CenterOwner">
   <Window.Styles>
     <Style Selector="TextBox">
       <Setter Property="FontSize" Value="11" />
@@ -17,7 +18,8 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12" RowSpacing="8">
+  <Border Classes="shell">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
     <TextBlock Grid.Row="0" Classes="hint"
                Text="Priority pilots (known FCs, droppers, anyone you care about) always show as at least High threat with a ★, are recorded from any killmail, and trigger the 'Watchlist pilot / corp seen' alert. Priority corporations (full name or ticker) mark every member with a ★ and alert too, without raising their score. Ignored pilots or corporations are never profiled or scored: use it for friendlies, or common words that happen to be character names." />
 
@@ -26,10 +28,10 @@
       <TextBox Grid.Column="1" x:Name="NewNameBox" Watermark="{Binding NewNameWatermark}" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
       <TextBox Grid.Column="2" Watermark="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
       <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding NewMode}" MinWidth="96" FontSize="11" />
-      <Button Grid.Column="4" Content="Add" Click="OnAddClicked" IsDefault="False" />
+      <Button Grid.Column="4" Classes="primary" Content="Add" MinHeight="24" Padding="12,2" Click="OnAddClicked" IsDefault="False" />
     </Grid>
 
-    <Border Grid.Row="2" BorderBrush="#263346" BorderThickness="1" CornerRadius="4">
+    <Border Grid.Row="2" Background="#0D1420" BorderBrush="#243247" BorderThickness="1" CornerRadius="4">
       <Grid>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding Entries}">
@@ -47,7 +49,7 @@
                     </StackPanel>
                     <TextBox Grid.Column="2" Watermark="Label" Text="{Binding Label}" />
                     <TextBox Grid.Column="3" Watermark="Note" Text="{Binding Note}" />
-                    <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" Background="Transparent" Foreground="#C98A8A"
+                    <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" MinHeight="24" Background="Transparent" BorderThickness="0" Foreground="#C98A8A"
                             Click="OnRemoveClicked" ToolTip.Tip="Remove" />
                   </Grid>
                 </Border>
@@ -61,8 +63,9 @@
     </Border>
 
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Cancel" Click="OnCancelClicked" />
-      <Button Content="Save" Click="OnSaveClicked" Background="#24476E" Foreground="#E1EBF7" />
+      <Button Classes="footer" Content="Cancel" Click="OnCancelClicked" />
+      <Button Classes="primary footer" Content="Save" Click="OnSaveClicked" />
     </StackPanel>
   </Grid>
+  </Border>
 </Window>

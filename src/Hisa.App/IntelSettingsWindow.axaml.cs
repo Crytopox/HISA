@@ -50,6 +50,8 @@ public partial class IntelSettingsWindow : Window
         await vm.ClearIntelAndKillmailHistoryAsync();
     }
 
+    private void OnCloseClicked(object? sender, RoutedEventArgs e) => Close();
+
     private async Task ShowTemporarySaveFeedbackAsync(string text, IBrush brush, TimeSpan duration)
     {
         var version = ++_saveFeedbackVersion;
