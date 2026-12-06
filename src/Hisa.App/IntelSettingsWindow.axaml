@@ -3,75 +3,95 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:Hisa.App"
-        mc:Ignorable="d" d:DesignWidth="430" d:DesignHeight="460"
+        mc:Ignorable="d" d:DesignWidth="520" d:DesignHeight="640"
         x:Class="Hisa.App.IntelSettingsWindow"
         x:DataType="vm:MainWindowViewModel"
+        Classes="settings"
         Title="Intel Settings"
-        Width="430"
-        MinWidth="420"
-        MaxHeight="850"
-        SizeToContent="Height"
-        Background="#0D131D">
-  <Border Margin="10" Padding="10" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="8">
-        <TextBlock Text="Intel Chat Settings" FontSize="14" FontWeight="SemiBold" Foreground="#D8E5F8" />
-        <Border Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
-            <CheckBox Grid.Row="0" Grid.ColumnSpan="2" IsChecked="{Binding IntelEnabled}" Content="Enable intel chat parsing" />
-            <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Foreground="#8A96A8" Text="System expiry (min)" />
-            <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="180" Increment="1" FormatString="N0" Value="{Binding IntelSystemExpiryMinutes}" Width="128" HorizontalAlignment="Left" />
-            <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Foreground="#8A96A8" Text="List expiry (min)" />
-            <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="1" Maximum="240" Increment="1" FormatString="N0" Value="{Binding IntelListExpiryMinutes}" Width="128" HorizontalAlignment="Left" />
-          </Grid>
-        </Border>
-
-        <Border Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
-            <CheckBox Grid.Row="0" Grid.ColumnSpan="2" IsChecked="{Binding MapReportPopupsEnabled}"
-                      Content="Show new-report map popups" />
-            <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Margin="16,0,0,0" Content="Show killmails"
-                      IsChecked="{Binding MapReportPopupsShowKillmails}" IsEnabled="{Binding MapReportPopupsEnabled}" />
-            <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Margin="16,0,0,0" Content="Show in Universe mode"
-                      IsChecked="{Binding MapReportPopupsShowInUniverse}" IsEnabled="{Binding MapReportPopupsEnabled}" />
-            <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Foreground="#8A96A8" Text="Popup duration (seconds)" />
-            <NumericUpDown Grid.Row="3" Grid.Column="1" Minimum="1" Maximum="60" Increment="1" FormatString="N0"
-                           Value="{Binding MapReportPopupSeconds}" IsEnabled="{Binding MapReportPopupsEnabled}"
-                           Width="100" HorizontalAlignment="Left" />
-          </Grid>
-        </Border>
-
-        <Border Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Included Channels" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <TextBlock Text="Only these channels are read. Leave empty to read all intel channels." Foreground="#8A96A8" FontSize="11" TextWrapping="Wrap" />
-            <TextBox Text="{Binding IntelIncludeChannelsText, Mode=TwoWay}"
-                     AcceptsReturn="True"
-                     Height="120"
-                     Watermark="fareast.imperium&#10;delve.imperium" />
-          </StackPanel>
-        </Border>
-
-        <Border Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Notification exclusions" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <TextBlock Text="One word or phrase per line. Whole-word matching ignores case. Matches suppress alert popups, sounds and map popups; messages remain in history and map state."
-                       Foreground="#8A96A8" FontSize="11" TextWrapping="Wrap" />
-            <TextBox Text="{Binding IntelNotificationExclusionsText, Mode=TwoWay}" AcceptsReturn="True" Height="90"
-                     Watermark="clear&#10;clr&#10;status" />
-          </StackPanel>
-        </Border>
-
-        <WrapPanel Orientation="Horizontal">
-          <Button Content="Clear Intel + zKillmails" MinWidth="160" Click="OnClearIntelHistoryClicked" />
-          <Button Content="Save" MinWidth="90" Click="OnSaveIntelSettingsClicked" />
-          <TextBlock x:Name="SaveFeedbackText"
-                     Text="Changes apply immediately."
-                     Foreground="#8A96A8"
-                     VerticalAlignment="Center" />
-        </WrapPanel>
+        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Width="520" Height="680"
+        MinWidth="460" MinHeight="420"
+        WindowStartupLocation="CenterScreen">
+  <Border Classes="shell">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="title" Text="Intel settings" />
+        <TextBlock Classes="subtitle" Text="How intel chat is read, how long reports stay on the map, and which messages raise notifications." />
       </StackPanel>
-    </ScrollViewer>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+        <StackPanel Spacing="10">
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="card-title" Text="Intel chat" />
+              <CheckBox IsChecked="{Binding IntelEnabled}" Content="Enable intel chat parsing" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="3">
+                  <TextBlock Classes="label" Text="System expiry (minutes)" />
+                  <NumericUpDown Minimum="1" Maximum="180" Increment="1" FormatString="N0" Value="{Binding IntelSystemExpiryMinutes}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3">
+                  <TextBlock Classes="label" Text="List expiry (minutes)" />
+                  <NumericUpDown Minimum="1" Maximum="240" Increment="1" FormatString="N0" Value="{Binding IntelListExpiryMinutes}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="card-title" Text="Map report popups" />
+              <CheckBox IsChecked="{Binding MapReportPopupsEnabled}" Content="Show a popup on the map for new reports" />
+              <CheckBox Classes="sub" Content="Include killmails"
+                        IsChecked="{Binding MapReportPopupsShowKillmails}" IsEnabled="{Binding MapReportPopupsEnabled}" />
+              <CheckBox Classes="sub" Content="Show in Universe mode"
+                        IsChecked="{Binding MapReportPopupsShowInUniverse}" IsEnabled="{Binding MapReportPopupsEnabled}" />
+              <StackPanel Spacing="3" Margin="22,2,0,0" HorizontalAlignment="Left" Width="180">
+                <TextBlock Classes="label" Text="Popup duration (seconds)" />
+                <NumericUpDown Minimum="1" Maximum="60" Increment="1" FormatString="N0"
+                               Value="{Binding MapReportPopupSeconds}" IsEnabled="{Binding MapReportPopupsEnabled}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="card-title" Text="Included channels" />
+              <TextBlock Classes="hint" Text="Only these channels are read, one per line. Leave empty to read every intel channel." />
+              <TextBox Classes="multiline" Text="{Binding IntelIncludeChannelsText, Mode=TwoWay}" Height="110"
+                       Watermark="fareast.imperium&#10;delve.imperium" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="card-title" Text="Notification exclusions" />
+              <TextBlock Classes="hint" Text="One word or phrase per line, whole-word and case-insensitive. Matching messages raise no popups, sounds or map popups, but stay in history and map state." />
+              <TextBox Classes="multiline" Text="{Binding IntelNotificationExclusionsText, Mode=TwoWay}" Height="90"
+                       Watermark="clear&#10;clr&#10;status" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="card-title" Text="Reset history" />
+                <TextBlock Classes="hint" Text="Removes all stored intel reports and zKillmails from the map and history." />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="danger" VerticalAlignment="Center"
+                      Content="Clear intel + zKillmails" Click="OnClearIntelHistoryClicked" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="SaveFeedbackText" Classes="status" Text="Changes apply immediately." />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary footer" Content="Save" Click="OnSaveIntelSettingsClicked" />
+          <Button Classes="footer" Content="Close" Click="OnCloseClicked" />
+        </StackPanel>
+      </Grid>
+    </Grid>
   </Border>
 </Window>
-

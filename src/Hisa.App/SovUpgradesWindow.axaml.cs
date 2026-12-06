@@ -231,4 +231,7 @@ public partial class SovUpgradesWindow : Window
             ManualTierCombo.SelectedIndex = maxTier - 1;
         }
     }
+
+    private void OnCloseClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close();
+
 }

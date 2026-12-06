@@ -185,6 +185,8 @@ public partial class CharactersWindow : Window
         vm.MoveCharacterTrackingAmongEnabled(sourceCharacterId, targetCard.CharacterId);
     }
 
+    private void OnCloseClicked(object? sender, RoutedEventArgs e) => Close();
+
     private void OnCharacterEnabledChanged(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel vm ||

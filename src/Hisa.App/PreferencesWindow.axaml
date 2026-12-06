@@ -4,247 +4,252 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:Hisa.App"
         xmlns:converters="clr-namespace:Hisa.App.Converters"
-        mc:Ignorable="d" d:DesignWidth="540" d:DesignHeight="420"
+        mc:Ignorable="d" d:DesignWidth="780" d:DesignHeight="560"
         x:Class="Hisa.App.PreferencesWindow"
         x:DataType="vm:MainWindowViewModel"
+        Classes="settings"
         Title="Preferences"
-        Background="#0D131D">
+        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Width="780" Height="580"
+        MinWidth="640" MinHeight="440"
+        WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <converters:HubWormholeMarkerModeDisplayConverter x:Key="HubWormholeMarkerModeDisplayConverter" />
   </Window.Resources>
-  <Border Margin="12" Padding="12" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="10">
-        <TextBlock Text="Application Preferences" FontSize="15" FontWeight="SemiBold" Foreground="#D8E5F8" />
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <CheckBox IsChecked="{Binding KeepRunningInTray}">
-              <TextBlock Text="Keep HISA running in the tray when I close the main window" TextWrapping="Wrap" />
-            </CheckBox>
-            <CheckBox IsChecked="{Binding CloseMapExitsApp}">
-              <TextBlock Text="Closing the map closes HISA" TextWrapping="Wrap" />
-            </CheckBox>
-            <TextBlock Text="When off, closing the map leaves open tools running in the tray. Use Quit in the tray menu to exit HISA."
-                       Foreground="#8A96A8" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
-        <TextBlock Text="Map Preferences" FontSize="15" FontWeight="SemiBold" Foreground="#D8E5F8" />
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Layout" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding StretchMapToWindow}" Content="Stretch map to window" />
-            <TextBlock Text="Off keeps 1:1 node spacing and avoids shape distortion when resizing."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-            <CheckBox IsChecked="{Binding AutoHideNavigation}" Content="Auto-hide top and bottom navigation" />
-            <TextBlock Text="Collapsed navigation leaves small handles to toggle them on an off."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
+  <Border Classes="shell">
+    <Grid RowDefinitions="*,Auto" RowSpacing="12">
+      <Grid ColumnDefinitions="172,*" ColumnSpacing="14">
+        <!-- Navigation -->
+        <Border Classes="sidebar">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="caption" Text="PREFERENCES" Margin="10,4,0,6" />
+            <Button x:Name="NavGeneral" Classes="nav active" Content="General" Tag="General" Click="OnNavClicked" />
+            <Button x:Name="NavMapDisplay" Classes="nav" Content="Map display" Tag="MapDisplay" Click="OnNavClicked" />
+            <Button x:Name="NavOverlays" Classes="nav" Content="Overlays" Tag="Overlays" Click="OnNavClicked" />
+            <Button x:Name="NavIntel" Classes="nav" Content="Intel and kills" Tag="Intel" Click="OnNavClicked" />
+            <Button x:Name="NavLogs" Classes="nav" Content="Logs and mining" Tag="Logs" Click="OnNavClicked" />
           </StackPanel>
         </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Connection Markers" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding ShowMissingConnectionMarkers}" Content="Show missing connection markers (region view)" />
-            <TextBlock Text="Draws a dotted ring on systems with hidden SDE links outside the current map."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
+        <!-- Page -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="12">
+          <StackPanel Spacing="3">
+            <TextBlock x:Name="PageTitle" Classes="title" Text="General" />
+            <TextBlock x:Name="PageSubtitle" Classes="subtitle" Text="How HISA behaves when windows close, and how the map window is laid out." />
           </StackPanel>
-        </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="System Labels" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding ShowUserSystemMarks}" Content="Show system labels on the map" />
-            <TextBlock Text="Icons and labels stay visible at every zoom. Hide them here without deleting saved system labels."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+          <ScrollViewer Grid.Row="1" x:Name="PageScroller" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+            <Panel>
+              <!-- ============ General ============ -->
+              <StackPanel x:Name="GeneralPage" Spacing="10">
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Application" />
+                    <CheckBox IsChecked="{Binding KeepRunningInTray}" Content="Keep HISA running in the tray when I close the main window" />
+                    <CheckBox IsChecked="{Binding CloseMapExitsApp}" Content="Closing the map closes HISA" />
+                    <TextBlock Classes="hint check-hint" Text="When off, closing the map leaves open tools running in the tray. Use Quit in the tray menu to exit HISA." />
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Jump Ranges" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding RememberJumpRangeOrigins}" Content="Remember jump-range centers after restart" />
-            <TextBlock Text="Disabled by default. When enabled, centers remain until you clear them manually."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Map window layout" />
+                    <CheckBox IsChecked="{Binding StretchMapToWindow}" Content="Stretch map to window" />
+                    <TextBlock Classes="hint check-hint" Text="Off keeps 1:1 node spacing and avoids shape distortion when resizing." />
+                    <CheckBox IsChecked="{Binding AutoHideNavigation}" Content="Auto-hide top and bottom navigation" />
+                    <TextBlock Classes="hint check-hint" Text="Collapsed navigation leaves small handles to toggle them on and off." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Wormholes" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding AlwaysShowHubWormholes}" Content="Always show Thera/Turnur wormholes" />
-            <TextBlock Text="Shows a corner marker independent of map color and icon filters."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding AlwaysShowHubWormholes}">
-              <TextBlock VerticalAlignment="Center" Text="Marker style" Foreground="#8A96A8" />
-              <ComboBox Width="160"
-                        ItemsSource="{Binding HubWormholeMarkerModes}"
-                        SelectedItem="{Binding HubWormholeMarkerMode}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock Text="{Binding Converter={StaticResource HubWormholeMarkerModeDisplayConverter}}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-              <Border Padding="4,3" Background="#0D1522" BorderBrush="#2B3C55" BorderThickness="1" CornerRadius="4" VerticalAlignment="Center">
-                <Grid Width="44" Height="20">
-                  <Grid IsVisible="{Binding IsWormholePreviewBadge}">
-                    <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
-                    <Border Background="#6BC1B5" BorderBrush="#0D131D" BorderThickness="1" CornerRadius="2"
-                            Padding="2,0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="11,-6,0,0">
-                      <TextBlock Text="T" FontSize="7" FontWeight="SemiBold" Foreground="#0D131D" />
-                    </Border>
-                  </Grid>
-                  <Grid IsVisible="{Binding IsWormholePreviewRing}">
-                    <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
-                    <Ellipse Width="15" Height="15" Stroke="#6BC1B5" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
-                  </Grid>
-                  <Grid IsVisible="{Binding IsWormholePreviewHalo}">
-                    <Ellipse Width="15" Height="15" Fill="#4C6BC1B5" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
-                    <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
-                  </Grid>
-                </Grid>
-              </Border>
-            </StackPanel>
-          </StackPanel>
-        </Border>
+              <!-- ============ Map display ============ -->
+              <StackPanel x:Name="MapDisplayPage" Spacing="10" IsVisible="False">
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Systems" />
+                    <CheckBox IsChecked="{Binding ShowUserSystemMarks}" Content="Show system labels on the map" />
+                    <TextBlock Classes="hint check-hint" Text="Icons and labels stay visible at every zoom. Hide them here without deleting saved labels." />
+                    <CheckBox IsChecked="{Binding ShowNpcStationShapes}" Content="Show NPC station systems as squares" />
+                    <TextBlock Classes="hint check-hint" Text="Circle systems have no NPC station. Square systems have at least one." />
+                    <CheckBox IsChecked="{Binding ShowMissingConnectionMarkers}" Content="Show missing connection markers (region view)" />
+                    <TextBlock Classes="hint check-hint" Text="Draws a dotted ring on systems with hidden SDE links outside the current map." />
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Incursions" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding AlwaysShowIncursions}" Content="Always show active incursion systems" />
-            <TextBlock Text="Shows an incursion badge independent of map color and icon filters."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Jump ranges" />
+                    <CheckBox IsChecked="{Binding RememberJumpRangeOrigins}" Content="Remember jump-range centers after restart" />
+                    <TextBlock Classes="hint check-hint" Text="Off by default. When on, centers remain until you clear them manually." />
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Sovereignty Campaigns" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding SovCampaignsEnabled}" Content="Enable sovereignty campaign overlay" />
-            <CheckBox IsChecked="{Binding SovCampaignsVisible}" Content="Show campaign highlights on the map" />
-            <TextBlock Text="When enabled, ESI campaign scores refresh about every 5 seconds. Use the map icon to quickly hide or show highlights."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Animation" />
+                    <CheckBox IsChecked="{Binding EnableLinkAnimations}" Content="Animated link effects" />
+                    <TextBlock Classes="hint check-hint" Text="Hover and selection effects on links. Small performance cost on dense maps." />
+                    <CheckBox IsChecked="{Binding EnableIntelReportAnimations}" Content="Animated intel ship rings" />
+                    <TextBlock Classes="hint check-hint" Text="When off, ship icons on hostile rings stay static to reduce redraw cost." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Threat Intel" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding ThreatIntelEnabled}" Content="Profile reported hostiles (zKillboard + ESI)" />
-            <CheckBox IsChecked="{Binding ThreatIntelDeepAnalysis}" Content="Deep analysis of recent killmails (cyno fits, black ops / capital drops, companions)" />
-            <CheckBox IsChecked="{Binding ShowThreatBadges}" Content="Colour map intel by threat level when known (falls back to hostile count)" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="Keep sightings for" VerticalAlignment="Center" Foreground="#C9D9EE" />
-              <NumericUpDown Value="{Binding ThreatIntelRetentionDays}" Minimum="1" Maximum="365" Increment="1" FormatString="0" Width="110" />
-              <TextBlock Text="days" VerticalAlignment="Center" Foreground="#C9D9EE" />
-            </StackPanel>
-            <TextBlock Text="Confirmed pilot names from intel channels are looked up on zKillboard (about 1 request per second) and ESI. Killmails are only recorded when they involve a pilot already reported in intel."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+              <!-- ============ Overlays ============ -->
+              <StackPanel x:Name="OverlaysPage" Spacing="10" IsVisible="False">
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Wormholes" />
+                    <CheckBox IsChecked="{Binding AlwaysShowHubWormholes}" Content="Always show Thera/Turnur wormholes" />
+                    <TextBlock Classes="hint check-hint" Text="Shows a corner marker regardless of map color and icon filters." />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,0,0,0" IsVisible="{Binding AlwaysShowHubWormholes}">
+                      <TextBlock Classes="label" VerticalAlignment="Center" Text="Marker style" />
+                      <ComboBox Width="160"
+                                ItemsSource="{Binding HubWormholeMarkerModes}"
+                                SelectedItem="{Binding HubWormholeMarkerMode}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource HubWormholeMarkerModeDisplayConverter}}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Border Classes="card-inset" Padding="4,3" VerticalAlignment="Center" ToolTip.Tip="Preview">
+                        <Grid Width="44" Height="20">
+                          <Grid IsVisible="{Binding IsWormholePreviewBadge}">
+                            <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <Border Background="#6BC1B5" BorderBrush="#0D131D" BorderThickness="1" CornerRadius="2"
+                                    Padding="2,0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="11,-6,0,0">
+                              <TextBlock Text="T" FontSize="7" FontWeight="SemiBold" Foreground="#0D131D" />
+                            </Border>
+                          </Grid>
+                          <Grid IsVisible="{Binding IsWormholePreviewRing}">
+                            <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <Ellipse Width="15" Height="15" Stroke="#6BC1B5" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
+                          </Grid>
+                          <Grid IsVisible="{Binding IsWormholePreviewHalo}">
+                            <Ellipse Width="15" Height="15" Fill="#4C6BC1B5" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
+                            <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                          </Grid>
+                        </Grid>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="NPC Stations" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding ShowNpcStationShapes}" Content="Show NPC station systems as squares" />
-            <TextBlock Text="Circle systems have no NPC station. Square systems have at least one."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Incursions" />
+                    <CheckBox IsChecked="{Binding AlwaysShowIncursions}" Content="Always show active incursion systems" />
+                    <TextBlock Classes="hint check-hint" Text="Shows an incursion badge regardless of map color and icon filters." />
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Link Animation" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding EnableLinkAnimations}" Content="Enable animated link effects" />
-            <CheckBox IsChecked="{Binding EnableIntelReportAnimations}" Content="Enable animated intel ship rings" />
-            <TextBlock Text="Adds animated hover/selection effects on links (small performance impact on dense maps)."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="When disabled, intel ship icons on hostile rings stay static to reduce map redraw cost."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Sovereignty campaigns" />
+                    <CheckBox IsChecked="{Binding SovCampaignsEnabled}" Content="Enable sovereignty campaign overlay" />
+                    <CheckBox IsChecked="{Binding SovCampaignsVisible}" Content="Show campaign highlights on the map" />
+                    <TextBlock Classes="hint check-hint" Text="When enabled, ESI campaign scores refresh about every 5 seconds. Use the map icon to quickly hide or show highlights." />
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Ansiblex Links" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-              <TextBlock VerticalAlignment="Center" Text="Link opacity" Foreground="#8A96A8" />
-              <Slider Grid.Column="1"
-                      Minimum="10"
-                      Maximum="100"
-                      TickFrequency="1"
-                      IsSnapToTickEnabled="True"
-                      Value="{Binding AnsiblexLinkOpacityPercent}" />
-              <TextBlock Grid.Column="2"
-                         VerticalAlignment="Center"
-                         MinWidth="36"
-                         TextAlignment="Right"
-                         Foreground="#C9D9EE"
-                         Text="{Binding AnsiblexLinkOpacityPercent, StringFormat={}{0:0}%}" />
-            </Grid>
-            <TextBlock Text="Fades ansiblex jump-bridge lines on the map."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Ansiblex links" />
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <TextBlock Classes="label" VerticalAlignment="Center" Text="Link opacity" />
+                      <Slider Grid.Column="1"
+                              Minimum="10"
+                              Maximum="100"
+                              TickFrequency="1"
+                              IsSnapToTickEnabled="True"
+                              Margin="0,-6"
+                              Value="{Binding AnsiblexLinkOpacityPercent}" />
+                      <TextBlock Grid.Column="2"
+                                 Classes="value"
+                                 VerticalAlignment="Center"
+                                 MinWidth="36"
+                                 TextAlignment="Right"
+                                 Text="{Binding AnsiblexLinkOpacityPercent, StringFormat={}{0:0}%}" />
+                    </Grid>
+                    <TextBlock Classes="hint" Text="Fades Ansiblex jump-bridge lines on the map." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="zKillmails" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding HideZkillmailsOutsideKnownSpace}" Content="Hide killmails outside k-space" />
-            <TextBlock Text="When enabled, zKill history, alerts, and hover data exclude systems outside known space such as wormhole space, Pochven, Thera, and Turnur."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="Minimum killmail value" Foreground="#8A96A8" />
-            <TextBox x:Name="ZkillMinimumValueBox"
-                     Watermark="0"
-                     Text="0"
-                     TextChanged="OnZkillMinimumValueChanged" />
-            <TextBlock Text="Killmails below this ISK value are hidden from alerts, popups, and overlays. 0 shows all."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+              <!-- ============ Intel and kills ============ -->
+              <StackPanel x:Name="IntelPage" Spacing="10" IsVisible="False">
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Threat intel" />
+                    <CheckBox IsChecked="{Binding ThreatIntelEnabled}" Content="Profile reported hostiles (zKillboard + ESI)" />
+                    <CheckBox IsChecked="{Binding ThreatIntelDeepAnalysis}" Content="Deep analysis of recent killmails (cyno fits, black ops and capital drops, companions)" />
+                    <CheckBox IsChecked="{Binding ShowThreatBadges}" Content="Color map intel by threat level when known (falls back to hostile count)" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+                      <TextBlock Classes="label" Text="Keep sightings for" VerticalAlignment="Center" />
+                      <NumericUpDown Value="{Binding ThreatIntelRetentionDays}" Minimum="1" Maximum="365" Increment="1" FormatString="0" Width="110" />
+                      <TextBlock Classes="label" Text="days" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Classes="hint" Text="Confirmed pilot names from intel channels are looked up on zKillboard (about 1 request per second) and ESI. Killmails are only recorded when they involve a pilot already reported in intel." />
+                  </StackPanel>
+                </Border>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Mining Logs" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <CheckBox IsChecked="{Binding MiningEnabled}" Content="Enable mining session tracking" />
-            <TextBlock Text="Disabled by default. When enabled, HISA tails EVE Gamelogs and builds live mining stats after the next restart."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="zKillmails" />
+                    <CheckBox IsChecked="{Binding HideZkillmailsOutsideKnownSpace}" Content="Hide killmails outside k-space" />
+                    <TextBlock Classes="hint check-hint" Text="zKill history, alerts and hover data exclude wormhole space, Pochven, Thera and Turnur." />
+                    <Grid ColumnDefinitions="Auto,200,*" ColumnSpacing="10" Margin="0,2,0,0">
+                      <TextBlock Classes="label" Text="Minimum value (ISK)" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" x:Name="ZkillMinimumValueBox"
+                               Watermark="0"
+                               Text="0"
+                               TextAlignment="Right"
+                               TextChanged="OnZkillMinimumValueChanged" />
+                    </Grid>
+                    <TextBlock Classes="hint" Text="Killmails below this value are hidden from alerts, popups and overlays. 0 shows all." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
 
-        <Border Padding="10" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="5">
-          <StackPanel Spacing="6">
-            <TextBlock Text="Local Logs Path" FontWeight="SemiBold" Foreground="#C9D9EE" />
-            <TextBlock Text="EVE logs root folder (contains ChatLogs, GameLogs, FleetLogs, MarketLogs)."
-                       Foreground="#8A96A8"
-                       TextWrapping="Wrap" />
-            <TextBox Text="{Binding LogsRootPath, Mode=TwoWay}" Watermark="C:\Users\username\Documents\EVE\logs" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Browse..." Click="OnBrowseLogsRootPathClicked" />
-              <Button Content="Validate" Click="OnValidateLogsRootPathClicked" />
-              <Button Content="Save" Click="OnSaveLogsRootPathClicked" />
-            </StackPanel>
-            <TextBlock Text="{Binding LogsPathValidationStatus}" Foreground="#A9BDD7" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
-      </StackPanel>
-    </ScrollViewer>
+              <!-- ============ Logs and mining ============ -->
+              <StackPanel x:Name="LogsPage" Spacing="10" IsVisible="False">
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="EVE logs folder" />
+                    <TextBlock Classes="hint" Text="The logs root folder, which contains ChatLogs, GameLogs, FleetLogs and MarketLogs." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox Text="{Binding LogsRootPath, Mode=TwoWay}" Watermark="C:\Users\username\Documents\EVE\logs" />
+                      <Button Grid.Column="1" Content="Browse…" Click="OnBrowseLogsRootPathClicked" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <TextBlock Classes="status" Foreground="#A9BDD7" Text="{Binding LogsPathValidationStatus}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="Validate" Click="OnValidateLogsRootPathClicked" />
+                        <Button Classes="primary" Content="Save path" Click="OnSaveLogsRootPathClicked" />
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="card-title" Text="Mining logs" />
+                    <CheckBox IsChecked="{Binding MiningEnabled}" Content="Enable mining session tracking" />
+                    <TextBlock Classes="hint check-hint" Text="Off by default. When on, HISA tails EVE Gamelogs and builds live mining stats after the next restart." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Panel>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Classes="status" Text="Changes apply immediately, except the logs folder, which needs Save path." />
+        <Button Grid.Column="1" Classes="footer" Content="Close" Click="OnCloseClicked" />
+      </Grid>
+    </Grid>
   </Border>
 </Window>

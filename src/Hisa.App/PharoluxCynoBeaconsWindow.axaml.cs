@@ -66,8 +66,10 @@ public partial class PharoluxCynoBeaconsWindow : Window
             _rows.Add(new PharoluxCynoBeaconListRow { SystemName = system.SolarSystemName });
         }
 
-        SavedHeader.Text = $"Saved Systems ({_rows.Count})";
+        SavedHeader.Text = $"Saved systems ({_rows.Count})";
     }
+
+    private void OnCloseClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close();
 }
 
 public sealed class PharoluxCynoBeaconListRow
