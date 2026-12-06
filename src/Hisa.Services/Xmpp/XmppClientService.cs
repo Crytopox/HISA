@@ -942,6 +942,28 @@ public sealed partial class XmppClientService : BackgroundService
         StateChanged?.Invoke();
     }
 
+    private readonly Queue<XmppOccupantChange> _occupantChanges = new();
+    private const int MaxQueuedOccupantChanges = 500;
+
+    internal void EnqueueOccupantChange(XmppOccupantChange change)
+    {
+        if (!XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(DisplayPreferences.ShowRoomPresenceNotices))
+            return;
+        lock (_topicSync)
+        {
+            // The window drains this on refresh; while it is hidden keep only the latest changes.
+            while (_occupantChanges.Count >= MaxQueuedOccupantChanges) _occupantChanges.Dequeue();
+            _occupantChanges.Enqueue(change);
+        }
+        StateChanged?.Invoke();
+    }
+
+    public bool TryDequeueOccupantChange(out XmppOccupantChange? change)
+    {
+        lock (_topicSync)
+            return _occupantChanges.TryDequeue(out change);
+    }
+
     public bool TryDequeueTopicChange(out XmppTopicChange change)
     {
         lock (_topicSync)

@@ -62,6 +62,7 @@ public partial class XmppWindow : Window
         _occupantsOverride = false;
         OccupantsToggle.IsChecked = _client.DisplayPreferences.ShowOccupantSidebar;
         ApplyDisplayFonts();
+        RenderTabs();
         UpdateConversation();
         RenderTranscript(_active, CaptureAnchor(), _active.Follow);
         if (_splitTab is { } split)
