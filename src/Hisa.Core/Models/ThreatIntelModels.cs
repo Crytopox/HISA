@@ -141,6 +141,9 @@ public sealed class ThreatClassification
     public bool CovertCynoFitSeen { get; init; }
     public double BlackOpsDropShare { get; init; }
     public double CapitalDropShare { get; init; }
+    /// <summary>Days of killmails the behaviour tags were judged on (14, or 30 when sparse); 0 without a deep pass.</summary>
+    public int EvidenceWindowDays { get; init; }
+    public int EvidenceKillmails { get; init; }
     public IReadOnlyList<string> Signals { get; init; } = [];
 }
 
@@ -149,7 +152,7 @@ public sealed record ThreatScoreResult(int Score, double Confidence, ThreatLevel
 public sealed record PilotThreatProfile
 {
     /// <summary>Bumped when classification changes, so cached profiles are re-derived.</summary>
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     public int SchemaVersion { get; init; }
     public required long CharacterId { get; init; }
@@ -171,6 +174,8 @@ public sealed record PilotThreatProfile
     /// <summary>Classifier observations ("Lost a ship with a covert cyno fitted"), shown under the score.</summary>
     public IReadOnlyList<string> Signals { get; init; } = [];
     public int DeepKillmailCount { get; init; }
+    /// <summary>Days of killmails the tags were judged on (14, or 30 when sparse); 0 before the deep pass.</summary>
+    public int EvidenceWindowDays { get; init; }
     public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
     public IReadOnlyList<ZkillTopEntry> TopSystems { get; init; } = [];
     public IReadOnlyList<int> ActivityByHour { get; init; } = [];
@@ -212,6 +217,8 @@ public sealed class TrackedHostile
     public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
     /// <summary>The group size the score used for this pilot ("+N with them").</summary>
     public int ObservedGroupSize { get; init; } = 1;
+    /// <summary>Seen in a capital hull in the last 45 minutes.</summary>
+    public bool InCapital { get; init; }
 }
 
 public enum ThreatWatchMode
@@ -271,6 +278,14 @@ public sealed record ThreatTrailPoint(long SystemId, DateTime TimestampUtc)
 public sealed class HostileGroupView
 {
     public required long Key { get; init; }
+    /// <summary>Stable row key: "g:{Key}" for groups, "p:{name}" for a pilot tracked on their own.</summary>
+    public string UnitKey { get; init; } = string.Empty;
+    /// <summary>A single pilot with no group, listed alongside groups so every hostile unit is tracked once.</summary>
+    public bool IsSolo { get; init; }
+    /// <summary>Members seen in a capital hull in the last 45 minutes.</summary>
+    public int CapitalsNow { get; init; }
+    /// <summary>Unique pilots built up from the killmails this group appears on, with losses.</summary>
+    public RosterView? Roster { get; init; }
     public required string Name { get; init; }
     public required IReadOnlyList<TrackedHostile> ActiveMembers { get; init; }
     public IReadOnlyList<Hisa.Core.ThreatIntel.GroupMember> AllMembers { get; init; } = [];
@@ -292,4 +307,54 @@ public sealed class HostileGroupView
     /// <summary>Ordered trail (oldest first) of the group's sightings over the last 24h, one point per system visit.</summary>
     public IReadOnlyList<HostileSighting> Trail { get; init; } = [];
     public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
+}
+
+/// <summary>One pilot on a killmail HISA saw live (attackers and the victim).</summary>
+public sealed record KillmailParticipant(
+    long KillmailId,
+    long CharacterId,
+    string? Name,
+    long? CorporationId,
+    long? AllianceId,
+    int? ShipTypeId,
+    bool IsVictim,
+    long SystemId,
+    DateTime TimestampUtc);
+
+public enum RosterStatus
+{
+    Active,
+    Lost,
+    Gone
+}
+
+/// <summary>A pilot on a fleet's roster: when they were first/last seen on its killmails and whether they died.</summary>
+public sealed record RosterMember(
+    long CharacterId,
+    string? Name,
+    DateTime FirstSeenUtc,
+    DateTime LastSeenUtc,
+    int? LastShipTypeId,
+    int KillmailsSeen,
+    DateTime? DiedAtUtc,
+    bool DiedInPod,
+    RosterStatus Status);
+
+/// <summary>A fleet's roster from its killmails: who is known, who is still active, who was lost.</summary>
+public sealed class RosterView
+{
+    public IReadOnlyList<RosterMember> Members { get; init; } = [];
+    public int Known => Members.Count;
+    public int Active => Members.Count(m => m.Status == RosterStatus.Active);
+    public int Lost => Members.Count(m => m.Status == RosterStatus.Lost);
+    public int LostShips => Members.Count(m => m.Status == RosterStatus.Lost && !m.DiedInPod);
+    public int LostPods => Members.Count(m => m.Status == RosterStatus.Lost && m.DiedInPod);
+    /// <summary>Allied pilots on the fleet's latest killmail, how many were already known and how many are new.</summary>
+    public int LastMailTotal { get; init; }
+    public int LastMailKnown { get; init; }
+    public int LastMailNew => LastMailTotal - LastMailKnown;
+    public DateTime? LastMailUtc { get; init; }
+    public int KillmailCount { get; init; }
+    /// <summary>Pilots currently counted in the fleet: active and not lost.</summary>
+    public int StrengthNow => Active;
 }

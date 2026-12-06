@@ -97,6 +97,21 @@ public static class ThreatClassifier
 {
     private static readonly TimeSpan NewCharacterAge = TimeSpan.FromDays(30);
     private static readonly TimeSpan YoungCharacterAge = TimeSpan.FromDays(180);
+    /// <summary>Behaviour tags come from this many days of killmails...</summary>
+    public const int EvidenceDays = 14;
+    /// <summary>...widened to this when the short window has too little to go on.</summary>
+    public const int WideEvidenceDays = 30;
+    public const int MinEvidenceKillmails = 5;
+
+    /// <summary>The killmails recent enough to judge behaviour: 14 days, or 30 when fewer than 5 fall in 14 days.</summary>
+    public static (IReadOnlyList<KillmailSummary> Killmails, int WindowDays) RecentEvidence(
+        IReadOnlyList<KillmailSummary> killmails, DateTime nowUtc)
+    {
+        if (killmails.Count == 0) return ([], 0);
+        var shortWindow = killmails.Where(k => nowUtc - k.TimeUtc <= TimeSpan.FromDays(EvidenceDays)).ToList();
+        if (shortWindow.Count >= MinEvidenceKillmails) return (shortWindow, EvidenceDays);
+        return (killmails.Where(k => nowUtc - k.TimeUtc <= TimeSpan.FromDays(WideEvidenceDays)).ToList(), WideEvidenceDays);
+    }
 
     public static ThreatClassification Classify(
         ZkillCharacterStats? stats,
@@ -108,6 +123,15 @@ public static class ThreatClassifier
     {
         var archetypes = ThreatArchetype.None;
         var signals = new List<string>();
+        // Only recent killmails say what they do now; old ones and zKill's all-time aggregates don't.
+        var deep = killmails.Count > 0;
+        (killmails, var windowDays) = RecentEvidence(killmails, nowUtc);
+        if (deep)
+        {
+            var recentIds = killmails.Select(k => k.KillmailId).ToHashSet();
+            killmailRefs = killmailRefs.Where(r => recentIds.Contains(r.KillmailId)).ToList();
+        }
+
         var kills = killmails.Where(k => !k.IsLoss).ToList();
         var losses = killmails.Where(k => k.IsLoss).ToList();
         var killRefs = killmailRefs.Where(k => !k.IsLoss).ToList();
@@ -128,22 +152,11 @@ public static class ThreatClassifier
             : killRefs.Select(k => (double?)GangSizeFromLabels(k.Labels)).Where(x => x.HasValue).Select(x => x!.Value).ToList();
         double? medianGang = gangSizes.Count > 0 ? Median(gangSizes) : null;
 
-        // ---- hulls the pilot flies (deep killmails first, zKill top ships as fallback)
+        // ---- hulls the pilot flies, from recent killmails only (zKill's all-time top ships are too stale to tag on)
         var pilotGroups = new List<int>();
         foreach (var km in killmails)
         {
             if (km.PilotShipGroupId is { } g) pilotGroups.Add(g);
-        }
-
-        if (pilotGroups.Count == 0 && stats is not null)
-        {
-            foreach (var ship in stats.TopShips)
-            {
-                if (shipGroupOfType(ship.Id) is { } g)
-                {
-                    for (var i = 0; i < Math.Max(1, ship.Kills); i++) pilotGroups.Add(g);
-                }
-            }
         }
 
         double GroupShare(Func<int, bool> predicate) =>
@@ -223,7 +236,7 @@ public static class ThreatClassifier
         }
 
         // ---- covert hunter
-        if (flewCovert >= 0.3 && (medianGang ?? 99) <= 6 && totalKills >= 3)
+        if (flewCovert >= 0.3 && (medianGang ?? 99) <= 6 && kills.Count >= 3)
         {
             archetypes |= ThreatArchetype.Hunter;
             signals.Add("Hunts in covert hulls");
@@ -263,7 +276,7 @@ public static class ThreatClassifier
         var highsecShare = killRefs.Count == 0
             ? 0
             : (double)killRefs.Count(k => k.Labels.Contains("loc:highsec")) / killRefs.Count;
-        if (highsecShare >= 0.5 && GroupShare(g => g == EveShipGroups.Destroyer) >= 0.4 && totalKills >= 5)
+        if (highsecShare >= 0.5 && GroupShare(g => g == EveShipGroups.Destroyer) >= 0.4 && kills.Count >= 5)
         {
             archetypes |= ThreatArchetype.Ganker;
             signals.Add("Highsec ganking pattern");
@@ -293,6 +306,8 @@ public static class ThreatClassifier
             CovertCynoFitSeen = covertCynoSeen,
             BlackOpsDropShare = blopsShare,
             CapitalDropShare = capitalShare,
+            EvidenceWindowDays = windowDays,
+            EvidenceKillmails = killmails.Count,
             Signals = signals
         };
     }
@@ -343,6 +358,14 @@ public static class ThreatClassifier
         ThreatArchetype.MiningHunter => "Hunts miners",
         _ => archetype.ToString()
     };
+
+    /// <summary>Behaviour tags worth showing. Gang sizes and killboard-only capitals stay internal.</summary>
+    public const ThreatArchetype DisplayArchetypes = ThreatArchetype.HotDropper | ThreatArchetype.BlackOps | ThreatArchetype.CynoAlt
+        | ThreatArchetype.Explorer | ThreatArchetype.Hunter | ThreatArchetype.MiningHunter | ThreatArchetype.Ganker
+        | ThreatArchetype.NewCharacter | ThreatArchetype.Pve | ThreatArchetype.Inactive;
+
+    /// <summary>The tags to show, most dangerous first.</summary>
+    public static IReadOnlyList<ThreatArchetype> Visible(ThreatArchetype flags) => Ordered(flags & DisplayArchetypes);
 
     /// <summary>Archetypes in display order (most dangerous first).</summary>
     public static IReadOnlyList<ThreatArchetype> Ordered(ThreatArchetype flags)

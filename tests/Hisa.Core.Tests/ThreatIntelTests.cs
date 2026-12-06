@@ -39,7 +39,7 @@ public sealed class ThreatClassifierTests
     {
         var stats = new ZkillCharacterStats { ShipsDestroyed = 200, ShipsLost = 20, DangerRatio = 90, ActivePvpKills = 8, KillsLast90Days = 40 };
         var kills = Enumerable.Range(0, 6).Select(_ => Kill(11963, 8, EveShipGroups.BlackOps, EveShipGroups.BlackOps)).ToList();
-        var loss = new KillmailSummary { KillmailId = 1, IsLoss = true, PilotShipTypeId = 11963, PilotShipGroupId = EveShipGroups.ForceRecon, VictimFitCyno = true, VictimFitCovertCyno = true };
+        var loss = new KillmailSummary { KillmailId = 1, TimeUtc = Now.AddDays(-2), IsLoss = true, PilotShipTypeId = 11963, PilotShipGroupId = EveShipGroups.ForceRecon, VictimFitCyno = true, VictimFitCovertCyno = true };
 
         var result = ThreatClassifier.Classify(stats, [], [.. kills, loss], null, GroupOf, Now);
 
@@ -79,7 +79,7 @@ public sealed class ThreatClassifierTests
         var stats = new ZkillCharacterStats { ShipsDestroyed = 1, ShipsLost = 6, DangerRatio = 5 };
         var losses = Enumerable.Range(0, 3).Select(i => new KillmailSummary
         {
-            KillmailId = i + 1, IsLoss = true, PilotShipTypeId = 11172, PilotShipGroupId = EveShipGroups.CovertOps, VictimFitExploration = true
+            KillmailId = i + 1, TimeUtc = Now.AddDays(-3), IsLoss = true, PilotShipTypeId = 11172, PilotShipGroupId = EveShipGroups.CovertOps, VictimFitExploration = true
         }).ToList();
 
         var result = ThreatClassifier.Classify(stats, [], losses, null, GroupOf, Now);
@@ -131,7 +131,7 @@ public sealed class ThreatClassifierTests
     {
         var stats = new ZkillCharacterStats { ShipsDestroyed = 0, ShipsLost = 3 };
         var character = new CharacterPublicInfo { BirthdayUtc = Now.AddDays(-12), CorporationId = 1000166 };
-        var loss = new KillmailSummary { KillmailId = 5, IsLoss = true, VictimFitCyno = true };
+        var loss = new KillmailSummary { KillmailId = 5, TimeUtc = Now.AddDays(-4), IsLoss = true, VictimFitCyno = true };
 
         var result = ThreatClassifier.Classify(stats, [], [loss], character, GroupOf, Now);
 
@@ -148,6 +148,64 @@ public sealed class ThreatClassifierTests
 
         Assert.True(result.Archetypes.HasFlag(ThreatArchetype.Inactive));
     }
+
+    [Fact]
+    public void OldKillmails_AreIgnoredWhenTwoWeeksHaveEnough()
+    {
+        var stats = new ZkillCharacterStats { ShipsDestroyed = 300, ActivePvpKills = 6, KillsLast90Days = 40 };
+        var recent = Enumerable.Range(0, 6).Select(_ => Kill(12011, 5)).ToList();
+        var oldDrops = Enumerable.Range(0, 6).Select(_ => Kill(22456, 30, EveShipGroups.BlackOps)).Select(k => WithTime(k, Now.AddDays(-20))).ToList();
+
+        var result = ThreatClassifier.Classify(stats, [], [.. recent, .. oldDrops], null, GroupOf, Now);
+
+        Assert.False(result.Archetypes.HasFlag(ThreatArchetype.BlackOps));
+        Assert.Equal(ThreatClassifier.EvidenceDays, result.EvidenceWindowDays);
+        Assert.Equal(6, result.EvidenceKillmails);
+    }
+
+    [Fact]
+    public void FewRecentKillmails_WidenToThirtyDays_ButNeverOlder()
+    {
+        var stats = new ZkillCharacterStats { ShipsDestroyed = 300, ActivePvpKills = 1, KillsLast90Days = 10 };
+        var drops = Enumerable.Range(0, 4).Select(_ => Kill(22456, 10, EveShipGroups.BlackOps)).Select(k => WithTime(k, Now.AddDays(-20))).ToList();
+        var ancient = Enumerable.Range(0, 4).Select(_ => Kill(19720, 50)).Select(k => WithTime(k, Now.AddDays(-60))).ToList();
+
+        var result = ThreatClassifier.Classify(stats, [], [.. drops, .. ancient], null, GroupOf, Now);
+
+        Assert.True(result.Archetypes.HasFlag(ThreatArchetype.BlackOps));
+        Assert.Equal(ThreatClassifier.WideEvidenceDays, result.EvidenceWindowDays);
+        Assert.Equal(4, result.EvidenceKillmails);
+    }
+
+    [Fact]
+    public void ZkillTopShipsAlone_DoNotTagBlackOpsOrHunter()
+    {
+        var stats = new ZkillCharacterStats
+        {
+            ShipsDestroyed = 400, ActivePvpKills = 4, KillsLast90Days = 30,
+            TopShips = [new ZkillTopEntry(22456, "Sin", 200), new ZkillTopEntry(12034, "Hound", 150)]
+        };
+
+        var result = ThreatClassifier.Classify(stats, [], [], null, GroupOf, Now);
+
+        Assert.False(result.Archetypes.HasFlag(ThreatArchetype.BlackOps));
+        Assert.False(result.Archetypes.HasFlag(ThreatArchetype.Hunter));
+    }
+
+    [Fact]
+    public void Visible_HidesGangSizesAndKillboardCapitals()
+    {
+        var all = ThreatArchetype.Solo | ThreatArchetype.SmallGang | ThreatArchetype.NanoGang | ThreatArchetype.MediumGang
+                  | ThreatArchetype.LargeFleet | ThreatArchetype.Capital | ThreatArchetype.HotDropper | ThreatArchetype.Explorer;
+
+        Assert.Equal([ThreatArchetype.HotDropper, ThreatArchetype.Explorer], ThreatClassifier.Visible(all));
+    }
+
+    private static KillmailSummary WithTime(KillmailSummary k, DateTime time) => new()
+    {
+        KillmailId = k.KillmailId, TimeUtc = time, PilotShipTypeId = k.PilotShipTypeId, PilotShipGroupId = k.PilotShipGroupId,
+        AttackerCount = k.AttackerCount, AttackerShipGroupIds = k.AttackerShipGroupIds, VictimShipGroupId = k.VictimShipGroupId
+    };
 
     [Theory]
     [InlineData(new[] { "#:1", "solo" }, 1)]
@@ -195,13 +253,15 @@ public sealed class ThreatScoreCalculatorTests
         var active = new ZkillCharacterStats { ShipsDestroyed = 500, ActivePvpKills = 3, KillsLast90Days = 20 };
         var quiet = new ZkillCharacterStats { ShipsDestroyed = 500, ActivePvpKills = 0, KillsLast90Days = 0 };
 
-        var fresh = Score(active, ThreatArchetype.Capital, deep: true);
-        var old = ThreatScoreCalculator.Compute(new ThreatScoreInput(quiet, new ThreatClassification { Archetypes = ThreatArchetype.Capital },
+        var fresh = Score(active, ThreatArchetype.HotDropper, deep: true);
+        var old = ThreatScoreCalculator.Compute(new ThreatScoreInput(quiet, new ThreatClassification { Archetypes = ThreatArchetype.HotDropper },
             true, 30, [], Now, Now.AddDays(-45)));
+        var capitals = Score(active, ThreatArchetype.Capital, deep: true);
 
-        Assert.Contains(fresh.Reasons, r => r.StartsWith("+13 Capitals", StringComparison.Ordinal));
-        Assert.Contains(old.Reasons, r => r.Contains("Capitals profile (last kill 45d ago)", StringComparison.Ordinal)
-                                          && (r.StartsWith("+6 ", StringComparison.Ordinal) || r.StartsWith("+7 ", StringComparison.Ordinal)));
+        Assert.Contains(fresh.Reasons, r => r.StartsWith("+16 Hot dropper", StringComparison.Ordinal));
+        Assert.Contains(old.Reasons, r => r.StartsWith("+8 Hot dropper profile (last kill 45d ago)", StringComparison.Ordinal));
+        // Killboard capitals alone add nothing: only a capital seen right now counts.
+        Assert.DoesNotContain(capitals.Reasons, r => r.Contains("Capitals", StringComparison.Ordinal) && r.StartsWith('+'));
     }
 
     [Fact]
@@ -283,8 +343,8 @@ public sealed class ThreatSituationTests
         var situation = new ThreatSituation { ObservedGroupSize = 30, GroupCorroborated = true, SeenOnKillmail = true,
             BigGunsSeen = true, ObservedKillsLast3Hours = 2 };
 
-        var withKills = Apply(40, ThreatArchetype.Capital, situation, [Now.AddHours(-1)]);
-        var noBigGuns = Apply(40, ThreatArchetype.Capital, situation with { BigGunsSeen = false }, [Now.AddHours(-1)]);
+        var withKills = Apply(40, ThreatArchetype.LargeFleet, situation, [Now.AddHours(-1)]);
+        var noBigGuns = Apply(40, ThreatArchetype.LargeFleet, situation with { BigGunsSeen = false }, [Now.AddHours(-1)]);
 
         Assert.True(withKills.Score >= 90, $"scored {withKills.Score}");
         Assert.True(noBigGuns.Score < 90);

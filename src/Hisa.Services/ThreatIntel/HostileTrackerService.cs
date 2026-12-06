@@ -51,6 +51,13 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     private IReadOnlyList<HotDropAnchor> _cynoAnchors = [];
     private Dictionary<string, HashSet<long>> _idsByReportKey = [];
     private readonly HashSet<string> _blackOpsKillmailKeys = [];
+    // Everyone on accepted killmails (last 14 days), for fleet rosters and live behaviour evidence.
+    private readonly Dictionary<long, List<KillmailParticipant>> _participantsByKillmail = [];
+    private readonly Dictionary<long, HashSet<long>> _killmailsByCharacter = [];
+    private HashSet<long> _rosterMemberIds = [];
+    private IReadOnlyList<HostileGroupView> _units = [];
+    private static readonly TimeSpan ParticipantWindow = TimeSpan.FromDays(ThreatClassifier.EvidenceDays);
+    private static readonly TimeSpan RosterWindow = TimeSpan.FromHours(24);
 
     public HostileTrackerService(
         IIntelFeed intelFeed,
@@ -146,6 +153,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     public JumpGraph JumpGraph => _jumpGraph;
 
     public IReadOnlyList<HostileGroupView> GetGroups() => Volatile.Read(ref _groups);
+
+    /// <summary>Every hostile unit once: each group, plus each pilot flying outside any group.</summary>
+    public IReadOnlyList<HostileGroupView> GetUnits() => Volatile.Read(ref _units);
 
     public async Task<MovementSummary> GetLongTermMovementAsync(IReadOnlyCollection<long> characterIds, CancellationToken cancellationToken = default)
     {
@@ -261,10 +271,24 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 
     internal async Task RecordAsync(IntelChatReport report, CancellationToken cancellationToken)
     {
-        var (sightings, coSightings) = report.Killmail is null
-            ? BuildIntelSightings(report)
-            : BuildKillmailSightings(report);
-        if (sightings.Count == 0) return;
+        List<HostileSighting> sightings;
+        List<HostileCoSighting> coSightings;
+        List<KillmailParticipant> participants = [];
+        if (report.Killmail is null) (sightings, coSightings) = BuildIntelSightings(report);
+        else (sightings, coSightings, participants) = BuildKillmailSightings(report);
+
+        if (participants.Count > 0)
+        {
+            await _store.AddParticipantsAsync(participants, cancellationToken);
+            lock (_gate) AddParticipants(participants, DateTime.UtcNow);
+            Interlocked.Exchange(ref _groupsDirty, 1);
+        }
+
+        if (sightings.Count == 0)
+        {
+            if (participants.Count > 0) RaiseChanged();
+            return;
+        }
 
         if (report.Killmail is not null)
         {
@@ -373,28 +397,46 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     /// The killmail feed covers the whole universe, so only mails involving a pilot already tracked from intel are
     /// recorded — and then every attacker on it, which is how "Pilot A +3" in intel becomes "Pilot A +9" here.
     /// </summary>
-    internal (List<HostileSighting>, List<HostileCoSighting>) BuildKillmailSightings(IntelChatReport report)
+    internal (List<HostileSighting>, List<HostileCoSighting>, List<KillmailParticipant>) BuildKillmailSightings(IntelChatReport report)
     {
         var killmail = report.Killmail!;
         var sightings = new List<HostileSighting>();
-        if (report.Systems.Count == 0) return (sightings, []);
+        if (report.Systems.Count == 0) return (sightings, [], []);
         var systemName = report.Systems[0];
         var systemId = ResolveSystemId(systemName);
-        if (systemId is null) return (sightings, []);
+        if (systemId is null) return (sightings, [], []);
 
         var attackers = killmail.Attackers.Where(a => a.CharacterId is > 0).ToList();
         bool involvesTracked;
+        bool involvesRoster;
         lock (_gate)
         {
             involvesTracked = attackers.Any(a => IsTracked(a.CharacterId!.Value))
                 || (killmail.VictimCharacterId is { } victim && IsTracked(victim));
+            // A known fleet's pilots (seen on its earlier mails): their kills grow the roster, their deaths shrink it.
+            involvesRoster = attackers.Any(a => _rosterMemberIds.Contains(a.CharacterId!.Value))
+                || (killmail.VictimCharacterId is { } rosterVictim && _rosterMemberIds.Contains(rosterVictim));
         }
 
         // Watchlisted pilots are recorded from any killmail, even before intel has reported them.
         involvesTracked = involvesTracked
             || attackers.Any(a => IsPriority(a.Name, a.CharacterId))
             || (killmail.VictimCharacterId is { } watchedVictim && IsPriority(killmail.VictimName, watchedVictim));
-        if (!involvesTracked) return (sightings, []);
+        if (!involvesTracked && !involvesRoster) return (sightings, [], []);
+        var participants = attackers.Select(a => new KillmailParticipant(killmail.KillmailId, a.CharacterId!.Value,
+                string.IsNullOrWhiteSpace(a.Name) ? null : a.Name, a.CorporationId > 0 ? a.CorporationId : null, a.AllianceId,
+                a.ShipTypeId, false, systemId.Value, report.TimestampUtc))
+            .DistinctBy(p => p.CharacterId)
+            .ToList();
+        if (killmail.VictimCharacterId is { } victimParticipant)
+        {
+            participants.RemoveAll(p => p.CharacterId == victimParticipant);
+            participants.Add(new KillmailParticipant(killmail.KillmailId, victimParticipant,
+                string.IsNullOrWhiteSpace(killmail.VictimName) ? null : killmail.VictimName, killmail.VictimCorporationId > 0 ? killmail.VictimCorporationId : null,
+                killmail.VictimAllianceId, killmail.VictimShipTypeId, true, systemId.Value, report.TimestampUtc));
+        }
+
+        if (!involvesTracked) return (sightings, [], participants);
         var key = $"km:{killmail.KillmailId}";
         if (_ships is not null && attackers.Any(a => a.ShipTypeId is { } t && _ships.GroupOf(t) == EveShipGroups.BlackOps))
         {
@@ -453,7 +495,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             });
         }
 
-        var coSightings = PairWithGang(sightings, attackers.Select(a => (long)a.CharacterId!.Value), report.TimestampUtc);
+        // Pilots link only to their own side of the mail: a third party on the same kill isn't their gang.
+        var coSightings = PairWithGang(sightings, attackers, report.TimestampUtc);
         if (killmail.VictimCharacterId is { } victimId)
         {
             lock (_gate)
@@ -479,18 +522,25 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             }
         }
 
-        return (sightings, coSightings);
+        return (sightings, coSightings, participants);
     }
 
-    /// <summary>Recorded pilots paired with everyone on the mail (capped), so "flew with" still knows the whole gang.</summary>
-    private static List<HostileCoSighting> PairWithGang(List<HostileSighting> recorded, IEnumerable<long> gang, DateTime timestampUtc)
+    /// <summary>The attacker's side of a mail: same alliance, or same corp when they have none.</summary>
+    private static long AllyKey(IntelKillmailAttacker a) => a.AllianceId is > 0 ? a.AllianceId.Value : -(long)Math.Max(a.CorporationId, 0);
+
+    /// <summary>Recorded pilots paired with their allies on the mail (capped), so "flew with" knows their gang.</summary>
+    private static List<HostileCoSighting> PairWithGang(List<HostileSighting> recorded, IReadOnlyList<IntelKillmailAttacker> attackers,
+        DateTime timestampUtc)
     {
         const int MaxPairsPerPilot = 100;
-        var gangIds = gang.Distinct().ToList();
+        var sideById = attackers.GroupBy(a => (long)a.CharacterId!.Value).ToDictionary(g => g.Key, g => AllyKey(g.First()));
         var pairs = new List<HostileCoSighting>();
         var seen = new HashSet<(long, long)>();
         foreach (var id in recorded.Where(s => s.CharacterId is not null).Select(s => s.CharacterId!.Value).Distinct())
         {
+            if (!sideById.TryGetValue(id, out var side)) continue;
+            // No affiliation known at all: fall back to the whole mail rather than pairing with nobody.
+            var gangIds = sideById.Where(p => side == 0 || p.Value == side).Select(p => p.Key);
             foreach (var other in gangIds.Where(o => o != id).Take(MaxPairsPerPilot))
             {
                 if (seen.Add(id < other ? (id, other) : (other, id)))
@@ -567,6 +617,14 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var watch = Watch(name, characterId);
         if (watch?.Mode == ThreatWatchMode.Ignore) watch = null;
         long? groupKey = characterId is { } cid0 && _groupKeyByCharacterId.TryGetValue(cid0, out var gk) ? gk : null;
+        if (profile is not null && characterId is { } liveId && _ships is not null)
+        {
+            // Killmails HISA saw itself are the freshest evidence of what they do.
+            var (live, liveReasons) = LiveEvidence.For(liveId, ParticipationsOf(liveId), t => _ships.GroupOf(t), now);
+            if ((live & ~profile.Archetypes) != 0)
+                profile = profile with { Archetypes = profile.Archetypes | live, Signals = [.. liveReasons, .. profile.Signals] };
+        }
+
         var suspect = profile is null ? null : DetectCynoSuspect(profile, list, now);
         var situation = BuildSituation(list, groupKey, watch, suspect, now);
         if (profile is not null)
@@ -587,7 +645,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             Watch = watch,
             CynoSuspect = suspect,
             Camp = situation.Camp,
-            ObservedGroupSize = situation.ObservedGroupSize
+            ObservedGroupSize = situation.ObservedGroupSize,
+            InCapital = situation.ConfirmedShipGroupId is { } hull && EveShipGroups.Capitals.Contains(hull)
         };
     }
 
@@ -614,6 +673,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         // Other members' report counts don't count: one member's big killmail isn't this pilot's gang.
         var evidence = recent.Where(s => !s.IsVictim).Select(s => (Count: s.GangSize, s.TimestampUtc)).ToList();
         if (groupRecent && group!.TogetherNow > 1) evidence.Add((group.TogetherNow, group.LastSighting.TimestampUtc));
+        // The fleet's killmail roster, after losses: who is really still flying with them.
+        var rosterStrength = groupRecent && group!.Roster is { LastMailUtc: { } rosterMail } roster ? (Strength: roster.StrengthNow, At: rosterMail) : (Strength: 0, At: now);
+        if (rosterStrength.Strength > 1) evidence.Add((rosterStrength.Strength, rosterStrength.At));
         var biggest = evidence.Where(e => e.Count > 0).OrderByDescending(e => e.Count).ThenByDescending(e => e.TimestampUtc)
             .Select(e => ((int Count, DateTime TimestampUtc)?)e).FirstOrDefault();
         var observed = Math.Max(1, biggest?.Count ?? 1);
@@ -627,7 +689,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var corroboratedSize = Math.Max(
             killmails.Select(s => s.GangSize).DefaultIfEmpty(0).Max(),
             byReporter.Count >= 2 ? byReporter[1] : 0);
-        if (groupRecent) corroboratedSize = Math.Max(corroboratedSize, group!.TogetherNow);
+        if (groupRecent) corroboratedSize = Math.Max(corroboratedSize, Math.Max(group!.TogetherNow, rosterStrength.Strength));
 
         var aloneWindow = list.Where(s => now - s.TimestampUtc <= AloneWindow && !s.IsVictim)
             .GroupBy(s => s.ReportKey).Select(g => g.Max(s => s.GangSize)).ToList();
@@ -689,6 +751,35 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         return CynoAltDetector.Evaluate(profile, list[^1], coSighted, _cynoAnchors, _jumpGraph, now);
     }
 
+    private void AddParticipants(IEnumerable<KillmailParticipant> participants, DateTime now)
+    {
+        // Caller holds _gate.
+        foreach (var p in participants)
+        {
+            if (!_participantsByKillmail.TryGetValue(p.KillmailId, out var list)) _participantsByKillmail[p.KillmailId] = list = [];
+            if (list.Any(x => x.CharacterId == p.CharacterId)) continue;
+            list.Add(p);
+            (_killmailsByCharacter.TryGetValue(p.CharacterId, out var set) ? set : _killmailsByCharacter[p.CharacterId] = []).Add(p.KillmailId);
+        }
+
+        var cutoff = now - ParticipantWindow;
+        foreach (var (id, list) in _participantsByKillmail.Where(kv => kv.Value.Count > 0 && kv.Value[0].TimestampUtc < cutoff).ToList())
+        {
+            _participantsByKillmail.Remove(id);
+            foreach (var p in list)
+            {
+                if (_killmailsByCharacter.TryGetValue(p.CharacterId, out var set) && set.Remove(id) && set.Count == 0)
+                    _killmailsByCharacter.Remove(p.CharacterId);
+            }
+        }
+    }
+
+    /// <summary>All participants of every accepted killmail this pilot was on. Caller holds _gate.</summary>
+    private List<KillmailParticipant> ParticipationsOf(long characterId) =>
+        _killmailsByCharacter.TryGetValue(characterId, out var mails)
+            ? mails.Where(_participantsByKillmail.ContainsKey).SelectMany(m => _participantsByKillmail[m]).ToList()
+            : [];
+
     private void TrimMemory(DateTime now)
     {
         // Caller holds _gate.
@@ -723,6 +814,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
                 if (sighting.CharacterId is { } id) _nameById[id] = sighting.Name;
             }
         }
+
+        var participants = await _store.GetParticipantsSinceAsync(DateTime.UtcNow - ParticipantWindow, 100_000, cancellationToken);
+        lock (_gate) AddParticipants(participants, DateTime.UtcNow);
 
         foreach (var (name, id) in recent.Where(s => s.CharacterId is not null)
                      .GroupBy(s => s.CharacterId!.Value).Select(g => (g.First().Name, g.Key)))
@@ -810,13 +904,52 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var coSightings = await _store.GetCoSightingsAmongAsync(byId.Keys.ToList(), now - retention, cancellationToken);
         var inferred = GroupInference.Infer(members, coSightings, now);
 
+        List<KillmailParticipant> recentParticipants;
+        lock (_gate)
+        {
+            recentParticipants = _participantsByKillmail.Values.Where(l => l.Count > 0 && now - l[0].TimestampUtc <= RosterWindow)
+                .SelectMany(l => l).ToList();
+        }
+
+        // Intel sightings can also bring a lost pilot back (seen again after reshipping).
+        var lastIntelById = active.ToDictionary(h => h.CharacterId!.Value,
+            h => h.RecentSightings.Where(s => s.Source == HostileSightingSource.Intel).Select(s => s.TimestampUtc).DefaultIfEmpty(DateTime.MinValue).Max());
+
         var views = new List<HostileGroupView>();
         var keyByCharacter = new Dictionary<long, long>();
+        var rosterIds = new HashSet<long>();
         foreach (var group in inferred)
         {
             var groupActive = group.Members.Select(m => byId[m.CharacterId]).ToList();
             foreach (var m in group.Members) keyByCharacter[m.CharacterId] = group.Key;
-            views.Add(BuildGroupView(group, groupActive, now));
+            var memberIds = group.Members.Select(m => m.CharacterId).ToHashSet();
+            var intelSeen = lastIntelById.Where(kv => memberIds.Contains(kv.Key) && kv.Value > DateTime.MinValue).ToDictionary();
+            var groupMails = recentParticipants.Where(p => memberIds.Contains(p.CharacterId)).Select(p => p.KillmailId).ToHashSet();
+            var roster = FleetRoster.Build(recentParticipants.Where(p => groupMails.Contains(p.KillmailId)).ToList(), memberIds, intelSeen, now);
+            if (roster is not null)
+            {
+                // Second pass: mails involving anyone on the roster (e.g. an untracked member dying elsewhere).
+                var onRoster = roster.Members.Select(m => m.CharacterId).ToHashSet();
+                var rosterMails = recentParticipants.Where(p => onRoster.Contains(p.CharacterId)).Select(p => p.KillmailId).ToHashSet();
+                if (rosterMails.Count > groupMails.Count)
+                    roster = FleetRoster.Build(recentParticipants.Where(p => rosterMails.Contains(p.KillmailId)).ToList(), memberIds, intelSeen, now);
+            }
+
+            if (roster is not null)
+            {
+                roster = WithRosterNames(roster);
+                foreach (var m in roster.Members.Where(m => m.Status != RosterStatus.Gone)) rosterIds.Add(m.CharacterId);
+            }
+
+            views.Add(BuildGroupView(group, groupActive, now, roster));
+        }
+
+        // Every pilot outside a group is a unit of its own, so the units list tracks each hostile exactly once.
+        var units = new List<HostileGroupView>(views);
+        foreach (var solo in GetActiveHostiles(GroupActiveWindow).Where(h => h.CharacterId is not { } sid || !keyByCharacter.ContainsKey(sid)))
+        {
+            var member = new GroupMember(solo.CharacterId ?? 0, solo.Name, solo.Profile?.CorporationId ?? 0, solo.Profile?.AllianceId);
+            units.Add(BuildGroupView(new InferredGroup { Key = solo.CharacterId ?? 0, Members = [member] }, [solo], now, null, solo: true));
         }
 
         // Hot-drop anchors for cyno-alt spotting: dropper groups, and dropper pilots flying outside any group.
@@ -854,13 +987,31 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             _groupKeyByCharacterId = keyByCharacter;
             _cynoAnchors = anchors;
             _idsByReportKey = idsByKey;
+            _rosterMemberIds = rosterIds;
         }
 
         Volatile.Write(ref _groups, views.OrderByDescending(v => v.MaxScore).ThenByDescending(v => v.LastSighting.TimestampUtc).ToList());
+        Volatile.Write(ref _units, units.OrderByDescending(v => v.MaxScore).ThenByDescending(v => v.LastSighting.TimestampUtc).ToList());
         RaiseChanged();
     }
 
-    internal HostileGroupView BuildGroupView(InferredGroup group, IReadOnlyList<TrackedHostile> active, DateTime now)
+    private RosterView WithRosterNames(RosterView roster)
+    {
+        lock (_gate)
+        {
+            return new RosterView
+            {
+                Members = roster.Members.Select(m => m.Name is null && _nameById.TryGetValue(m.CharacterId, out var n) ? m with { Name = n } : m).ToList(),
+                LastMailTotal = roster.LastMailTotal,
+                LastMailKnown = roster.LastMailKnown,
+                LastMailUtc = roster.LastMailUtc,
+                KillmailCount = roster.KillmailCount
+            };
+        }
+    }
+
+    internal HostileGroupView BuildGroupView(InferredGroup group, IReadOnlyList<TrackedHostile> active, DateTime now,
+        RosterView? roster = null, bool solo = false)
     {
         var trail = CollapseTrail(active.SelectMany(h => h.RecentSightings).ToList());
         var last = trail.Count > 0 ? trail[^1] : active.Select(h => h.LastSighting).MaxBy(s => s.TimestampUtc)!;
@@ -870,18 +1021,22 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             .Select(s => s.GangSize)
             .DefaultIfEmpty(0)
             .Max();
-        // Only fresh reports where the group is now count towards its current size.
+        // Only fresh reports where the group is now count towards its current size. With a killmail roster, the roster
+        // (which subtracts losses) stands in for the raw killmail headcounts.
         var reportedHere = active.SelectMany(h => h.RecentSightings)
-            .Where(s => !s.IsVictim && s.SystemId == last.SystemId && now - s.TimestampUtc <= TimeSpan.FromMinutes(30))
+            .Where(s => !s.IsVictim && s.SystemId == last.SystemId && now - s.TimestampUtc <= TimeSpan.FromMinutes(30)
+                        && (roster is null || s.Source == HostileSightingSource.Intel))
             .Select(s => s.GangSize)
             .DefaultIfEmpty(0)
             .Max();
         var estimated = Math.Max(group.Members.Count, reportedRecently);
         // Who is actually together right now: members seen in the last 2h near the group's last system.
-        var togetherNow = active.Count(h => now - h.LastSighting.TimestampUtc <= GroupSizeWindow
+        var togetherNow = active.Count(h => now - h.LastSighting.TimestampUtc <= GroupSizeWindow && !h.LastSighting.IsVictim
             && (h.LastSighting.SystemId == last.SystemId
                 || _jumpGraph.Distance(h.LastSighting.SystemId, last.SystemId, ActiveSizeJumps) is not null));
-        var activeSize = Math.Max(1, Math.Max(togetherNow, reportedHere));
+        var rosterStrength = roster is { LastMailUtc: { } rosterMail } && now - rosterMail <= GroupSizeWindow ? roster.StrengthNow : 0;
+        var activeSize = Math.Max(1, Math.Max(Math.Max(togetherNow, reportedHere), rosterStrength));
+        var capitalsNow = active.Count(h => h.InCapital);
 
         static long? Mode(IEnumerable<long?> values) => values.Where(v => v is > 0)
             .GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
@@ -914,8 +1069,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             var killmailCounts = recentSightings.Where(s => s.Source == HostileSightingSource.Killmail && !s.IsVictim).ToList();
             var reporters = recentSightings.Where(s => s.Source == HostileSightingSource.Intel)
                 .Select(s => s.Reporter ?? s.ReportKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            var corroboratedSize = Math.Max(togetherNow, killmailCounts.Where(s => s.SystemId == last.SystemId)
-                .Select(s => s.GangSize).DefaultIfEmpty(0).Max());
+            var corroboratedSize = Math.Max(Math.Max(togetherNow, rosterStrength), roster is not null ? 0
+                : killmailCounts.Where(s => s.SystemId == last.SystemId).Select(s => s.GangSize).DefaultIfEmpty(0).Max());
             var situation = new ThreatSituation
             {
                 ObservedGroupSize = activeSize,
@@ -935,10 +1090,20 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             groupScore = ThreatScoreCalculator.ApplySituation(capability, archetypes, killTimes, situation, now).Score;
         }
 
+        if (solo && active[0].Profile is { } soloProfile)
+        {
+            // A pilot on their own scores exactly as their row does.
+            groupScore = soloProfile.Score;
+        }
+
         return new HostileGroupView
         {
             Key = group.Key,
-            Name = activeSize > 1 ? $"{top.Name} +{activeSize - 1}" : top.Name,
+            UnitKey = solo ? $"p:{active[0].Name}" : $"g:{group.Key}",
+            IsSolo = solo,
+            CapitalsNow = capitalsNow,
+            Roster = roster,
+            Name = solo ? active[0].Name : activeSize > 1 ? $"{top.Name} +{activeSize - 1}" : top.Name,
             ActiveMembers = active.OrderByDescending(h => h.Profile?.Score ?? -1).ToList(),
             AllMembers = group.Members,
             EstimatedSize = estimated,

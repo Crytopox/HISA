@@ -12,6 +12,9 @@ public interface IHostileSightingStore
     Task<int> PruneAsync(DateTime olderThanUtc, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HostileCoSighting>> GetCoSightingsAmongAsync(IReadOnlyCollection<long> characterIds, DateTime sinceUtc, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<HostileSighting>> GetSightingsForCharactersAsync(IReadOnlyCollection<long> characterIds, DateTime sinceUtc, int limit, CancellationToken cancellationToken = default);
+    /// <summary>Everyone on killmails the tracker accepted (attackers and victim), for fleet rosters.</summary>
+    Task AddParticipantsAsync(IReadOnlyList<KillmailParticipant> participants, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<KillmailParticipant>> GetParticipantsSinceAsync(DateTime sinceUtc, int limit, CancellationToken cancellationToken = default);
 
     Task<PilotThreatProfile?> GetProfileAsync(long characterId, CancellationToken cancellationToken = default);
     Task SaveProfileAsync(PilotThreatProfile profile, CancellationToken cancellationToken = default);
@@ -71,6 +74,9 @@ public interface IHostileTracker
 
     /// <summary>Groups inferred from co-sightings among currently active hostiles (recomputed in the background).</summary>
     IReadOnlyList<HostileGroupView> GetGroups();
+
+    /// <summary>Every hostile unit once: each group, plus each pilot flying outside any group.</summary>
+    IReadOnlyList<HostileGroupView> GetUnits() => GetGroups();
 
     /// <summary>Movement over the whole retention window, including frequently visited (likely staging) systems.</summary>
     Task<Hisa.Core.ThreatIntel.MovementSummary> GetLongTermMovementAsync(IReadOnlyCollection<long> characterIds, CancellationToken cancellationToken = default);

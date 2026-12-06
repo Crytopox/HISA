@@ -408,6 +408,75 @@ public sealed class HostileTrackerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptedKillmail_StoresEveryParticipant()
+    {
+        await Killmail_WithTrackedAttacker_RecordsOnlyTrackedAndKeyPilots();
+
+        var stored = await _store.GetParticipantsSinceAsync(DateTime.UtcNow.AddHours(-1), 100);
+
+        Assert.Equal(11, stored.Count); // 10 attackers + the victim
+        Assert.Single(stored, p => p.IsVictim && p.CharacterId == 1);
+    }
+
+    [Fact]
+    public async Task RosterMemberDying_ShrinksTheGroup_EvenWhenNotTracked()
+    {
+        await Groups_SharedKillmail_FormsGroupSizedFromAttackers();
+        Assert.Equal(10, Assert.Single(_tracker.GetGroups()).Roster!.StrengthNow);
+
+        // 106 was only ever a name on the group's killmail. Their death on a mail with no tracked pilots still counts.
+        var death = KillmailWith(30, new IntelKillmailAttacker { CharacterId = 900, CorporationId = 5 });
+        await _tracker.RecordAsync(new IntelChatReport
+        {
+            DedupeKey = death.DedupeKey, TimestampUtc = DateTime.UtcNow.AddMinutes(1), ChannelName = death.ChannelName,
+            ReporterName = death.ReporterName, MessageText = death.MessageText, SourceFilePath = death.SourceFilePath,
+            Systems = ["Perimeter"], ShipClasses = [], ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [],
+            ReportedHostileNames = [],
+            Killmail = new IntelKillmailDetails { KillmailId = 30, VictimCharacterId = 106, Attackers = death.Killmail!.Attackers }
+        }, CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var group = Assert.Single(_tracker.GetGroups());
+        Assert.Equal(1, group.Roster!.Lost);
+        Assert.Equal(9, group.ActiveSize);
+    }
+
+    [Fact]
+    public async Task TwoGangsOnOneKillmail_AreNotPairedTogether()
+    {
+        await _tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecordAsync(Intel("r2", ("Pilot X", 8)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailWith(40,
+            new IntelKillmailAttacker { CharacterId = 7, AllianceId = 1, CorporationId = 10 },
+            new IntelKillmailAttacker { CharacterId = 70, AllianceId = 1, CorporationId = 10 },
+            new IntelKillmailAttacker { CharacterId = 8, AllianceId = 2, CorporationId = 20 },
+            new IntelKillmailAttacker { CharacterId = 80, AllianceId = 2, CorporationId = 20 }), CancellationToken.None);
+
+        var companionsOfA = (await _store.GetCompanionsAsync(7, DateTime.UtcNow.AddDays(-1), 20)).Select(c => c.CharacterId).ToList();
+
+        Assert.Contains(70L, companionsOfA);
+        Assert.DoesNotContain(8L, companionsOfA);
+        Assert.DoesNotContain(80L, companionsOfA);
+    }
+
+    [Fact]
+    public async Task Units_ListGroupsAndSoloPilots_EachPilotOnce()
+    {
+        await Groups_SharedKillmail_FormsGroupSizedFromAttackers();
+        await _tracker.RecordAsync(IntelAt("solo", 0, ("Lone Wolf", 4242)), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var units = _tracker.GetUnits();
+
+        Assert.Single(units, u => !u.IsSolo);
+        var solo = Assert.Single(units, u => u.IsSolo);
+        Assert.Equal("Lone Wolf", solo.Name);
+        Assert.Equal("p:Lone Wolf", solo.UnitKey);
+        var pilots = units.SelectMany(u => u.ActiveMembers).Select(m => m.Name).ToList();
+        Assert.Equal(pilots.Count, pilots.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
     public async Task RepeatedReportsInOneSystem_MarkThePilotAsCamping()
     {
         await _tracker.RecordAsync(IntelAt("c1", 25, ("Camper", 7)), CancellationToken.None);
