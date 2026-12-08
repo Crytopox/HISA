@@ -37,6 +37,10 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     public Func<int, string?>? ShipNameResolver { get; set; }
 
     public static IReadOnlyList<int> WindowOptions { get; } = [15, 30, 60, 180, 720, 1440];
+    /// <summary>"45m" under an hour, "3h" from an hour up.</summary>
+    public static string FormatWindow(int minutes) =>
+        minutes < 60 ? $"{minutes}m" : minutes % 60 == 0 ? $"{minutes / 60}h" : $"{minutes / 60.0:0.#}h";
+    public static Avalonia.Data.Converters.FuncValueConverter<int, string> WindowLabelConverter { get; } = new(FormatWindow);
     /// <summary>"Within" value meaning "systems of the open map" (whole universe in universe views).</summary>
     public const int CurrentMapJumps = -1;
     public static IReadOnlyList<int> JumpOptions { get; } = [0, CurrentMapJumps, 3, 5, 10, 15];
@@ -752,6 +756,8 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public IBrush ScoreBrush => new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown));
     public string SizeText => _group is null || _group.IsSolo ? string.Empty
         : _group.Roster is { Lost: > 0 } r ? $"· {r.Lost} lost" : string.Empty;
+    public IReadOnlyList<string> MemberTagNotes => _group?.MemberTagNotes ?? [];
+    public bool HasMemberTagNotes => MemberTagNotes.Count > 0;
     public string CohesionText => _group is null ? string.Empty
         : $"{_group.ActiveMembers.Count} tracked · cohesion {_group.Cohesion:0.#}";
     public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();

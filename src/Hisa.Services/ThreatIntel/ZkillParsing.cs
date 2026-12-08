@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Hisa.Core.Models;
+using Hisa.Core.ThreatIntel;
 
 namespace Hisa.Services.ThreatIntel;
 
@@ -219,6 +220,8 @@ public static class ZkillParsing
         var attackerGroups = new List<int>();
         var others = new List<long>();
         var attackerCount = 0;
+        var blackOpsAttackers = 0;
+        var capitalAttackers = 0;
         if (root.TryGetProperty("attackers", out var attackers) && attackers.ValueKind == JsonValueKind.Array)
         {
             foreach (var attacker in attackers.EnumerateArray())
@@ -232,7 +235,12 @@ public static class ZkillParsing
                     continue;
                 }
 
-                if (ship is { } shipType && shipGroupOfType(shipType) is { } group) attackerGroups.Add(group);
+                if (ship is { } shipType && shipGroupOfType(shipType) is { } group)
+                {
+                    attackerGroups.Add(group);
+                    if (EveShipGroups.IsDropBlackOps(shipType, group)) blackOpsAttackers++;
+                    if (EveShipGroups.Capitals.Contains(group)) capitalAttackers++;
+                }
                 if (attackerId > 0) others.Add(attackerId);
             }
         }
@@ -262,12 +270,15 @@ public static class ZkillParsing
             PilotShipGroupId = pilotShip is { } p ? shipGroupOfType(p) : null,
             AttackerCount = attackerCount,
             AttackerShipGroupIds = attackerGroups,
+            BlackOpsAttackers = blackOpsAttackers,
+            CapitalAttackers = capitalAttackers,
             OtherAttackerCharacterIds = isLoss ? [] : others,
             VictimFitCyno = fittedGroups.Contains(CynoGroupId),
             VictimFitCovertCyno = fitted.Contains(CovertCynoTypeId),
             VictimFitExploration = fittedGroups.Contains(ScanProbeLauncherGroupId) && fittedGroups.Contains(DataMinerGroupId),
             VictimShipTypeId = victimShip,
-            VictimShipGroupId = victimShip is { } v ? shipGroupOfType(v) : null
+            VictimShipGroupId = victimShip is { } v ? shipGroupOfType(v) : null,
+            VictimIsStructure = victimShip is { } vs && shipGroupOfType(vs) is { } vg && EveShipGroups.StructureGroups.Contains(vg)
         };
     }
 

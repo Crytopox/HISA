@@ -192,7 +192,7 @@
                     ToolTip.Tip="Seen within: only pilots reported in the last N minutes">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="sys:Int32">
-                <TextBlock Text="{Binding StringFormat='{}{0}m'}" />
+                <TextBlock Text="{Binding Converter={x:Static vm:ThreatTrackerViewModel.WindowLabelConverter}}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
@@ -485,6 +485,11 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                       <TextBlock Classes="muted" Text="{Binding CohesionText}" />
+                      <ItemsControl ItemsSource="{Binding MemberTagNotes}" IsVisible="{Binding HasMemberTagNotes}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding}" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
 
                     <StackPanel Spacing="2">

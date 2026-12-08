@@ -97,6 +97,27 @@ public sealed class ZkillParsingTests
         Assert.Equal([8L], summary.OtherAttackerCharacterIds);
         Assert.Equal([EveShipGroups.BlackOps], summary.AttackerShipGroupIds);
     }
+
+    [Fact]
+    public void Summarize_CountsDropBlackOpsAndCapitals_IgnoringTheMarshal_AndFlagsStructures()
+    {
+        const string json = """
+            { "killmail_id": 12, "killmail_time": "2026-12-01T20:00:00Z", "solar_system_id": 30000142,
+              "victim": { "corporation_id": 1, "ship_type_id": 35832 },
+              "attackers": [ { "character_id": 7, "ship_type_id": 12011 }, { "character_id": 8, "ship_type_id": 22456 },
+                             { "character_id": 9, "ship_type_id": 44996 }, { "character_id": 10, "ship_type_id": 37604 } ] }
+            """;
+        int? Group(int t) => t switch
+        {
+            22456 or 44996 => EveShipGroups.BlackOps, 37604 => EveShipGroups.ForceAuxiliary, 35832 => 1657, 12011 => EveShipGroups.HeavyAssaultCruiser, _ => null
+        };
+
+        var summary = ZkillParsing.Summarize(json, 7, Group, _ => null)!;
+
+        Assert.Equal(1, summary.BlackOpsAttackers); // the Sin, not the Marshal
+        Assert.Equal(1, summary.CapitalAttackers);
+        Assert.True(summary.VictimIsStructure);
+    }
 }
 
 public sealed class ThreatIntelStoreTests : IDisposable
@@ -702,5 +723,46 @@ internal sealed class FakeSettings : ISettingsService
     {
         _values[key] = value;
         return Task.CompletedTask;
+    }
+}
+
+public sealed class GroupArchetypeTests
+{
+    private static TrackedHostile Pilot(string name, ThreatArchetype archetypes) => new()
+    {
+        Name = name,
+        CharacterId = name.GetHashCode() & 0xFFFF,
+        Profile = new PilotThreatProfile { CharacterId = 1, Name = name, Archetypes = archetypes },
+        LastSighting = new HostileSighting
+        {
+            Name = name, SystemId = 1, TimestampUtc = DateTime.UtcNow, Source = HostileSightingSource.Intel, ReportKey = "r"
+        }
+    };
+
+    [Fact]
+    public void OneDropperInAFleet_IsANote_NotAFleetTag()
+    {
+        var members = Enumerable.Range(0, 7).Select(i => Pilot($"P{i}", ThreatArchetype.None)).Append(Pilot("Dropper", ThreatArchetype.HotDropper)).ToList();
+
+        var (tags, notes) = HostileTrackerService.GroupArchetypes(members, members.Count, solo: false);
+
+        Assert.False(tags.HasFlag(ThreatArchetype.HotDropper));
+        Assert.Equal("1 member tagged Hot dropper: Dropper", Assert.Single(notes));
+    }
+
+    [Fact]
+    public void TwoDroppers_TagTheFleet_AndPersonalTagsNeverDo()
+    {
+        var members = new[]
+        {
+            Pilot("A", ThreatArchetype.HotDropper | ThreatArchetype.NewCharacter), Pilot("B", ThreatArchetype.HotDropper | ThreatArchetype.NewCharacter),
+            Pilot("C", ThreatArchetype.None), Pilot("D", ThreatArchetype.None), Pilot("E", ThreatArchetype.None), Pilot("F", ThreatArchetype.None),
+            Pilot("G", ThreatArchetype.None), Pilot("H", ThreatArchetype.None), Pilot("I", ThreatArchetype.None), Pilot("J", ThreatArchetype.None)
+        };
+
+        var (tags, _) = HostileTrackerService.GroupArchetypes(members, members.Length, solo: false);
+
+        Assert.True(tags.HasFlag(ThreatArchetype.HotDropper));
+        Assert.False(tags.HasFlag(ThreatArchetype.NewCharacter));
     }
 }
