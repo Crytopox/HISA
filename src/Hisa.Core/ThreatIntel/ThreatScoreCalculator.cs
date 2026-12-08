@@ -72,6 +72,8 @@ public static class ThreatScoreCalculator
     private const int WatchlistFloor = 65;
     private const int CriticalThreshold = 75;
     private const int TopThreshold = 90;
+    /// <summary>Share of the second-strongest tag that adds to the first.</summary>
+    private const double SecondTagShare = 0.35;
 
     private static readonly (ThreatArchetype Archetype, int Weight)[] ArchetypeWeights =
     [
@@ -88,6 +90,7 @@ public static class ThreatScoreCalculator
         (ThreatArchetype.MediumGang, 6),
         (ThreatArchetype.Ganker, 6),
         (ThreatArchetype.SmallGang, 4),
+        (ThreatArchetype.CapitalSupport, 4),
         (ThreatArchetype.Explorer, 2),
         (ThreatArchetype.Pve, 0)
     ];
@@ -155,12 +158,15 @@ public static class ThreatScoreCalculator
             reasons.Add($"+{experience:0} {stats.ShipsDestroyed:N0} career kills");
         }
 
-        var (archetypeBonus, archetype) = ArchetypeWeights
-            .Where(w => (archetypes & w.Archetype) != 0)
-            .Select(w => (w.Weight, w.Archetype))
-            .DefaultIfEmpty((0, ThreatArchetype.None))
-            .MaxBy(w => w.Item1);
-        if (archetypeBonus > 0)
+        // Each tag counts by its weight × how solid its evidence is; the second tag adds a little on top.
+        var strengths = input.Classification.Strength;
+        var weightedTags = ArchetypeWeights
+            .Where(w => w.Weight > 0 && (archetypes & w.Archetype) != 0)
+            .Select(w => (w.Archetype, w.Weight, Strength: strengths.TryGetValue(w.Archetype, out var st) ? st : 1.0))
+            .Select(w => (w.Archetype, w.Weight, w.Strength, Value: w.Weight * w.Strength))
+            .OrderByDescending(w => w.Value)
+            .ToList();
+        if (weightedTags.Count > 0)
         {
             var lastKill = input.LastKillUtc ?? (input.RecentKillTimesUtc.Count > 0 ? input.RecentKillTimesUtc.Max() : null);
             var (factor, note) = ArchetypeRecency(stats, lastKill, input.NowUtc);
@@ -168,9 +174,27 @@ public static class ThreatScoreCalculator
             {
                 (factor, note) = (0.75, $"few kills lately, widened to {input.Classification.EvidenceWindowDays}d");
             }
-            var weighted = (int)Math.Round(archetypeBonus * factor);
-            score += weighted;
-            reasons.Add($"+{weighted} {ThreatClassifier.Describe(archetype)} profile{(note is null ? "" : $" ({note})")}");
+
+            var top = weightedTags[0];
+            var topValue = (int)Math.Round(top.Value * factor);
+            if (topValue > 0)
+            {
+                score += topValue;
+                var detail = new[] { top.Strength < 0.8 ? "thin evidence" : null, note }.Where(x => x is not null);
+                var suffix = string.Join(", ", detail);
+                reasons.Add($"+{topValue} {ThreatClassifier.Describe(top.Archetype)} profile{(suffix.Length == 0 ? "" : $" ({suffix})")}");
+            }
+
+            if (weightedTags.Count > 1)
+            {
+                var second = weightedTags[1];
+                var extra = (int)Math.Round(second.Value * SecondTagShare * factor);
+                if (extra > 0)
+                {
+                    score += extra;
+                    reasons.Add($"+{extra} also {ThreatClassifier.Describe(second.Archetype)}");
+                }
+            }
         }
 
         var now = input.NowUtc;

@@ -55,7 +55,9 @@ public enum ThreatArchetype
     Pve = 1 << 12,
     Inactive = 1 << 13,
     NewCharacter = 1 << 14,
-    MiningHunter = 1 << 15
+    MiningHunter = 1 << 15,
+    /// <summary>Fights alongside capitals without signs of lighting cynos: scored lightly, never shown.</summary>
+    CapitalSupport = 1 << 16
 }
 
 public enum ThreatLevel
@@ -112,6 +114,12 @@ public sealed class KillmailSummary
     public int? PilotShipGroupId { get; init; }
     public int AttackerCount { get; init; }
     public IReadOnlyList<int> AttackerShipGroupIds { get; init; } = [];
+    /// <summary>Bridge-capable Black Ops attackers other than the pilot (the CONCORD Marshal doesn't count).</summary>
+    public int BlackOpsAttackers { get; init; }
+    /// <summary>Capital attackers other than the pilot.</summary>
+    public int CapitalAttackers { get; init; }
+    /// <summary>The victim was a structure (Upwell, POS, customs office), not a ship.</summary>
+    public bool VictimIsStructure { get; init; }
     public IReadOnlyList<long> OtherAttackerCharacterIds { get; init; } = [];
     public bool VictimFitCyno { get; init; }
     public bool VictimFitCovertCyno { get; init; }
@@ -144,6 +152,8 @@ public sealed class ThreatClassification
     /// <summary>Days of killmails the behaviour tags were judged on (14, or 30 when sparse); 0 without a deep pass.</summary>
     public int EvidenceWindowDays { get; init; }
     public int EvidenceKillmails { get; init; }
+    /// <summary>How solid each tag's evidence is (0.5–1); tags without an entry count as 1.</summary>
+    public IReadOnlyDictionary<ThreatArchetype, double> Strength { get; init; } = new Dictionary<ThreatArchetype, double>();
     public IReadOnlyList<string> Signals { get; init; } = [];
 }
 
@@ -152,7 +162,7 @@ public sealed record ThreatScoreResult(int Score, double Confidence, ThreatLevel
 public sealed record PilotThreatProfile
 {
     /// <summary>Bumped when classification changes, so cached profiles are re-derived.</summary>
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     public int SchemaVersion { get; init; }
     public required long CharacterId { get; init; }
@@ -175,6 +185,7 @@ public sealed record PilotThreatProfile
     public IReadOnlyList<string> Signals { get; init; } = [];
     public int DeepKillmailCount { get; init; }
     /// <summary>Days of killmails the tags were judged on (14, or 30 when sparse); 0 before the deep pass.</summary>
+    public IReadOnlyDictionary<ThreatArchetype, double> ArchetypeStrength { get; init; } = new Dictionary<ThreatArchetype, double>();
     public int EvidenceWindowDays { get; init; }
     public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
     public IReadOnlyList<ZkillTopEntry> TopSystems { get; init; } = [];
@@ -312,6 +323,8 @@ public sealed class HostileGroupView
     public int MaxScore { get; init; }
     public ThreatLevel Level { get; init; }
     public ThreatArchetype Archetypes { get; init; }
+    /// <summary>Tags only a minority of members carry ("1 member tagged Hot dropper: Name").</summary>
+    public IReadOnlyList<string> MemberTagNotes { get; init; } = [];
     public double Cohesion { get; init; }
     public required HostileSighting LastSighting { get; init; }
     public Hisa.Core.ThreatIntel.MovementSummary Movement { get; init; } = new();

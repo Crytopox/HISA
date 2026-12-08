@@ -71,6 +71,18 @@ public static class EveShipGroups
         Industrial, DeepSpaceTransport, Freighter, JumpFreighter, BlockadeRunner
     };
 
+    /// <summary>The CONCORD Marshal sits in the Black Ops group but can't bridge a drop; it's flown as a brawler.</summary>
+    public const int MarshalTypeId = 44996;
+
+    /// <summary>A Black Ops hull that can actually bridge a hot drop.</summary>
+    public static bool IsDropBlackOps(int? typeId, int? groupId) => groupId == BlackOps && typeId != MarshalTypeId;
+
+    /// <summary>Structure groups: Upwell (category 65), POS control towers, customs offices / skyhooks.</summary>
+    public static readonly IReadOnlySet<int> StructureGroups = new HashSet<int>
+    {
+        1404, 1405, 1406, 1407, 1408, 1409, 1410, 1657, 1876, 1924, 2015, 2016, 2017, 4644, 4744, 5198, 365, 1025
+    };
+
     public static readonly IReadOnlySet<int> Capitals = new HashSet<int>
     {
         Titan, Dreadnought, Carrier, Supercarrier, ForceAuxiliary, LancerDreadnought
@@ -123,6 +135,13 @@ public static class ThreatClassifier
     {
         var archetypes = ThreatArchetype.None;
         var signals = new List<string>();
+        var strength = new Dictionary<ThreatArchetype, double>();
+        void Tag(ThreatArchetype archetype, int supporting, double share, string signal)
+        {
+            archetypes |= archetype;
+            strength[archetype] = StrengthFor(supporting, share);
+            signals.Add(signal);
+        }
         // Only recent killmails say what they do now; old ones and zKill's all-time aggregates don't.
         var deep = killmails.Count > 0;
         (killmails, var windowDays) = RecentEvidence(killmails, nowUtc);
@@ -195,39 +214,56 @@ public static class ThreatClassifier
             signals.Add("Mostly flies fast kiting hulls");
         }
 
-        // ---- black ops / hot drops
-        var blopsDropKills = kills.Count(k => k.AttackerShipGroupIds.Contains(EveShipGroups.BlackOps));
-        var capitalDropKills = kills.Count(k => k.AttackerShipGroupIds.Any(EveShipGroups.Capitals.Contains));
-        var blopsShare = kills.Count == 0 ? 0 : (double)blopsDropKills / kills.Count;
-        var capitalShare = kills.Count == 0 ? 0 : (double)capitalDropKills / kills.Count;
-        var flewBlops = GroupShare(g => g == EveShipGroups.BlackOps);
+        // ---- black ops / hot drops: judged on the hull the pilot flew, not on who else was on the mail
+        bool DropBlackOps(KillmailSummary k) => EveShipGroups.IsDropBlackOps(k.PilotShipTypeId, k.PilotShipGroupId);
+        bool DropHull(KillmailSummary k) => DropBlackOps(k)
+            || (k.PilotShipGroupId is { } g && g != EveShipGroups.BlackOps && EveShipGroups.CovertHulls.Contains(g));
+        bool InCapital(KillmailSummary k) => k.PilotShipGroupId is { } g && EveShipGroups.Capitals.Contains(g);
+
+        var dropKills = kills.Where(k => DropHull(k) && (k.BlackOpsAttackers > 0 || DropBlackOps(k))).ToList();
+        var alongsideBlops = kills.Count(k => k.BlackOpsAttackers > 0 && !DropHull(k));
+        var capitalKills = kills.Count(k => k.CapitalAttackers > 0 && !k.VictimIsStructure && !InCapital(k));
+        var blopsShare = kills.Count == 0 ? 0 : (double)dropKills.Count / kills.Count;
+        var capitalShare = kills.Count == 0 ? 0 : (double)capitalKills / kills.Count;
+        var blopsMails = killmails.Count(DropBlackOps);
+        var flewBlops = killmails.Count == 0 ? 0 : (double)blopsMails / killmails.Count;
         var flewCapital = GroupShare(EveShipGroups.Capitals.Contains);
         var flewCovert = GroupShare(EveShipGroups.CovertHulls.Contains);
+        var windowText = windowDays > 0 ? $" ({windowDays}d)" : string.Empty;
 
         var cynoSeen = losses.Any(l => l.VictimFitCyno || l.VictimFitCovertCyno);
         var covertCynoSeen = losses.Any(l => l.VictimFitCovertCyno);
 
-        if (flewBlops >= 0.1 || pilotGroups.Count(g => g == EveShipGroups.BlackOps) >= 2)
+        if (flewBlops >= 0.1 || blopsMails >= 2)
         {
-            archetypes |= ThreatArchetype.BlackOps;
-            signals.Add("Flies Black Ops battleships");
+            Tag(ThreatArchetype.BlackOps, blopsMails, flewBlops, $"Black Ops: flew one on {blopsMails} of {killmails.Count} recent killmails{windowText}");
         }
 
-        if ((blopsDropKills >= 3 && blopsShare >= 0.2) || (covertCynoSeen && blopsDropKills >= 1))
+        if ((dropKills.Count >= 3 && blopsShare >= 0.2) || (covertCynoSeen && dropKills.Count >= 1))
         {
-            archetypes |= ThreatArchetype.HotDropper;
-            signals.Add($"{blopsShare:P0} of recent kills had Black Ops on the mail");
+            var hulls = string.Join(" / ", dropKills.Select(k => HullName(k.PilotShipGroupId)).Distinct());
+            Tag(ThreatArchetype.HotDropper, dropKills.Count + (covertCynoSeen ? 2 : 0), blopsShare,
+                $"Hot dropper: {dropKills.Count} of {kills.Count} kills{windowText} in {hulls} with Black Ops on the mail");
         }
-        else if (capitalDropKills >= 3 && capitalShare >= 0.2 && flewCapital < 0.5)
+        else if (capitalKills >= 3 && capitalShare >= 0.2 && cynoSeen && flewCapital < 0.5)
         {
-            archetypes |= ThreatArchetype.HotDropper;
-            signals.Add($"{capitalShare:P0} of recent kills had capitals on the mail");
+            Tag(ThreatArchetype.HotDropper, capitalKills, capitalShare,
+                $"Hot dropper: lost a cyno-fitted ship, and {capitalKills} of {kills.Count} kills{windowText} had capitals on the mail");
+        }
+        else if (capitalKills >= 3 && capitalShare >= 0.2 && flewCapital < 0.5)
+        {
+            Tag(ThreatArchetype.CapitalSupport, capitalKills, capitalShare,
+                $"Fights with capital support: {capitalKills} of {kills.Count} kills{windowText} (no cyno seen)");
+        }
+
+        if (alongsideBlops >= 2 && (archetypes & ThreatArchetype.HotDropper) == 0)
+        {
+            signals.Add($"{alongsideBlops} kills alongside Black Ops, but not in a drop hull");
         }
 
         if (flewCapital >= 0.1)
         {
-            archetypes |= ThreatArchetype.Capital;
-            signals.Add("Flies capitals");
+            Tag(ThreatArchetype.Capital, pilotGroups.Count(EveShipGroups.Capitals.Contains), flewCapital, "Flies capitals");
         }
 
         if (cynoSeen)
@@ -238,8 +274,8 @@ public static class ThreatClassifier
         // ---- covert hunter
         if (flewCovert >= 0.3 && (medianGang ?? 99) <= 6 && kills.Count >= 3)
         {
-            archetypes |= ThreatArchetype.Hunter;
-            signals.Add("Hunts in covert hulls");
+            Tag(ThreatArchetype.Hunter, pilotGroups.Count(EveShipGroups.CovertHulls.Contains), flewCovert,
+                $"Covert hunter: {flewCovert:P0} of recent killmails in covert hulls, gangs of ~{medianGang:0}");
         }
 
         // ---- character shape
@@ -253,8 +289,7 @@ public static class ThreatClassifier
         if (cynoSeen && (age is { } young && young < YoungCharacterAge || totalKills < 10
             || character?.InNpcCorporation == true))
         {
-            archetypes |= ThreatArchetype.CynoAlt;
-            signals.Add("Looks like a cyno alt");
+            Tag(ThreatArchetype.CynoAlt, covertCynoSeen ? 6 : 4, 0, "Cyno alt: lost a cyno-fitted ship on a young or low-kill character");
         }
 
         // ---- explorer / pve
@@ -278,16 +313,15 @@ public static class ThreatClassifier
             : (double)killRefs.Count(k => k.Labels.Contains("loc:highsec")) / killRefs.Count;
         if (highsecShare >= 0.5 && GroupShare(g => g == EveShipGroups.Destroyer) >= 0.4 && kills.Count >= 5)
         {
-            archetypes |= ThreatArchetype.Ganker;
-            signals.Add("Highsec ganking pattern");
+            Tag(ThreatArchetype.Ganker, kills.Count, highsecShare, $"Ganker: {highsecShare:P0} of kills in highsec, mostly destroyers");
         }
 
         // ---- mining hunter: a real share of recent kills are mining ships
         var miningKills = kills.Count(k => IsMiningKill(k));
         if (miningKills >= 3 && kills.Count > 0 && (double)miningKills / kills.Count >= 0.3)
         {
-            archetypes |= ThreatArchetype.MiningHunter;
-            signals.Add($"{miningKills} of {kills.Count} recent kills were mining ships");
+            Tag(ThreatArchetype.MiningHunter, miningKills, (double)miningKills / kills.Count,
+                $"Hunts miners: {miningKills} of {kills.Count} recent kills{windowText} were mining ships");
         }
 
         // ---- inactive
@@ -306,6 +340,7 @@ public static class ThreatClassifier
             CovertCynoFitSeen = covertCynoSeen,
             BlackOpsDropShare = blopsShare,
             CapitalDropShare = capitalShare,
+            Strength = strength,
             EvidenceWindowDays = windowDays,
             EvidenceKillmails = killmails.Count,
             Signals = signals
@@ -328,6 +363,23 @@ public static class ThreatClassifier
 
         return best;
     }
+
+    /// <summary>How solid a tag is: 3 supporting mails give 0.6, 6 or more 1.0; dominant behaviour adds 0.1.</summary>
+    public static double StrengthFor(int supporting, double share)
+    {
+        var count = supporting switch { >= 6 => 1.0, 5 => 0.85, 4 => 0.75, 3 => 0.6, _ => 0.5 };
+        return Math.Min(1.0, count + (share >= 0.5 ? 0.1 : 0));
+    }
+
+    private static string HullName(int? groupId) => groupId switch
+    {
+        EveShipGroups.BlackOps => "Black Ops",
+        EveShipGroups.ForceRecon => "Force Recon",
+        EveShipGroups.CovertOps => "Covert Ops",
+        EveShipGroups.StealthBomber => "bombers",
+        EveShipGroups.StrategicCruiser => "T3 cruisers",
+        _ => "covert hulls"
+    };
 
     private static bool IsMiningKill(KillmailSummary k) => EveShipGroups.IsMiningShip(k.VictimShipTypeId, k.VictimShipGroupId);
 
@@ -356,6 +408,7 @@ public static class ThreatClassifier
         ThreatArchetype.Inactive => "Inactive",
         ThreatArchetype.NewCharacter => "New char",
         ThreatArchetype.MiningHunter => "Hunts miners",
+        ThreatArchetype.CapitalSupport => "Capital support",
         _ => archetype.ToString()
     };
 
@@ -375,7 +428,7 @@ public static class ThreatClassifier
             ThreatArchetype.HotDropper, ThreatArchetype.BlackOps, ThreatArchetype.Capital, ThreatArchetype.CynoAlt,
             ThreatArchetype.Hunter, ThreatArchetype.MiningHunter, ThreatArchetype.NanoGang, ThreatArchetype.Solo, ThreatArchetype.SmallGang,
             ThreatArchetype.MediumGang, ThreatArchetype.LargeFleet, ThreatArchetype.Ganker, ThreatArchetype.Explorer,
-            ThreatArchetype.Pve, ThreatArchetype.NewCharacter, ThreatArchetype.Inactive
+            ThreatArchetype.Pve, ThreatArchetype.NewCharacter, ThreatArchetype.Inactive, ThreatArchetype.CapitalSupport
         ];
         return order.Where(a => (flags & a) != 0).ToList();
     }

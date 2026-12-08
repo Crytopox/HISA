@@ -632,8 +632,18 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         {
             // Killmails HISA saw itself are the freshest evidence of what they do.
             var (live, liveReasons) = LiveEvidence.For(liveId, ParticipationsOf(liveId), t => _ships.GroupOf(t), now);
-            if ((live & ~profile.Archetypes) != 0)
-                profile = profile with { Archetypes = profile.Archetypes | live, Signals = [.. liveReasons, .. profile.Signals] };
+            if (live != ThreatArchetype.None)
+            {
+                // Seen live is the strongest evidence there is.
+                var strength = new Dictionary<ThreatArchetype, double>(profile.ArchetypeStrength);
+                foreach (var tag in Enum.GetValues<ThreatArchetype>().Where(a => a != ThreatArchetype.None && (live & a) == a)) strength[tag] = 1.0;
+                profile = profile with
+                {
+                    Archetypes = profile.Archetypes | live,
+                    ArchetypeStrength = strength,
+                    Signals = (live & ~profile.Archetypes) != 0 ? [.. liveReasons, .. profile.Signals] : profile.Signals
+                };
+            }
         }
 
         var suspect = profile is null ? null : DetectCynoSuspect(profile, list, now);
@@ -659,6 +669,36 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             ObservedGroupSize = situation.ObservedGroupSize,
             InCapital = situation.ConfirmedShipGroupId is { } hull && EveShipGroups.Capitals.Contains(hull)
         };
+    }
+
+    /// <summary>Character tags that describe one pilot, never a fleet.</summary>
+    private const ThreatArchetype PersonalOnly = ThreatArchetype.NewCharacter | ThreatArchetype.Pve | ThreatArchetype.Inactive;
+
+    /// <summary>
+    /// A fleet carries a tag only when 2+ members (or a quarter of them) have it, so one dropper tagging along doesn't
+    /// label the whole fleet. Tags held by fewer are listed as notes instead.
+    /// </summary>
+    internal static (ThreatArchetype Archetypes, IReadOnlyList<string> Notes) GroupArchetypes(
+        IReadOnlyList<TrackedHostile> scored, int activeCount, bool solo)
+    {
+        if (solo) return (scored.Aggregate(ThreatArchetype.None, (acc, h) => acc | h.Profile!.Archetypes), []);
+        var archetypes = ThreatArchetype.None;
+        var notes = new List<string>();
+        foreach (var tag in ThreatClassifier.Ordered(scored.Aggregate(ThreatArchetype.None, (acc, h) => acc | h.Profile!.Archetypes)))
+        {
+            if ((tag & PersonalOnly) != 0) continue;
+            var holders = scored.Where(h => (h.Profile!.Archetypes & tag) != 0).Select(h => h.Name).ToList();
+            if (holders.Count >= 2 || holders.Count >= activeCount * 0.25)
+            {
+                archetypes |= tag;
+            }
+            else if ((tag & ThreatClassifier.DisplayArchetypes) != 0)
+            {
+                notes.Add($"{holders.Count} member tagged {ThreatClassifier.Describe(tag)}: {string.Join(", ", holders)}");
+            }
+        }
+
+        return (archetypes, notes);
     }
 
     private static PilotThreatProfile WithScore(PilotThreatProfile p, ThreatScoreResult score) => p with
@@ -1063,12 +1103,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             .ToList();
         var scored = active.Where(h => h.Profile is not null).ToList();
         var top = scored.MaxBy(h => h.Profile!.Score) ?? active[0];
-        var archetypes = scored.Aggregate(ThreatArchetype.None, (acc, h) => acc | h.Profile!.Archetypes);
-        // One miner hunter tagging along doesn't make the whole group a mining-hunting gang.
-        if (active.Count >= 3 && scored.Count(h => (h.Profile!.Archetypes & ThreatArchetype.MiningHunter) != 0) < 2)
-        {
-            archetypes &= ~ThreatArchetype.MiningHunter;
-        }
+        var (archetypes, memberTagNotes) = GroupArchetypes(scored, active.Count, solo);
 
         var groupScore = 0;
         if (scored.Count > 0)
@@ -1126,6 +1161,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             MaxScore = groupScore,
             Level = scored.Count == 0 ? ThreatLevel.Unknown : ThreatScoreCalculator.LevelFor(groupScore),
             Archetypes = archetypes,
+            MemberTagNotes = memberTagNotes,
             Cohesion = group.Cohesion,
             LastSighting = last,
             Movement = MovementAnalysis.Summarize(trail, _jumpGraph),

@@ -78,7 +78,10 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     {
         var capability = ThreatScoreCalculator.Compute(new ThreatScoreInput(
             profile.Stats,
-            new ThreatClassification { Archetypes = profile.Archetypes, EvidenceWindowDays = profile.EvidenceWindowDays },
+            new ThreatClassification
+            {
+                Archetypes = profile.Archetypes, EvidenceWindowDays = profile.EvidenceWindowDays, Strength = profile.ArchetypeStrength
+            },
             profile.DeepAnalysisComplete,
             profile.DeepKillmailCount,
             profile.RecentKillTimesUtc,
@@ -296,6 +299,7 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
             Signals = classification.Signals,
             DeepKillmailCount = summaries.Count,
             EvidenceWindowDays = classification.EvidenceWindowDays,
+            ArchetypeStrength = classification.Strength,
             TopShips = stats?.TopShips ?? [],
             TopSystems = stats?.TopSystems ?? [],
             ActivityByHour = stats?.ActivityByHour ?? [],

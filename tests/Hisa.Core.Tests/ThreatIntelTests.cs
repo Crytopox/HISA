@@ -31,8 +31,92 @@ public sealed class ThreatClassifierTests
         PilotShipTypeId = pilotShip,
         PilotShipGroupId = GroupOf(pilotShip),
         AttackerCount = attackers,
-        AttackerShipGroupIds = otherGroups
+        AttackerShipGroupIds = otherGroups,
+        BlackOpsAttackers = otherGroups.Count(g => g == EveShipGroups.BlackOps),
+        CapitalAttackers = otherGroups.Count(EveShipGroups.Capitals.Contains)
     };
+
+    private static readonly ZkillCharacterStats ActiveStats =
+        new() { ShipsDestroyed = 200, ShipsLost = 20, DangerRatio = 80, ActivePvpKills = 8, KillsLast90Days = 40 };
+
+    [Fact]
+    public void FleetPilotInHacs_WithCapitalsAndAMarshalOnTheMails_IsNotAHotDropper()
+    {
+        // The reported case: a HAC pilot whose fleet brings a FAX, and a Marshal brawling on some mails.
+        var withFax = Enumerable.Range(0, 6).Select(_ => Kill(12011, 25, EveShipGroups.ForceAuxiliary, EveShipGroups.HeavyAssaultCruiser)).ToList();
+        var withMarshal = Enumerable.Range(0, 3).Select(_ => Kill(12011, 25, EveShipGroups.HeavyAssaultCruiser)).ToList();
+        var other = Kill(12011, 25, EveShipGroups.HeavyAssaultCruiser);
+        // A Marshal is in the Black Ops group but never counts as a drop.
+        var marshalMails = withMarshal.Select(k => new KillmailSummary
+        {
+            KillmailId = k.KillmailId, TimeUtc = k.TimeUtc, PilotShipTypeId = k.PilotShipTypeId, PilotShipGroupId = k.PilotShipGroupId,
+            AttackerCount = 25, AttackerShipGroupIds = [EveShipGroups.BlackOps], BlackOpsAttackers = 0
+        });
+
+        var result = ThreatClassifier.Classify(ActiveStats, [], [.. withFax, .. marshalMails, other], null, GroupOf, Now);
+
+        Assert.False(result.Archetypes.HasFlag(ThreatArchetype.HotDropper));
+        Assert.True(result.Archetypes.HasFlag(ThreatArchetype.CapitalSupport));
+        Assert.Empty(ThreatClassifier.Visible(result.Archetypes & ThreatArchetype.CapitalSupport));
+    }
+
+    [Fact]
+    public void RidingWithBlackOpsInANormalHull_IsNotADropper_ButIsNoted()
+    {
+        var kills = Enumerable.Range(0, 5).Select(_ => Kill(12011, 10, EveShipGroups.BlackOps, EveShipGroups.BlackOps)).ToList();
+
+        var result = ThreatClassifier.Classify(ActiveStats, [], kills, null, GroupOf, Now);
+
+        Assert.False(result.Archetypes.HasFlag(ThreatArchetype.HotDropper));
+        Assert.Contains(result.Signals, s => s.Contains("alongside Black Ops, but not in a drop hull"));
+    }
+
+    [Fact]
+    public void DropHullsOnBlackOpsMails_AreAHotDropper_WithStrengthFromTheCount()
+    {
+        var thin = Enumerable.Range(0, 3).Select(_ => Kill(11963, 8, EveShipGroups.BlackOps))
+            .Concat(Enumerable.Range(0, 7).Select(_ => Kill(12011, 8))).ToList();
+        var clear = Enumerable.Range(0, 8).Select(_ => Kill(11963, 8, EveShipGroups.BlackOps)).ToList();
+
+        var thinResult = ThreatClassifier.Classify(ActiveStats, [], thin, null, GroupOf, Now);
+        var clearResult = ThreatClassifier.Classify(ActiveStats, [], clear, null, GroupOf, Now);
+
+        Assert.True(thinResult.Archetypes.HasFlag(ThreatArchetype.HotDropper));
+        Assert.Equal(0.6, thinResult.Strength[ThreatArchetype.HotDropper], 2);
+        Assert.Equal(1.0, clearResult.Strength[ThreatArchetype.HotDropper], 2);
+        Assert.Contains(clearResult.Signals, s => s.StartsWith("Hot dropper: 8 of 8 kills") && s.Contains("Force Recon"));
+
+        static int Capability(ThreatClassification c) => ThreatScoreCalculator.Compute(new ThreatScoreInput(
+            ActiveStats, c, true, 10, [], Now, Now.AddDays(-1))).Score;
+        Assert.True(Capability(thinResult) < Capability(clearResult));
+    }
+
+    [Fact]
+    public void CapitalsOnTheMails_OnlyMakeAHotDropper_WithACynoFitLoss()
+    {
+        var kills = Enumerable.Range(0, 5).Select(_ => Kill(11963, 6, EveShipGroups.Dreadnought)).ToList();
+        var cynoLoss = new KillmailSummary { KillmailId = 2, TimeUtc = Now.AddDays(-2), IsLoss = true, PilotShipTypeId = 11963, PilotShipGroupId = EveShipGroups.ForceRecon, VictimFitCyno = true };
+        var structureKills = Enumerable.Range(0, 5).Select(_ => Kill(12011, 30, EveShipGroups.Dreadnought) is var k
+            ? new KillmailSummary { KillmailId = k.KillmailId, TimeUtc = k.TimeUtc, PilotShipTypeId = k.PilotShipTypeId, PilotShipGroupId = k.PilotShipGroupId,
+                AttackerCount = 30, CapitalAttackers = 1, VictimIsStructure = true }
+            : null!).ToList();
+
+        Assert.False(ThreatClassifier.Classify(ActiveStats, [], kills, null, GroupOf, Now).Archetypes.HasFlag(ThreatArchetype.HotDropper));
+        Assert.True(ThreatClassifier.Classify(ActiveStats, [], [.. kills, cynoLoss], null, GroupOf, Now).Archetypes.HasFlag(ThreatArchetype.HotDropper));
+        // Capitals shooting a structure aren't a drop on anyone.
+        Assert.Equal(ThreatArchetype.None, ThreatClassifier.Classify(ActiveStats, [], structureKills, null, GroupOf, Now).Archetypes
+            & (ThreatArchetype.HotDropper | ThreatArchetype.CapitalSupport));
+    }
+
+    [Fact]
+    public void SecondTag_AddsAboutAThirdOfItsWeight()
+    {
+        var one = new ThreatClassification { Archetypes = ThreatArchetype.HotDropper };
+        var two = new ThreatClassification { Archetypes = ThreatArchetype.HotDropper | ThreatArchetype.Hunter };
+        int Capability(ThreatClassification c) => ThreatScoreCalculator.Compute(new ThreatScoreInput(ActiveStats, c, true, 10, [], Now, Now.AddDays(-1))).Score;
+
+        Assert.Equal(4, Capability(two) - Capability(one)); // 10 × 0.35 ≈ 4
+    }
 
     [Fact]
     public void CovertCynoLossWithBlopsKills_IsHotDropper()

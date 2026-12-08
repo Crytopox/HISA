@@ -248,4 +248,12 @@ public sealed class ThreatTrackerTests
         Assert.Equal("droppers", corp.Label);
         Assert.Equal("CORP", editor.Entries.Single(e => e.Kind == ThreatWatchKind.Corporation).KindText);
     }
+
+    [Theory]
+    [InlineData(15, "15m")]
+    [InlineData(60, "1h")]
+    [InlineData(180, "3h")]
+    [InlineData(1440, "24h")]
+    public void WindowLabels_SwitchToHoursFromAnHour(int minutes, string label) =>
+        Assert.Equal(label, ThreatTrackerViewModel.FormatWindow(minutes));
 }
