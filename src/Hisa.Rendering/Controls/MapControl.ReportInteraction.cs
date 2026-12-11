@@ -19,6 +19,11 @@ public sealed partial class MapControl
         AvaloniaProperty.Register<MapControl, bool>(nameof(ReportPopupsShowKillmails), true);
     public static readonly StyledProperty<bool> ReportPopupsShowInUniverseProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ReportPopupsShowInUniverse), true);
+    public static readonly StyledProperty<bool> ReportPopupsShowKillmailsInUniverseProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(ReportPopupsShowKillmailsInUniverse), true);
+    // ReportPopupsShowKillmails applies outside Universe mode; Universe mode has its own switch.
+    public bool ReportPopupsShowKillmailsInUniverse { get => GetValue(ReportPopupsShowKillmailsInUniverseProperty); set => SetValue(ReportPopupsShowKillmailsInUniverseProperty, value); }
+    private bool ReportPopupsShowKillmailsForView => ViewMode == MapViewMode.Universe ? ReportPopupsShowKillmailsInUniverse : ReportPopupsShowKillmails;
     public bool ReportPopupsShowKillmails { get => GetValue(ReportPopupsShowKillmailsProperty); set => SetValue(ReportPopupsShowKillmailsProperty, value); }
     public bool ReportPopupsShowInUniverse { get => GetValue(ReportPopupsShowInUniverseProperty); set => SetValue(ReportPopupsShowInUniverseProperty, value); }
     public IReadOnlyList<MapReportPopupRequest> ReportPopupRequests { get => GetValue(ReportPopupRequestsProperty); set => SetValue(ReportPopupRequestsProperty, value); }
@@ -101,10 +106,11 @@ public sealed partial class MapControl
     private void OnReportOverlayPropertyChanged(AvaloniaProperty property)
     {
         _overlayLayouts?.Clear();
-        if (property == ReportPopupRequestsProperty || property == ReportPopupsEnabledProperty || property == ReportPopupSecondsProperty || property == ReportPopupsShowKillmailsProperty)
+        if (property == ReportPopupRequestsProperty || property == ReportPopupsEnabledProperty || property == ReportPopupSecondsProperty ||
+            property == ReportPopupsShowKillmailsProperty || property == ReportPopupsShowKillmailsInUniverseProperty || property == ViewModeProperty)
         {
             if (property == ReportPopupRequestsProperty && ReportPopupRequests.Count == 0) ClearReportOverlayState();
-            _reportPopups.Receive(ReportPopupRequests, ReportPopupsEnabled, ReportPopupSeconds, ReportPopupsShowKillmails);
+            _reportPopups.Receive(ReportPopupRequests, ReportPopupsEnabled, ReportPopupSeconds, ReportPopupsShowKillmailsForView);
         }
         UpdateReportOverlayTimer();
     }

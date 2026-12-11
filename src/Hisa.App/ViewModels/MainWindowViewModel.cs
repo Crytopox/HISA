@@ -446,6 +446,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private int _mapReportPopupSeconds = 10;
     private bool _mapReportPopupsShowKillmails = true;
     private bool _mapReportPopupsShowInUniverse = true;
+    private bool _mapReportPopupsShowKillmailsInUniverse = true;
     private readonly List<MapReportPopupRequest> _mapReportPopupRequests = [];
     private bool _miningEnabled;
     private bool _isMiningStatsLoading;
@@ -579,6 +580,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private const string MapReportPopupsEnabledKey = "Intel.MapPopups.Enabled";
     private const string MapReportPopupsShowKillmailsKey = "Intel.MapPopups.ShowKillmails";
     private const string MapReportPopupsShowInUniverseKey = "Intel.MapPopups.ShowInUniverse";
+    private const string MapReportPopupsShowKillmailsInUniverseKey = "Intel.MapPopups.ShowKillmailsInUniverse";
     private const string MapReportPopupSecondsKey = "Intel.MapPopups.Seconds";
     private const string MiningEnabledKey = "Mining.Enabled";
     private const string MiningRefineYieldPercentKey = "Mining.RefineYieldPercent";
@@ -991,6 +993,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     {
         get => _mapReportPopupsShowKillmails;
         set => SetProperty(ref _mapReportPopupsShowKillmails, value);
+    }
+
+    public bool MapReportPopupsShowKillmailsInUniverse
+    {
+        get => _mapReportPopupsShowKillmailsInUniverse;
+        set => SetProperty(ref _mapReportPopupsShowKillmailsInUniverse, value);
     }
 
     public bool MapReportPopupsShowInUniverse
@@ -3091,6 +3099,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         MapReportPopupsEnabled = await _settingsService.GetAsync<bool?>(MapReportPopupsEnabledKey) ?? true;
         MapReportPopupsShowKillmails = await _settingsService.GetAsync<bool?>(MapReportPopupsShowKillmailsKey) ?? true;
         MapReportPopupsShowInUniverse = await _settingsService.GetAsync<bool?>(MapReportPopupsShowInUniverseKey) ?? true;
+        MapReportPopupsShowKillmailsInUniverse = await _settingsService.GetAsync<bool?>(MapReportPopupsShowKillmailsInUniverseKey) ?? true;
         MapReportPopupSeconds = await _settingsService.GetAsync<int?>(MapReportPopupSecondsKey) ?? 10;
         MiningEnabled = await _settingsService.GetAsync<bool?>(MiningEnabledKey) ?? false;
         MiningRefineYieldPercentText = $"{await _settingsService.GetAsync<decimal?>(MiningRefineYieldPercentKey) ?? 90.63m:0.##}";
@@ -5701,6 +5710,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         await _settingsService.SetAsync(MapReportPopupsEnabledKey, MapReportPopupsEnabled);
         await _settingsService.SetAsync(MapReportPopupsShowKillmailsKey, MapReportPopupsShowKillmails);
         await _settingsService.SetAsync(MapReportPopupsShowInUniverseKey, MapReportPopupsShowInUniverse);
+        await _settingsService.SetAsync(MapReportPopupsShowKillmailsInUniverseKey, MapReportPopupsShowKillmailsInUniverse);
         await _settingsService.SetAsync(MapReportPopupSecondsKey, MapReportPopupSeconds);
         await _settingsService.SetAsync(IntelIncludeChannelsKey, include);
         await _settingsService.SetAsync(IntelSystemExpiryMinutesKey, IntelSystemExpiryMinutes);
