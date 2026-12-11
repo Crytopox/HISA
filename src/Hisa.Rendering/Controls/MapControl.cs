@@ -1228,7 +1228,7 @@ public sealed partial class MapControl : Control
     {
         AffectsRender<MapControl>(GraphProperty, SelectedNodeIdProperty, ViewModeProperty, StretchToWindowProperty,
             ReportPopupRequestsProperty, ReportPopupsEnabledProperty, ReportPopupSecondsProperty,
-            ReportPopupsShowKillmailsProperty, ReportPopupsShowInUniverseProperty);
+            ReportPopupsShowKillmailsProperty, ReportPopupsShowKillmailsInUniverseProperty, ReportPopupsShowInUniverseProperty);
         AffectsRender<MapControl>(
             NodeColorModeProperty,
             NodeBackgroundColorModeProperty,

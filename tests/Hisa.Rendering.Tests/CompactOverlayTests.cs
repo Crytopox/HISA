@@ -80,6 +80,33 @@ public sealed partial class MapOverlayLayoutTests
     }
 
     [AvaloniaFact]
+    public void UniverseKillmailPopupSettingIsIndependentOfRegionalSetting()
+    {
+        MapControl Create(MapViewMode mode, bool regional, bool universe)
+        {
+            var map = new MapControl { Graph = new MapGraph { Nodes = [Node], Links = [] }, ViewMode = mode,
+                ReportPopupsShowKillmails = regional, ReportPopupsShowKillmailsInUniverse = universe,
+                ZkillRecentReportsByNodeId = new Dictionary<long, IReadOnlyList<IntelMapHoverKillmail>> { [1] = [Kill("kill", 0)] },
+                ReportPopupRequests = [new("kill", Node.Name, DateTimeOffset.UtcNow, IsKillmail: true)] };
+            ArrangeForReports(map);
+            using (Paint(map)) { }
+            return map;
+        }
+        Assert.Empty(Create(MapViewMode.Universe, regional: true, universe: false).VisibleReportOverlays);
+        Assert.Single(Create(MapViewMode.Universe, regional: false, universe: true).VisibleReportOverlays);
+        Assert.Empty(Create(MapViewMode.Region, regional: false, universe: true).VisibleReportOverlays);
+        var map = Create(MapViewMode.Region, regional: true, universe: false);
+        Assert.Single(map.VisibleReportOverlays);
+        // Switching into Universe drops automatic killmail popups but keeps them available on demand.
+        map.ViewMode = MapViewMode.Universe;
+        using (Paint(map)) { }
+        Assert.Empty(map.VisibleReportOverlays);
+        map.SelectedNodeId = 1;
+        using (Paint(map)) { }
+        Assert.NotNull(FindLink(map, "https://zkillboard.com/kill/kill/"));
+    }
+
+    [AvaloniaFact]
     public void UniverseLabelsAndLinksAreCompositedBehindThePopupSurface()
     {
         var nodes = new[] {

@@ -488,6 +488,7 @@
                               ReportPopupsEnabled="{Binding MapReportPopupsEnabled}"
                               ReportPopupSeconds="{Binding MapReportPopupSeconds}"
                               ReportPopupsShowKillmails="{Binding MapReportPopupsShowKillmails}"
+                              ReportPopupsShowKillmailsInUniverse="{Binding MapReportPopupsShowKillmailsInUniverse}"
                               ReportPopupsShowInUniverse="{Binding MapReportPopupsShowInUniverse}"
                               ZkillRecentReportsByNodeId="{Binding ZkillRecentReportsByNodeIdForView}"
                               IntelHostileScoresByNodeId="{Binding IntelHostileScoresByNodeIdForView}"

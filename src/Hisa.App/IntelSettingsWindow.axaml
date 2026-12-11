@@ -42,10 +42,21 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="card-title" Text="Map report popups" />
               <CheckBox IsChecked="{Binding MapReportPopupsEnabled}" Content="Show a popup on the map for new reports" />
-              <CheckBox Classes="sub" Content="Include killmails"
+              <CheckBox Classes="sub" Content="Open killmail popups automatically on region maps"
+                        ToolTip.Tip="When off, killmails still colour the system and show on hover"
                         IsChecked="{Binding MapReportPopupsShowKillmails}" IsEnabled="{Binding MapReportPopupsEnabled}" />
               <CheckBox Classes="sub" Content="Show in Universe mode"
                         IsChecked="{Binding MapReportPopupsShowInUniverse}" IsEnabled="{Binding MapReportPopupsEnabled}" />
+              <CheckBox Classes="sub" Content="Open killmail popups automatically in Universe mode" Margin="44,0,0,0"
+                        ToolTip.Tip="When off, killmails still colour the system and show on hover"
+                        IsChecked="{Binding MapReportPopupsShowKillmailsInUniverse}">
+                <CheckBox.IsEnabled>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="MapReportPopupsEnabled" />
+                    <Binding Path="MapReportPopupsShowInUniverse" />
+                  </MultiBinding>
+                </CheckBox.IsEnabled>
+              </CheckBox>
               <StackPanel Spacing="3" Margin="22,2,0,0" HorizontalAlignment="Left" Width="180">
                 <TextBlock Classes="label" Text="Popup duration (seconds)" />
                 <NumericUpDown Minimum="1" Maximum="60" Increment="1" FormatString="N0"
