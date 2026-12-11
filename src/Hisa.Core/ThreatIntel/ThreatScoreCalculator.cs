@@ -19,6 +19,8 @@ public sealed record ThreatSituation
 
     /// <summary>Largest group size seen with them recently (reported "+N", killmail attackers, inferred group).</summary>
     public int ObservedGroupSize { get; init; } = 1;
+    /// <summary>Where <see cref="ObservedGroupSize"/> came from, in words, for the UI.</summary>
+    public string SizeSource { get; init; } = string.Empty;
     /// <summary>The group size is backed by a killmail or by two independent reports.</summary>
     public bool GroupCorroborated { get; init; }
     /// <summary>Distinct reporters plus killmails in the recent window.</summary>
@@ -308,7 +310,7 @@ public static class ThreatScoreCalculator
         if (situation.HistoricGroupSize >= 6 && (size < 6 || !freshGroup))
         {
             var when = situation.HistoricGroupHoursAgo is { } h ? $" {h:0}h ago" : " earlier";
-            now.Add($"flew with ~{situation.HistoricGroupSize}{when} (no longer counts)");
+            now.Add($"flew with ~{situation.HistoricGroupSize}{when} (different roam, doesn't count)");
         }
 
         // ---- camping a system is more dangerous than passing through

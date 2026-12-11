@@ -175,15 +175,37 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
               AND CharacterA IN (SELECT value FROM json_each($ids))
               AND CharacterB IN (SELECT value FROM json_each($ids))
             """, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds)));
-        var result = new List<HostileCoSighting>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        var rows = new List<(long A, long B, long Stamp, int Source)>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            result.Add(new HostileCoSighting(reader.GetInt64(0), reader.GetInt64(1), FromStamp(reader.GetInt64(2)),
-                (HostileSightingSource)reader.GetInt32(3)));
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add((reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt32(3)));
+            }
         }
 
-        return result;
+        // How many pilots each report or mail side named (all of them, not only these characters): rows sharing a stamp
+        // and source come from one report.
+        var sizes = new Dictionary<(long, int), int>();
+        if (rows.Count > 0)
+        {
+            await using var sizeCommand = Create(db, null, """
+                WITH s(st) AS (SELECT DISTINCT value FROM json_each($stamps))
+                SELECT Stamp, Source, COUNT(DISTINCT Ch) FROM (
+                    SELECT Stamp, Source, CharacterA AS Ch FROM HostileCoSighting WHERE Stamp IN s
+                    UNION ALL
+                    SELECT Stamp, Source, CharacterB FROM HostileCoSighting WHERE Stamp IN s)
+                GROUP BY Stamp, Source
+                """, ("$stamps", JsonSerializer.Serialize(rows.Select(r => r.Stamp).Distinct())));
+            await using var reader = await sizeCommand.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                sizes[(reader.GetInt64(0), reader.GetInt32(1))] = reader.GetInt32(2);
+            }
+        }
+
+        return rows.Select(r => new HostileCoSighting(r.A, r.B, FromStamp(r.Stamp), (HostileSightingSource)r.Source,
+            sizes.GetValueOrDefault((r.Stamp, r.Source)))).ToList();
     }
 
     public Task<IReadOnlyList<HostileSighting>> GetSightingsForCharactersAsync(

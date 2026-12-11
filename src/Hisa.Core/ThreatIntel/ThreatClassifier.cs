@@ -29,6 +29,10 @@ public static class EveShipGroups
     public const int TacticalDestroyer = 1305;
     public const int ForceAuxiliary = 1538;
     public const int LancerDreadnought = 4594;
+    /// <summary>Command ships (fleet boosters; often the FC in small gangs).</summary>
+    public const int CommandShip = 540;
+    /// <summary>Flag cruisers: the Monitor, flown only by fleet commanders.</summary>
+    public const int FlagCruiser = 1972;
 
     public const int Capsule = 29;
     public const int Shuttle = 31;

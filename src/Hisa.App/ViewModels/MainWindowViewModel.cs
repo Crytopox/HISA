@@ -779,7 +779,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public IReadOnlyDictionary<long, IReadOnlyList<string>> IntelIconKeysByNodeIdForView => _intelIconKeysByNodeId;
     public IReadOnlyDictionary<long, IReadOnlyList<IntelMapHoverReport>> IntelRecentReportsByNodeIdForView => _intelRecentReportsByNodeId;
     public IReadOnlyDictionary<long, IReadOnlyList<IntelMapHoverKillmail>> ZkillRecentReportsByNodeIdForView => _zkillRecentReportsByNodeId;
-    public IReadOnlyDictionary<long, int> IntelHostileScoresByNodeIdForView => _intelHostileScoresByNodeId;
+    public IReadOnlyDictionary<long, int> IntelHostileScoresByNodeIdForView => _intelHostileScoresWithThreatsForView;
     public ObservableCollection<CharacterTrackingCardViewModel> CharacterTrackingCards => _characterTrackingCards;
     public ObservableCollection<CharacterTrackingCardViewModel> EnabledCharacterTrackingCards => _enabledCharacterTrackingCards;
     public ObservableCollection<CharacterTrackingCardViewModel> DisabledCharacterTrackingCards => _disabledCharacterTrackingCards;

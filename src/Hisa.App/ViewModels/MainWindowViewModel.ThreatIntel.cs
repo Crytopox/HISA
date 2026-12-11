@@ -35,6 +35,9 @@ public sealed partial class MainWindowViewModel
 
     public IReadOnlyDictionary<long, SystemThreatSummary> IntelThreatByNodeIdForView => _intelThreatByNodeId;
 
+    /// <summary>Chat intel hostile counts plus systems marked only by a scored threat (see RebuildIntelThreatForView).</summary>
+    private IReadOnlyDictionary<long, int> _intelHostileScoresWithThreatsForView = new Dictionary<long, int>();
+
     private const string ThreatAlertSeededKey = "ThreatIntel.WatchlistAlertSeeded";
     private const string ThreatAlertSplitKey = "ThreatIntel.ThreatAlertRulesSplit";
     private static readonly TimeSpan PendingThreatAlertWindow = TimeSpan.FromMinutes(3);
@@ -467,6 +470,8 @@ public sealed partial class MainWindowViewModel
     private void OnThreatSightingRecorded(TrackedHostile hostile)
     {
         if (!_threatIntelEnabled) return;
+        // Mark the system on the map now rather than on the next 30 s tick (killmail sightings have no chat report).
+        QueueThreatTrackerRefresh();
         if (hostile.Profile is null && hostile.Watch is null)
         {
             // Score-based rules need the profile: retry for a few minutes once it lands.
@@ -620,21 +625,37 @@ public sealed partial class MainWindowViewModel
         await SaveWatchlistAsync(GetWatchlistSnapshot().Where(e => e.IsCorporation || !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)).ToList());
     }
 
-    /// <summary>Max pilot threat per system that currently shows intel on the map.</summary>
+    /// <summary>
+    /// Max pilot threat per system. Systems with chat intel get it folded into their report; systems where a scored
+    /// hostile was last seen some other way (a killmail, usually) are added to the map's intel scores too, so they get
+    /// the same ring, node colour and hover as a chat report.
+    /// </summary>
     private void RebuildIntelThreatForView()
     {
         var result = new Dictionary<long, SystemThreatSummary>();
         var pilotScores = new Dictionary<long, Dictionary<string, (int Score, ThreatLevel Level)>>();
+        var threatOnlyCounts = new Dictionary<long, HashSet<string>>();
+        var liveIntel = _intelHostileScoresByNodeId;
         if (_hostileTracker is not null && _threatIntelEnabled)
         {
-            var liveIntel = _intelHostileScoresByNodeId;
+            var mapNodeIds = ThreatMapNodeIds();
+            var clearedAfter = ClearedIntelSystems();
             var window = TimeSpan.FromMinutes(Math.Max(1, IntelSystemExpiryMinutes));
             var groups = (_hostileTracker.GetGroups() ?? []).ToDictionary(g => g.Key);
             foreach (var hostile in _hostileTracker.GetActiveHostiles(window) ?? [])
             {
                 if (hostile.Profile is not { } profile || profile.Score <= 0) continue;
                 var systemId = hostile.LastSighting.SystemId;
-                if (!liveIntel.TryGetValue(systemId, out var hostileScore) || hostileScore <= 0) continue;
+                if (!liveIntel.TryGetValue(systemId, out var hostileScore) || hostileScore <= 0)
+                {
+                    // No chat intel here: mark it from the threat itself, unless the system is off the open map
+                    // or someone called it clear after this sighting.
+                    if (mapNodeIds is null || !mapNodeIds.Contains(systemId)) continue;
+                    if (clearedAfter.TryGetValue(systemId, out var clearedUtc) && clearedUtc >= hostile.LastSighting.TimestampUtc) continue;
+                    if (!threatOnlyCounts.TryGetValue(systemId, out var names))
+                        threatOnlyCounts[systemId] = names = new(StringComparer.OrdinalIgnoreCase);
+                    names.Add(hostile.Name);
+                }
                 var group = hostile.GroupKey is { } key && groups.TryGetValue(key, out var g) && g.LastSighting.SystemId == systemId ? g : null;
                 var useGroup = group is not null && group.MaxScore > profile.Score;
                 var score = useGroup ? group!.MaxScore : profile.Score;
@@ -674,9 +695,55 @@ public sealed partial class MainWindowViewModel
             };
         }
 
-        if (result.Count == 0 && _intelThreatByNodeId.Count == 0) return;
-        _intelThreatByNodeId = result;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelThreatByNodeIdForView)));
+        // Threat-only systems join the chat intel scores the map draws rings and colours from. The count is the
+        // pilots we know of there (or the gang size, when the killmail showed a bigger one).
+        Dictionary<long, int>? merged = null;
+        foreach (var (systemId, names) in threatOnlyCounts)
+        {
+            merged ??= new Dictionary<long, int>(liveIntel);
+            var size = result.TryGetValue(systemId, out var summary) ? summary.GroupSize : 1;
+            merged[systemId] = Math.Max(names.Count, Math.Max(1, size));
+        }
+
+        var scoresForView = (IReadOnlyDictionary<long, int>?)merged ?? liveIntel;
+        var scoresChanged = !SameScores(scoresForView, _intelHostileScoresWithThreatsForView);
+        if (scoresChanged)
+        {
+            _intelHostileScoresWithThreatsForView = scoresForView;
+        }
+
+        if (result.Count > 0 || _intelThreatByNodeId.Count > 0)
+        {
+            _intelThreatByNodeId = result;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelThreatByNodeIdForView)));
+        }
+
+        if (scoresChanged)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelHostileScoresByNodeIdForView)));
+        }
+
+        static bool SameScores(IReadOnlyDictionary<long, int> a, IReadOnlyDictionary<long, int> b) =>
+            ReferenceEquals(a, b) || a.Count == b.Count && a.All(kvp => b.TryGetValue(kvp.Key, out var v) && v == kvp.Value);
+    }
+
+    /// <summary>Systems of the open map, or null when no system map is open (region overview).</summary>
+    private HashSet<long>? ThreatMapNodeIds()
+    {
+        var graph = CurrentGraph;
+        if (graph is null || graph.Nodes.Count == 0 || SelectedViewMode == MapViewMode.UniverseRegions) return null;
+        return graph.Nodes.Select(n => n.Id).ToHashSet();
+    }
+
+    /// <summary>When each system was last reported clear in chat intel.</summary>
+    private Dictionary<long, DateTime> ClearedIntelSystems()
+    {
+        lock (_intelSnapshotsBySystemId)
+        {
+            return _intelSnapshotsBySystemId
+                .Where(kvp => kvp.Value.IsClear)
+                .ToDictionary(kvp => kvp.Key, kvp => kvp.Value.LastUpdatedUtc);
+        }
     }
 
     private IReadOnlyDictionary<long, int> ComputeJumpsFromCharacters()
