@@ -15,6 +15,7 @@ public partial class PreferencesWindow : Window
     {
         DataContext = vm;
         ZkillMinimumValueBox.Text = vm.ZkillMinimumTotalValue.ToString("#,0", CultureInfo.InvariantCulture);
+        InitializeAlliancePage(vm.Standings);
     }
 
     private bool _formattingZkillMinimumValue;
@@ -25,6 +26,7 @@ public partial class PreferencesWindow : Window
         ["MapDisplay"] = ("Map display", "What systems and links look like on the map."),
         ["Overlays"] = ("Overlays", "Extra layers drawn on top of the map: wormholes, incursions, sov campaigns and Ansiblex links."),
         ["Intel"] = ("Intel and kills", "Threat profiling of reported pilots and which zKillmails are shown."),
+        ["Alliance"] = ("Alliance", "Your alliance and the coalitions HISA knows, used for map sovereignty colors and friendly killmails."),
         ["Logs"] = ("Logs and mining", "Where HISA reads EVE logs from, and optional mining tracking."),
     };
 
@@ -42,9 +44,10 @@ public partial class PreferencesWindow : Window
         MapDisplayPage.IsVisible = page == "MapDisplay";
         OverlaysPage.IsVisible = page == "Overlays";
         IntelPage.IsVisible = page == "Intel";
+        AlliancePage.IsVisible = page == "Alliance";
         LogsPage.IsVisible = page == "Logs";
 
-        foreach (var nav in new[] { NavGeneral, NavMapDisplay, NavOverlays, NavIntel, NavLogs })
+        foreach (var nav in new[] { NavGeneral, NavMapDisplay, NavOverlays, NavIntel, NavAlliance, NavLogs })
         {
             nav.Classes.Set("active", Equals(nav.Tag, page));
         }

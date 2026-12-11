@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
+using Hisa.Core.Standings;
 using Hisa.Core.ThreatIntel;
 using Hisa.Data.Database;
 using Hisa.Esi.Clients;
@@ -53,6 +54,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     private IReadOnlyList<HotDropAnchor> _cynoAnchors = [];
     private Dictionary<string, HashSet<long>> _idsByReportKey = [];
     private readonly HashSet<string> _blackOpsKillmailKeys = [];
+    private readonly IStandingsService? _standings;
     // Everyone on accepted killmails (last 14 days), for fleet rosters and live behaviour evidence.
     private readonly Dictionary<long, List<KillmailParticipant>> _participantsByKillmail = [];
     private readonly Dictionary<long, HashSet<long>> _killmailsByCharacter = [];
@@ -72,9 +74,11 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         IMapDataService? mapData = null,
         IThreatWatchlist? watchlist = null,
         ShipTypeCatalog? ships = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IStandingsService? standings = null)
     {
         _clock = clock ?? TimeProvider.System;
+        _standings = standings;
         _mapData = mapData;
         _watchlist = watchlist;
         _ships = ships;
@@ -434,29 +438,36 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var systemId = ResolveSystemId(systemName);
         if (systemId is null) return (sightings, [], []);
 
-        var attackers = killmail.Attackers.Where(a => a.CharacterId is > 0).ToList();
+        // Our own side is never a threat: their kills aren't recorded at all, and friendly pilots on any other mail
+        // (a third party, or the victim) are left out of sightings, rosters and groups.
+        var standings = _standings?.Current;
+        if (standings is not null && KillmailStanding.IsFriendlyKill(killmail, standings)) return (sightings, [], []);
+        var attackers = killmail.Attackers
+            .Where(a => a.CharacterId is > 0 && standings?.IsFriendly(a.AllianceId) != true)
+            .ToList();
+        var victimCharacterId = standings?.IsFriendly(killmail.VictimAllianceId) == true ? null : killmail.VictimCharacterId;
         bool involvesTracked;
         bool involvesRoster;
         lock (_gate)
         {
             involvesTracked = attackers.Any(a => IsTracked(a.CharacterId!.Value))
-                || (killmail.VictimCharacterId is { } victim && IsTracked(victim));
+                || (victimCharacterId is { } victim && IsTracked(victim));
             // A known fleet's pilots (seen on its earlier mails): their kills grow the roster, their deaths shrink it.
             involvesRoster = attackers.Any(a => _rosterMemberIds.Contains(a.CharacterId!.Value))
-                || (killmail.VictimCharacterId is { } rosterVictim && _rosterMemberIds.Contains(rosterVictim));
+                || (victimCharacterId is { } rosterVictim && _rosterMemberIds.Contains(rosterVictim));
         }
 
         // Watchlisted pilots are recorded from any killmail, even before intel has reported them.
         involvesTracked = involvesTracked
             || attackers.Any(a => IsPriority(a.Name, a.CharacterId, a.CorporationId))
-            || (killmail.VictimCharacterId is { } watchedVictim && IsPriority(killmail.VictimName, watchedVictim, killmail.VictimCorporationId));
+            || (victimCharacterId is { } watchedVictim && IsPriority(killmail.VictimName, watchedVictim, killmail.VictimCorporationId));
         if (!involvesTracked && !involvesRoster) return (sightings, [], []);
         var participants = attackers.Select(a => new KillmailParticipant(killmail.KillmailId, a.CharacterId!.Value,
                 string.IsNullOrWhiteSpace(a.Name) ? null : a.Name, a.CorporationId > 0 ? a.CorporationId : null, a.AllianceId,
                 a.ShipTypeId, false, systemId.Value, report.TimestampUtc))
             .DistinctBy(p => p.CharacterId)
             .ToList();
-        if (killmail.VictimCharacterId is { } victimParticipant)
+        if (victimCharacterId is { } victimParticipant)
         {
             participants.RemoveAll(p => p.CharacterId == victimParticipant);
             participants.Add(new KillmailParticipant(killmail.KillmailId, victimParticipant,
@@ -525,7 +536,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 
         // Pilots link only to their own side of the mail: a third party on the same kill isn't their gang.
         var coSightings = PairWithGang(sightings, attackers, report.TimestampUtc);
-        if (killmail.VictimCharacterId is { } victimId)
+        if (victimCharacterId is { } victimId)
         {
             lock (_gate)
             {

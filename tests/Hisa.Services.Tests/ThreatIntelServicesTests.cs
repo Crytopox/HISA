@@ -359,6 +359,46 @@ public sealed class HostileTrackerServiceTests : IDisposable
         return tracker;
     }
 
+    private async Task<HostileTrackerService> TrackerWithStandings(FakeWatchlist watchlist, long ownAllianceId)
+    {
+        var standings = new Hisa.Services.Standings.StandingsService(new FakeSettings());
+        await standings.SetOwnAllianceAsync(new AllianceInfo { Id = ownAllianceId, Name = "Us" });
+        var tracker = new HostileTrackerService(new FakeIntelFeed(), _profiles, _store, null!, new FakeNamesClient(),
+            new FakeSettings(), NullLogger<HostileTrackerService>.Instance, watchlist: watchlist, standings: standings);
+        tracker.SetSystemIdsForTests(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Jita"] = 30000142 });
+        return tracker;
+    }
+
+    [Fact]
+    public async Task FriendlyKill_IsNeverRecorded_EvenWithWatchlistedAttacker()
+    {
+        var tracker = await TrackerWithStandings(new FakeWatchlist(new ThreatWatchEntry { Name = "Big FC", CharacterId = 500, Label = "FC" }), 1);
+
+        // Two of three pilots are ours: our kill.
+        await tracker.RecordAsync(KillmailWith(10,
+            new IntelKillmailAttacker { CharacterId = 500, Name = "Big FC", AllianceId = 2 },
+            new IntelKillmailAttacker { CharacterId = 600, Name = "Blue One", AllianceId = 1 },
+            new IntelKillmailAttacker { CharacterId = 601, Name = "Blue Two", AllianceId = 1 }), CancellationToken.None);
+
+        Assert.Empty(tracker.GetActiveHostiles(TimeSpan.FromHours(1)));
+    }
+
+    [Fact]
+    public async Task HostileKill_LeavesFriendlyAttackersOut()
+    {
+        var tracker = await TrackerWithStandings(new FakeWatchlist(
+            new ThreatWatchEntry { Name = "Big FC", CharacterId = 500, Label = "FC" },
+            new ThreatWatchEntry { Name = "Blue One", CharacterId = 600, Label = "watched" }), 1);
+
+        await tracker.RecordAsync(KillmailWith(11,
+            new IntelKillmailAttacker { CharacterId = 500, Name = "Big FC", AllianceId = 2, FinalBlow = true },
+            new IntelKillmailAttacker { CharacterId = 600, Name = "Blue One", AllianceId = 1 },
+            new IntelKillmailAttacker { CharacterId = 601, Name = "Red Two", AllianceId = 2 }), CancellationToken.None);
+
+        Assert.NotNull(tracker.GetHostile("Big FC"));
+        Assert.Null(tracker.GetHostile("Blue One"));
+    }
+
     [Fact]
     public async Task Killmail_WithWatchlistedAttacker_IsRecordedEvenWhenUntracked()
     {

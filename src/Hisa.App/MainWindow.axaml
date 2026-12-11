@@ -491,6 +491,7 @@
                               ReportPopupsShowInUniverse="{Binding MapReportPopupsShowInUniverse}"
                               ZkillRecentReportsByNodeId="{Binding ZkillRecentReportsByNodeIdForView}"
                               IntelHostileScoresByNodeId="{Binding IntelHostileScoresByNodeIdForView}"
+                              FriendlyIntelNodeIds="{Binding FriendlyIntelNodeIdsForView}"
                               IntelThreatByNodeId="{Binding IntelThreatByNodeIdForView}"
                               ShowThreatBadges="{Binding ShowThreatBadgesOnMap}"
                               ThreatTrail="{Binding ThreatTrailForView}"
@@ -528,6 +529,8 @@
                               AnsiblexShipClassName="{Binding AnsiblexShipClassName}"
                               AnsiblexShipBaseCostTj="{Binding AnsiblexShipBaseCostTj}"
                               ShowIndicatorAnsiblexZone="{Binding ShowIndicatorAnsiblexZone}"
+                              ShowIndicatorSovHolder="{Binding ShowIndicatorSovHolder}"
+                              InfoBoxShowSovHolder="{Binding InfoBoxShowSovHolder}"
                               ShowAnsiblexNetwork="{Binding ShowAnsiblexNetwork}"
                               ShowAnsiblexCapitalRing="{Binding ShowAnsiblexCapitalRing}"
                               ShowAnsiblexCapitalHoverLine="{Binding ShowAnsiblexCapitalHoverLine}"
@@ -1808,6 +1811,7 @@
               </StackPanel>
             </CheckBox>
             <CheckBox IsChecked="{Binding ShowIndicatorAnsiblexZone}" Content="Ansiblex Zone" />
+            <CheckBox IsChecked="{Binding ShowIndicatorSovHolder}" Content="Alliance / Coalition" />
             <CheckBox IsChecked="{Binding ShowUserSystemMarks}" Content="System Labels" />
             <CheckBox IsChecked="{Binding ShowAnsiblexNetwork}" Content="Ansiblex Network" />
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1972,6 +1976,7 @@
               </StackPanel>
             </CheckBox>
             <CheckBox IsChecked="{Binding InfoBoxShowAnsiblexZone}" Content="Ansiblex Zone" />
+            <CheckBox IsChecked="{Binding InfoBoxShowSovHolder}" Content="Alliance / Coalition" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <CheckBox IsChecked="{Binding InfoBoxShowSovUpgradeIcon}" Content="SOV Upgrades" />
               <Button Width="24" Height="24" Padding="0">

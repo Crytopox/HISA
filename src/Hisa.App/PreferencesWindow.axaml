@@ -28,6 +28,7 @@
             <Button x:Name="NavMapDisplay" Classes="nav" Content="Map display" Tag="MapDisplay" Click="OnNavClicked" />
             <Button x:Name="NavOverlays" Classes="nav" Content="Overlays" Tag="Overlays" Click="OnNavClicked" />
             <Button x:Name="NavIntel" Classes="nav" Content="Intel and kills" Tag="Intel" Click="OnNavClicked" />
+            <Button x:Name="NavAlliance" Classes="nav" Content="Alliance" Tag="Alliance" Click="OnNavClicked" />
             <Button x:Name="NavLogs" Classes="nav" Content="Logs and mining" Tag="Logs" Click="OnNavClicked" />
           </StackPanel>
         </Border>
@@ -209,6 +210,48 @@
                                TextChanged="OnZkillMinimumValueChanged" />
                     </Grid>
                     <TextBlock Classes="hint" Text="Killmails below this value are hidden from alerts, popups and overlays. 0 shows all." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ============ Alliance ============ -->
+              <StackPanel x:Name="AlliancePage" Spacing="10" IsVisible="False">
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="Your alliance" />
+                    <TextBlock Classes="hint" Text="Killmails where most attackers are in your alliance or its coalition show blue on the map, raise no alerts and are never tracked as threats." />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <AutoCompleteBox x:Name="AllianceSearchBox"
+                                       Watermark="Search alliance name or ticker"
+                                       FilterMode="None"
+                                       MinimumPrefixLength="2"
+                                       MinimumPopulateDelay="0:0:0.15"
+                                       MaxDropDownHeight="320" />
+                      <Button Grid.Column="1" Classes="primary" Content="Save" Click="OnSaveAllianceClicked" />
+                      <Button Grid.Column="2" Content="Clear" Click="OnClearAllianceClicked" />
+                    </Grid>
+                    <TextBlock x:Name="OwnAllianceStatus" Classes="status" Foreground="#A9BDD7" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="Coalitions" />
+                    <TextBlock x:Name="CoalitionDataStatus" Classes="hint" TextWrapping="Wrap" />
+                    <ItemsControl x:Name="CoalitionList">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CoalitionRow">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,3">
+                            <Border Width="14" Height="14" CornerRadius="3" Background="{Binding Swatch}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                            <StackPanel Grid.Column="1" Spacing="1">
+                              <TextBlock Classes="label" FontWeight="SemiBold" Text="{Binding Title}" />
+                              <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Members}" />
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="hint" Text="Pick &quot;Coalitions&quot; or &quot;Alliances&quot; as the map background color to see sovereignty grouped by coalition, or each alliance on its own." />
                   </StackPanel>
                 </Border>
               </StackPanel>

@@ -149,6 +149,8 @@ public sealed class IntelMapHoverKillmail
     public required IReadOnlyList<IntelMapHoverHostile> Attackers { get; init; }
     public int HiddenAttackerCount { get; init; }
     public required string IskLostLabel { get; init; }
+    /// <summary>Most of the attackers are in our alliance or coalition.</summary>
+    public bool IsFriendly { get; init; }
 }
 
 public sealed class IntelMapHoverShip

@@ -3,6 +3,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Hisa.Services.Tests" />
     <None Update="Probes\BLUE-MARSHAL-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Standings\coalitions.seed.json" LogicalName="Hisa.Services.Standings.coalitions.seed.json" />
   </ItemGroup>
 
   <ItemGroup>

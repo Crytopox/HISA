@@ -36,7 +36,11 @@ public enum MapNodeColorMode
     NpcKills = 15,
     AnsiblexZone = 16,
     PharoluxCynoBeacon = 17,
-    SovCampaigns = 18
+    SovCampaigns = 18,
+    /// <summary>Sov holders grouped by coalition (an alliance in none shows on its own).</summary>
+    Sovereignty = 19,
+    /// <summary>Sov holders by alliance, each with its own colour, no coalition grouping.</summary>
+    SovereigntyAlliances = 20
 }
 
 public sealed class HostileColorSettings
@@ -100,6 +104,8 @@ public sealed class MapNode
     public double SovCampaignScoreBias { get; init; }
     public long? SovCampaignDefenderAllianceId { get; init; }
     public DateTimeOffset? SovCampaignStartTimeUtc { get; init; }
+    /// <summary>Who holds sovereignty here (colour + territory group), from ESI sovereignty and the coalition data.</summary>
+    public SovereigntyHolder? SovHolder { get; init; }
     public bool HasPharoluxCynoBeacon { get; init; }
     public int SystemJumps { get; init; }
     public int ShipKills { get; init; }
