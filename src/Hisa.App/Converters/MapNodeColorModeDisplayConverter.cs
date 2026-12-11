@@ -33,6 +33,8 @@ public sealed class MapNodeColorModeDisplayConverter : IValueConverter
             MapNodeColorMode.AnsiblexZone => "Ansiblex Zone",
             MapNodeColorMode.PharoluxCynoBeacon => "Pharolux Cyno Beacon",
             MapNodeColorMode.SovCampaigns => "SOV Campaigns",
+            MapNodeColorMode.Sovereignty => "Coalitions",
+            MapNodeColorMode.SovereigntyAlliances => "Alliances",
             _ => mode.ToString()
         };
     }

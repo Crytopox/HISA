@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "updated": "2026-11-29",
+  "coalitions": [
+    {
+      "id": "imperium",
+      "name": "Imperium",
+      "color": "#E3B341",
+      "alliances": [
+        { "id": 1354830081, "name": "Goonswarm Federation", "ticker": "CONDI" },
+        { "id": 99001969, "name": "SONS of BANE", "ticker": ".S0B." },
+        { "id": 99010877, "name": "Out of the Blue.", "ticker": "VAPOR" },
+        { "id": 99003995, "name": "Invidia Gloriae Comes", "ticker": "IGC" },
+        { "id": 99012042, "name": "Fanatic Legion.", "ticker": "FNT" },
+        { "id": 99003214, "name": "Brave Collective", "ticker": "BRAVE" },
+        { "id": 99011223, "name": "Sigma Grindset", "ticker": "5IGMA" },
+        { "id": 99009331, "name": "Scumlords", "ticker": "SCUM" },
+        { "id": 99009163, "name": "Dracarys.", "ticker": "D.C" }
+      ]
+    },
+    {
+      "id": "winter",
+      "name": "Winter Coalition",
+      "color": "#D68BD9",
+      "alliances": [
+        { "id": 99003581, "name": "Fraternity.", "ticker": "FRT" },
+        { "id": 99013541, "name": "Fraternity Auxiliary", "ticker": "F.A.X" },
+        { "id": 498125261, "name": "Test Alliance Please Ignore", "ticker": "TEST" },
+        { "id": 1727758877, "name": "Northern Coalition.", "ticker": "NC" },
+        { "id": 99002685, "name": "Synergy of Steel", "ticker": "SYN" },
+        { "id": 1042504553, "name": "Solyaris Chtonium", "ticker": "SLYCE" },
+        { "id": 99005393, "name": "Blades of Grass", "ticker": "2GTHR" }
+      ]
+    },
+    {
+      "id": "init",
+      "name": "The Initiative.",
+      "color": "#6FBF73",
+      "alliances": [
+        { "id": 1900696668, "name": "The Initiative.", "ticker": "INIT." },
+        { "id": 933731581, "name": "Triumvirate.", "ticker": "TRI" }
+      ]
+    },
+    {
+      "id": "swomp",
+      "name": "SWOMP",
+      "color": "#9563F0",
+      "alliances": [
+        { "id": 99010468, "name": "Weapons Of Mass Production.", "ticker": "WOMP" },
+        { "id": 99014203, "name": "Wreckflix and chill", "ticker": "JDCV" },
+        { "id": 431502563, "name": "Ministry of Inappropriate Footwork", "ticker": "KICK" },
+        { "id": 99014783, "name": "Wings Freedom.", "ticker": "WINGS" }
+      ]
+    },
+    {
+      "id": "prob-xix",
+      "name": "PROB + X.I.X",
+      "color": "#EF8A35",
+      "alliances": [
+        { "id": 99012122, "name": "HOLD MY PROBS", "ticker": "PROB" },
+        { "id": 99012328, "name": "STAKAN UNIVERSE", "ticker": "STKN" },
+        { "id": 1411711376, "name": "Legion of xXDEATHXx", "ticker": "X.I.X" }
+      ]
+    }
+  ],
+  "allianceColors": [
+    { "id": 99006941, "name": "Siege Green.", "ticker": "SGGRN", "color": "#1F9D55" }
+  ]
+}

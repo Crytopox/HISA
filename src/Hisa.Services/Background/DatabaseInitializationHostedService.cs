@@ -74,6 +74,7 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<HubWormholeRefreshHostedService>();
         services.AddSingleton<IIncursionStateService, IncursionStateService>();
         services.AddHostedService<IncursionRefreshHostedService>();
+        services.AddSingleton<IStandingsService, Hisa.Services.Standings.StandingsService>();
         services.AddSingleton<ISovCampaignStateService, Hisa.Services.SovCampaigns.SovCampaignStateService>();
         services.AddHostedService<SovCampaignRefreshHostedService>();
         services.AddSingleton<ISystemActivityStateService, SystemActivityStateService>();

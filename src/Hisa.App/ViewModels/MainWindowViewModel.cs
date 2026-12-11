@@ -634,7 +634,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         IAlertRuleEngine alertRuleEngine,
         IHostileTracker hostileTracker,
         IPilotProfileService pilotProfileService,
-        IThreatWatchlist? threatWatchlist = null)
+        IThreatWatchlist? threatWatchlist = null,
+        IStandingsService? standings = null)
     {
         _mapDataService = mapDataService;
         _settingsService = settingsService;
@@ -652,6 +653,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _miningSessionFeed = miningSessionFeed;
         _alertRuleEngine = alertRuleEngine;
         AttachThreatIntel(hostileTracker, pilotProfileService, threatWatchlist);
+        AttachStandings(standings);
         ViewModes = new ObservableCollection<MapViewMode>(Enum.GetValues<MapViewMode>());
         CoordinateModes = new ObservableCollection<MapCoordinateMode>(Enum.GetValues<MapCoordinateMode>());
         MiningRangeModes = new ObservableCollection<MiningStatsRangeMode>(Enum.GetValues<MiningStatsRangeMode>());
@@ -3029,6 +3031,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private async Task LoadAsync()
     {
+        await LoadStandingsAsync();
         _allRegions = (await _mapDataService.GetRegionsAsync()).ToList();
         await LoadFavoriteRegionTokensAsync();
         ApplyRegionFilter();
@@ -3908,7 +3911,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             var includeInCurrentView = ShouldIncludeZkillmailReportInCurrentView(report);
             Dispatcher.UIThread.Post(() => AppendZkillmailCardForView(report));
-            if (includeInCurrentView)
+            // Our side's kills still show on the map, but never alert.
+            if (includeInCurrentView && !IsFriendlyKill(report.Killmail))
             {
                 EvaluateAlertRules(report, isKillmail: true);
             }
@@ -4598,7 +4602,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                                 AllianceTicker = a.AllianceTicker
                             }).ToList(),
                             HiddenAttackerCount = Math.Max(0, allAttackers.Count - 3),
-                            IskLostLabel = $"ISK Lost: {FormatCompactIsk(x.Report.Killmail?.TotalValue ?? 0m)}"
+                            IskLostLabel = $"ISK Lost: {FormatCompactIsk(x.Report.Killmail?.TotalValue ?? 0m)}",
+                            IsFriendly = IsFriendlyKill(x.Report.Killmail)
                         };
                     })
                     .ToList());
@@ -4619,6 +4624,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _intelRecentReportsByNodeId = intelByNode;
         _zkillRecentReportsByNodeId = zkillByNode;
         _intelHostileScoresByNodeId = hostileScoresByNode;
+        // Systems whose only live intel is our own side's kills: ring drawn blue, not as a threat.
+        _friendlyIntelNodeIds = zkillByNode
+            .Where(kvp => !intelByNode.ContainsKey(kvp.Key) && kvp.Value.Count > 0 && kvp.Value.All(k => k.IsFriendly))
+            .Select(kvp => kvp.Key)
+            .ToHashSet();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FriendlyIntelNodeIdsForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelIconKeysByNodeIdForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelRecentReportsByNodeIdForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillRecentReportsByNodeIdForView)));

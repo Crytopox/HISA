@@ -211,6 +211,11 @@ public sealed partial class MapControl
         if (!reduced)
         {
             if (InfoBoxShowStarClass) AddText(GetStarClassDisplayValue(node), muted: true);
+            if (InfoBoxShowSovHolder && node.SovHolder is { } holder)
+            {
+                var holderColor = MapTypography.ReadableColor(ParsedColors.ColorOr(holder.ColorHex, "#98A6B8"));
+                AddText($"Sov: {(string.IsNullOrWhiteSpace(holder.Label) ? holder.GroupName : holder.Label)}", brush: GetCachedBrush(holderColor));
+            }
             if (InfoBoxShowIncursionIcon && node.HasActiveIncursion) AddText("Incursion: Active");
             if (ShowSovCampaigns && node.HasActiveSovCampaign)
             {
@@ -357,7 +362,7 @@ public sealed partial class MapControl
         {
             var count = kill.AttackerCount > 0 ? kill.AttackerCount : kill.Attackers.Count + kill.HiddenAttackerCount;
             var value = kill.IskLostLabel.Replace("ISK Lost: ", "", StringComparison.OrdinalIgnoreCase);
-            AddHeading($"Killmail · {count} involved", FormatRelativeAge(kill.TimestampUtc), icon: new((context, rect) =>
+            AddHeading($"{(kill.IsFriendly ? "Friendly kill" : "Killmail")} · {count} involved", FormatRelativeAge(kill.TimestampUtc), icon: new((context, rect) =>
             {
                 if (KillmailIcon.Value is { } bitmap) DrawBitmap(context, bitmap, rect.TopLeft, MapOverlayLayout.HeadingIconSize);
             }, string.IsNullOrWhiteSpace(kill.KillmailUrl) ? null : kill.KillmailUrl, "Open killmail",

@@ -179,6 +179,8 @@ public sealed partial class MapControl : Control
     private static readonly Lazy<Bitmap?> SovCampaignIcon = new(() => LoadIcon("sov_campaign.png"));
     private static readonly Lazy<Bitmap?> PharoluxCynoBeaconIcon = new(() => LoadIcon("Pharolux_Cyno_Beacon.png"));
     private static readonly Color SovCampaignDefenderColor = Color.Parse("#4C8DFF");
+    /// <summary>Intel ring colour for killmails made by our alliance or coalition.</summary>
+    internal static readonly Color FriendlyIntelColor = Color.Parse("#3D8BFF");
     private static readonly Color SovCampaignAttackerColor = Color.Parse("#E04545");
     private static readonly Color SovCampaignNeutralColor = Color.Parse("#98A6B8");
     private const double SovSideBadgeSize = 20;
@@ -271,6 +273,10 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, string?>(nameof(AnsiblexShipClassName));
     public static readonly StyledProperty<double> AnsiblexShipBaseCostTjProperty =
         AvaloniaProperty.Register<MapControl, double>(nameof(AnsiblexShipBaseCostTj), 13);
+    public static readonly StyledProperty<bool> ShowIndicatorSovHolderProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(ShowIndicatorSovHolder), false);
+    public static readonly StyledProperty<bool> InfoBoxShowSovHolderProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(InfoBoxShowSovHolder), true);
     public static readonly StyledProperty<bool> ShowIndicatorAnsiblexZoneProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ShowIndicatorAnsiblexZone), true);
     public static readonly StyledProperty<IEnumerable<string>?> IndicatorSovUpgradeFilterKeysProperty =
@@ -395,6 +401,8 @@ public sealed partial class MapControl : Control
         AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, IReadOnlyList<IntelMapHoverKillmail>>?>(nameof(ZkillRecentReportsByNodeId));
     public static readonly StyledProperty<IReadOnlyDictionary<long, int>?> IntelHostileScoresByNodeIdProperty =
         AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, int>?>(nameof(IntelHostileScoresByNodeId));
+    public static readonly StyledProperty<IReadOnlySet<long>?> FriendlyIntelNodeIdsProperty =
+        AvaloniaProperty.Register<MapControl, IReadOnlySet<long>?>(nameof(FriendlyIntelNodeIds));
     public static readonly StyledProperty<IReadOnlyDictionary<long, SystemThreatSummary>?> IntelThreatByNodeIdProperty =
         AvaloniaProperty.Register<MapControl, IReadOnlyDictionary<long, SystemThreatSummary>?>(nameof(IntelThreatByNodeId));
     public static readonly StyledProperty<bool> ShowThreatBadgesProperty =
@@ -788,6 +796,20 @@ public sealed partial class MapControl : Control
         set => SetValue(AnsiblexShipBaseCostTjProperty, value);
     }
 
+    /// <summary>Show the sov holder (coalition / alliance, in its colour) under the system name.</summary>
+    public bool ShowIndicatorSovHolder
+    {
+        get => GetValue(ShowIndicatorSovHolderProperty);
+        set => SetValue(ShowIndicatorSovHolderProperty, value);
+    }
+
+    /// <summary>Show the sov holder (coalition / alliance, in its colour) in the system info box.</summary>
+    public bool InfoBoxShowSovHolder
+    {
+        get => GetValue(InfoBoxShowSovHolderProperty);
+        set => SetValue(InfoBoxShowSovHolderProperty, value);
+    }
+
     public bool ShowIndicatorAnsiblexZone
     {
         get => GetValue(ShowIndicatorAnsiblexZoneProperty);
@@ -1156,6 +1178,13 @@ public sealed partial class MapControl : Control
         set => SetValue(IntelHostileScoresByNodeIdProperty, value);
     }
 
+    /// <summary>Systems whose only live intel is killmails made by our side: their intel ring is drawn blue.</summary>
+    public IReadOnlySet<long>? FriendlyIntelNodeIds
+    {
+        get => GetValue(FriendlyIntelNodeIdsProperty);
+        set => SetValue(FriendlyIntelNodeIdsProperty, value);
+    }
+
     /// <summary>Highest pilot threat score per system with live intel, drawn as a pip on the intel ring.</summary>
     public IReadOnlyDictionary<long, SystemThreatSummary>? IntelThreatByNodeId
     {
@@ -1234,6 +1263,8 @@ public sealed partial class MapControl : Control
             AnsiblexShipClassNameProperty,
             AnsiblexShipBaseCostTjProperty,
             ShowIndicatorAnsiblexZoneProperty,
+            ShowIndicatorSovHolderProperty,
+            InfoBoxShowSovHolderProperty,
             IndicatorSovUpgradeFilterKeysProperty,
             IndicatorPlanetFilterTypeIdsProperty,
             InfoBoxShowRegionProperty,
@@ -1295,6 +1326,7 @@ public sealed partial class MapControl : Control
             IntelRecentReportsByNodeIdProperty,
             ZkillRecentReportsByNodeIdProperty,
             IntelHostileScoresByNodeIdProperty,
+            FriendlyIntelNodeIdsProperty,
             IntelThreatByNodeIdProperty,
             ShowThreatBadgesProperty,
             ThreatTrailProperty,
@@ -1562,7 +1594,8 @@ public sealed partial class MapControl : Control
         property == StretchToWindowProperty ||
         property == NodeBackgroundColorModeProperty ||
         ((property == IntelHostileScoresByNodeIdProperty || property == HostileColorSettingsProperty ||
-          property == IntelThreatByNodeIdProperty || property == ShowThreatBadgesProperty) &&
+          property == IntelThreatByNodeIdProperty || property == ShowThreatBadgesProperty ||
+          property == FriendlyIntelNodeIdsProperty) &&
          NodeBackgroundColorMode == MapNodeColorMode.Hostiles) ||
         (property == IndicatorSovUpgradeFilterKeysProperty &&
          NodeBackgroundColorMode == MapNodeColorMode.SovUpgrades) ||
@@ -3303,7 +3336,11 @@ public sealed partial class MapControl : Control
 
         DrawHoveredSystemMarkClusterOverlay(context, bounds);
 
-        if (ShouldShowUniverseRegionLabels())
+        if (ShouldShowTerritoryLabels())
+        {
+            DrawUniverseTerritoryLabels(context);
+        }
+        else if (ShouldShowUniverseRegionLabels())
         {
             DrawUniverseRegionLabels(context);
         }
@@ -3644,6 +3681,11 @@ public sealed partial class MapControl : Control
             {
                 return false;
             }
+        }
+
+        if (IsSovereigntyColorMode(NodeBackgroundColorMode) && node.SovHolder is null)
+        {
+            return false;
         }
 
         if (NodeBackgroundColorMode == MapNodeColorMode.PharoluxCynoBeacon && !node.HasPharoluxCynoBeacon)
@@ -4109,6 +4151,12 @@ public sealed partial class MapControl : Control
             var star = GetNodeSecondaryLabel(node.Id, starClass);
             width = Math.Max(width, star.Width);
             height += lineGap + star.Height;
+        }
+        if (ShowIndicatorSovHolder && node.SovHolder is { } measuredHolder)
+        {
+            var holderText = CreateSovHolderText(measuredHolder, secondaryFontSize);
+            width = Math.Max(width, SovHolderSwatchWidth + holderText.Width);
+            height += lineGap + holderText.Height;
         }
 
         var labelHeight = height + MapTypography.LabelPadY * 2;
@@ -6342,6 +6390,8 @@ public sealed partial class MapControl : Control
             MapNodeColorMode.SovUpgrades => GetSovUpgradeColor(GetVisibleSovUpgrades(node.SovUpgrades, IndicatorSovUpgradeFilterKeys).ToList()),
             MapNodeColorMode.Incursions => node.HasActiveIncursion ? ParsedColors.Color("#A77BFF") : ParsedColors.Color("#98A6B8"),
             MapNodeColorMode.SovCampaigns => GetSovCampaignColor(node),
+            MapNodeColorMode.Sovereignty => GetSovereigntyColor(node),
+            MapNodeColorMode.SovereigntyAlliances => GetSovereigntyAllianceColor(node),
             MapNodeColorMode.PharoluxCynoBeacon => node.HasPharoluxCynoBeacon ? ParsedColors.Color("#3EE0FF") : ParsedColors.Color("#98A6B8"),
             MapNodeColorMode.SystemJumps => GetActivityHeatColor(MapNodeColorMode.SystemJumps, node.SystemJumps),
             MapNodeColorMode.ShipKills => GetActivityHeatColor(MapNodeColorMode.ShipKills, node.ShipKills),
@@ -6874,6 +6924,12 @@ public sealed partial class MapControl : Control
             starClassText = GetNodeSecondaryLabel(node.Id, starClass);
         }
 
+        FormattedText? sovHolderText = null;
+        if (ShowIndicatorSovHolder && node.SovHolder is { } holder)
+        {
+            sovHolderText = CreateSovHolderText(holder, regionLabelFontSize);
+        }
+
         FormattedText? zoneChipText = null;
         Color zoneChipColor = default;
         var zoneChipWidth = 0.0;
@@ -6901,6 +6957,10 @@ public sealed partial class MapControl : Control
         {
             width = Math.Max(width, starClassText.Width);
         }
+        if (sovHolderText is not null)
+        {
+            width = Math.Max(width, SovHolderSwatchWidth + sovHolderText.Width);
+        }
 
         var height = name.Height;
         if (region is not null)
@@ -6914,6 +6974,10 @@ public sealed partial class MapControl : Control
         if (starClassText is not null)
         {
             height += lineGap + starClassText.Height;
+        }
+        if (sovHolderText is not null)
+        {
+            height += lineGap + sovHolderText.Height;
         }
 
         var rect = new Rect(origin.X - MapTypography.LabelPadX, origin.Y - MapTypography.LabelPadY, width + MapTypography.LabelPadX * 2, height + MapTypography.LabelPadY * 2);
@@ -6955,6 +7019,13 @@ public sealed partial class MapControl : Control
         if (starClassText is not null)
         {
             context.DrawText(starClassText, new Point(origin.X, y));
+            y += starClassText.Height + lineGap;
+        }
+
+        if (sovHolderText is not null && node.SovHolder is { } drawnHolder)
+        {
+            DrawSovHolderSwatch(context, drawnHolder, new Point(origin.X, y), sovHolderText.Height);
+            context.DrawText(sovHolderText, new Point(origin.X + SovHolderSwatchWidth, y));
         }
 
         var indicatorIconCursorX = rect.X + IndicatorIconLeftPadding;
@@ -7518,6 +7589,8 @@ public sealed partial class MapControl : Control
     /// </summary>
     private Color IntelColorFor(long nodeId, int hostileCount)
     {
+        if (FriendlyIntelNodeIds?.Contains(nodeId) == true)
+            return FriendlyIntelColor;
         if (ShowThreatBadges && IntelThreatByNodeId?.TryGetValue(nodeId, out var threat) == true && threat.Score > 0)
             return ThreatScoreColor(threat.Score);
         return GetIntelHostileColor(hostileCount);
