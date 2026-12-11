@@ -34,7 +34,9 @@ public sealed record HostileSighting
 }
 
 /// <summary>Two pilots seen together (same intel line or same killmail attacker list).</summary>
-public sealed record HostileCoSighting(long CharacterA, long CharacterB, DateTime TimestampUtc, HostileSightingSource Source);
+/// <param name="EventSize">Pilots named on that report or on that side of the mail, when the store knows it (0 = unknown).
+/// Being one of 40 on a blob's killmail says far less about who someone flies with than being one of 5.</param>
+public sealed record HostileCoSighting(long CharacterA, long CharacterB, DateTime TimestampUtc, HostileSightingSource Source, int EventSize = 0);
 
 [Flags]
 public enum ThreatArchetype
@@ -101,6 +103,22 @@ public sealed class ZkillKillmailRef
     public bool Npc { get; init; }
     public decimal TotalValue { get; init; }
     public IReadOnlyList<string> Labels { get; init; } = [];
+}
+
+/// <summary>A recent kill or loss looked up on zKill, reduced to who the pilot was flying with.</summary>
+/// <param name="Allied">Attackers on the pilot's side (same alliance, or corp), the pilot included.</param>
+public sealed record RecentKillActivity(long KillmailId, DateTime TimeUtc, long SystemId, int Attackers, int Allied, bool IsLoss);
+
+/// <summary>A roam that is over: shown as context ("earlier roam · 2h ago in Thera: ~40 pilots, 12 kills, 43 lost").</summary>
+public sealed record PreviousRoam
+{
+    public required DateTime StartUtc { get; init; }
+    public required DateTime EndUtc { get; init; }
+    public string? SystemName { get; init; }
+    public int PeakSize { get; init; }
+    public int Kills { get; init; }
+    public int Lost { get; init; }
+    public IReadOnlyList<RosterMember> LostMembers { get; init; } = [];
 }
 
 /// <summary>What the classifier needs from one full ESI killmail, seen from the profiled pilot.</summary>
@@ -185,6 +203,9 @@ public sealed record PilotThreatProfile
     public IReadOnlyList<string> Signals { get; init; } = [];
     public int DeepKillmailCount { get; init; }
     /// <summary>Days of killmails the tags were judged on (14, or 30 when sparse); 0 before the deep pass.</summary>
+    /// <summary>Kills and losses from zKill in the last few hours, checked when the pilot reappears after a gap.</summary>
+    public IReadOnlyList<RecentKillActivity> RecentKills { get; init; } = [];
+    public DateTime? RecentKillsCheckedUtc { get; init; }
     public IReadOnlyDictionary<ThreatArchetype, double> ArchetypeStrength { get; init; } = new Dictionary<ThreatArchetype, double>();
     public int EvidenceWindowDays { get; init; }
     public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
@@ -201,6 +222,8 @@ public sealed record PilotThreatProfile
     public double BlackOpsDropShare { get; init; }
     public double CapitalDropShare { get; init; }
     public DateTime? LastKillmailUtc { get; init; }
+    /// <summary>Their newest loss on zKill (from the deep pass), wherever it was: a death ends who they were flying with.</summary>
+    public DateTime? LastLossUtc { get; init; }
     public DateTime StatsFetchedUtc { get; init; }
     public DateTime? DeepFetchedUtc { get; init; }
     public bool DeepAnalysisComplete { get; init; }
@@ -228,6 +251,8 @@ public sealed class TrackedHostile
     public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
     /// <summary>The group size the score used for this pilot ("+N with them").</summary>
     public int ObservedGroupSize { get; init; } = 1;
+    /// <summary>Where <see cref="ObservedGroupSize"/> comes from ("killmail 25m ago, 6 on their side"), for the UI.</summary>
+    public string GroupSizeSource { get; init; } = string.Empty;
     /// <summary>Seen in a capital hull in the last 45 minutes.</summary>
     public bool InCapital { get; init; }
 }
@@ -309,6 +334,10 @@ public sealed class HostileGroupView
     /// <summary>Unique pilots built up from the killmails this group appears on, with losses.</summary>
     public RosterView? Roster { get; init; }
     public required string Name { get; init; }
+    /// <summary>Best guess at the group's FC/leader (see <see cref="Hisa.Core.ThreatIntel.GroupLeader"/>); null for a solo pilot.</summary>
+    public Hisa.Core.ThreatIntel.GroupLeaderPick? Leader { get; init; }
+    /// <summary>Usual members who are elsewhere right now, with why (see <see cref="Hisa.Core.ThreatIntel.GroupPresence"/>).</summary>
+    public IReadOnlyDictionary<string, string> SplitOff { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     public required IReadOnlyList<TrackedHostile> ActiveMembers { get; init; }
     public IReadOnlyList<Hisa.Core.ThreatIntel.GroupMember> AllMembers { get; init; } = [];
     /// <summary>Best guess at the group's size: max of members seen and the largest count reported with them recently.</summary>
@@ -325,6 +354,14 @@ public sealed class HostileGroupView
     public ThreatArchetype Archetypes { get; init; }
     /// <summary>Tags only a minority of members carry ("1 member tagged Hot dropper: Name").</summary>
     public IReadOnlyList<string> MemberTagNotes { get; init; } = [];
+    /// <summary>The roam going on now (null once it has gone quiet for 2h).</summary>
+    public Hisa.Core.ThreatIntel.RoamSession? Session { get; init; }
+    /// <summary>The roam before this one, within the last day.</summary>
+    public PreviousRoam? PreviousRoam { get; init; }
+    /// <summary>How sure we are they're still together: 1 when just seen, fading to 0 at 2h.</summary>
+    public double TogetherConfidence { get; init; } = 1;
+    /// <summary>Members seen during the current roam.</summary>
+    public IReadOnlyList<TrackedHostile> SessionMembers { get; init; } = [];
     public double Cohesion { get; init; }
     public required HostileSighting LastSighting { get; init; }
     public Hisa.Core.ThreatIntel.MovementSummary Movement { get; init; } = new();

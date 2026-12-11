@@ -123,10 +123,39 @@ public partial class ThreatTrackerPanel : UserControl
         if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.ToggleTrail();
     }
 
+    private void OnPreviousLostClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.IsPreviousLostShown = !row.IsPreviousLostShown;
+    }
+
     private void OnZkillClicked(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is not ThreatTrackerRow { CharacterId: { } id }) return;
-        try { Process.Start(new ProcessStartInfo($"https://zkillboard.com/character/{id}/") { UseShellExecute = true }); }
+        if ((sender as Control)?.DataContext is ThreatTrackerRow { CharacterId: { } id }) OpenZkill(id);
+    }
+
+    /// <summary>Portrait click: the pilot's zKillboard (a solo group row opens its one pilot).</summary>
+    private void OnPortraitPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        var id = (sender as Control)?.DataContext switch
+        {
+            ThreatTrackerRow row => row.CharacterId,
+            ThreatTrackerGroupRow group => group.PilotRow?.CharacterId,
+            _ => null
+        };
+        if (id is not > 0) return;
+        OpenZkill(id.Value);
+        e.Handled = true; // don't also expand the row
+    }
+
+    private void OnGroupLeaderZkillClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow { LeaderCharacterId: { } id }) OpenZkill(id);
+    }
+
+    private static void OpenZkill(long characterId)
+    {
+        try { Process.Start(new ProcessStartInfo($"https://zkillboard.com/character/{characterId}/") { UseShellExecute = true }); }
         catch (Exception) { }
     }
 }

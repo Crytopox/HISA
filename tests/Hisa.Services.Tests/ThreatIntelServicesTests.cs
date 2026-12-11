@@ -563,6 +563,188 @@ public sealed class HostileTrackerServiceTests : IDisposable
         Assert.Equal(3, camp.Reports);
     }
 
+    private static IntelChatReport IntelCount(string key, double minutesAgo, int count, string system, params (string Name, long Id)[] pilots) => new()
+    {
+        DedupeKey = key, TimestampUtc = DateTime.UtcNow.AddMinutes(-minutesAgo), ChannelName = "intel", ReporterName = "scout", MessageText = "x",
+        SourceFilePath = "f", Systems = [system], ShipClasses = [], ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [],
+        ReportedHostileNames = pilots.Select(p => p.Name).ToList(),
+        ReportedHostileCharacterIds = pilots.ToDictionary(p => p.Name, p => p.Id, StringComparer.OrdinalIgnoreCase),
+        ReportedHostileCount = count
+    };
+
+    private static IntelChatReport KillmailAt(long killmailId, double minutesAgo, string system, int? victim, params IntelKillmailAttacker[] attackers) => new()
+    {
+        DedupeKey = $"km{killmailId}", TimestampUtc = DateTime.UtcNow.AddMinutes(-minutesAgo), ChannelName = "zKillboard",
+        ReporterName = "zKillboard", MessageText = "Killmail", SourceFilePath = "z", Systems = [system], ShipClasses = [],
+        ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [],
+        Killmail = new IntelKillmailDetails { KillmailId = killmailId, VictimCharacterId = victim, Attackers = [.. attackers] }
+    };
+
+    private static IntelKillmailAttacker[] Fleet(int size, params int[] tracked) => Enumerable.Range(0, size)
+        .Select(i => new IntelKillmailAttacker
+        {
+            CharacterId = i < tracked.Length ? tracked[i] : 200 + i, CorporationId = 10, AllianceId = 1, DamageDone = 10
+        }).ToArray();
+
+    /// <summary>The reported case: a 12-pilot fleet that lost 5 two hours ago, then the same 3 reported alone 1m ago.</summary>
+    private async Task RecordTheraFleetThenSmallGangAsync()
+    {
+        _tracker.SetJumpGraphForTests(new JumpGraph([(30000142, 30000144)]));
+        (string, long)[] gang = [("Pilot A", 7), ("Pilot B", 8), ("Pilot C", 9)];
+        // The big fleet: intel named 8 of its 12, and 5 of those died.
+        (string, long)[] fleet = [.. gang, .. Enumerable.Range(20, 5).Select(i => ($"Pilot {i}", (long)i))];
+        await _tracker.RecordAsync(IntelCount("r1", 140, 12, "Perimeter", fleet), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(1, 135, "Perimeter", 1, Fleet(12, 7, 8, 9, 20, 21, 22, 23, 24)), CancellationToken.None);
+        for (var i = 0; i < 5; i++)
+        {
+            await _tracker.RecordAsync(KillmailAt(10 + i, 130, "Perimeter", 20 + i,
+                new IntelKillmailAttacker { CharacterId = 900 + i, CorporationId = 5, DamageDone = 10 }), CancellationToken.None);
+        }
+
+        await _tracker.RecordAsync(IntelCount("r2", 1, 3, "Jita", gang), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task EarlierFleet_IsAPreviousRoam_AndTheGangIsSizedFromTheCurrentOne()
+    {
+        await RecordTheraFleetThenSmallGangAsync();
+
+        var group = Assert.Single(_tracker.GetGroups());
+        Assert.Equal(3, group.ActiveSize);
+        Assert.Equal(0, group.Roster?.Lost ?? 0);
+        Assert.NotNull(group.Session);
+        var previous = Assert.IsType<PreviousRoam>(group.PreviousRoam);
+        Assert.True(previous.PeakSize >= 12, $"peak {previous.PeakSize}");
+        Assert.Equal(5, previous.Lost);
+        Assert.Equal(1, group.TogetherConfidence);
+        Assert.Equal(3, _tracker.GetHostile("Pilot A")!.ObservedGroupSize);
+    }
+
+    [Fact]
+    public async Task ReportedAgainAfterAGap_AsksForARecentZkillCheck()
+    {
+        await RecordTheraFleetThenSmallGangAsync();
+
+        Assert.Equal(new long[] { 7, 8, 9 }, _profiles.RecentRequested.Order().ToArray());
+    }
+
+    [Fact]
+    public async Task RecentZkillKill_WithASmallGang_EndsTheBigFleetRoam()
+    {
+        await _tracker.RecordAsync(IntelCount("r1", 45, 30, "Jita", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(1, 40, "Jita", 1, Fleet(30, 7)), CancellationToken.None);
+        _profiles.Profiles[7] = new PilotThreatProfile
+        {
+            CharacterId = 7, Name = "Pilot A", CapabilityScore = 20, Score = 20,
+            RecentKills = [new RecentKillActivity(500, DateTime.UtcNow.AddMinutes(-10), 30000144, Attackers: 5, Allied: 4, IsLoss: false)]
+        };
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        Assert.Equal(4, _tracker.GetHostile("Pilot A")!.ObservedGroupSize);
+    }
+
+    [Fact]
+    public async Task BigFleetSeenTwoHoursAgo_WithNothingNewer_Fades()
+    {
+        _profiles.Profiles[7] = new PilotThreatProfile { CharacterId = 7, Name = "Pilot A", CapabilityScore = 20, Score = 20 };
+        await _tracker.RecordAsync(IntelCount("r1", 118, 40, "Jita", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(1, 115, "Jita", 1, Fleet(40, 7)), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+        Assert.NotNull(_tracker.GetHostile("Pilot A"));
+
+        var situation = Assert.IsType<ThreatSituation>(_profiles.LastSituation);
+        Assert.True(situation.SizeFreshness < 0.5, $"freshness {situation.SizeFreshness}");
+    }
+
+    /// <summary>
+    /// The reported case (Optimus Mecca +16): a pilot who flew with a gang 18h ago, died alone 80m ago, and is now
+    /// reported on his own far away. Two of the gang were on a 17-pilot killmail 25m ago. He must not be sized at 17,
+    /// and his report must not drag the group's position 28 jumps away.
+    /// </summary>
+    private async Task RecordOldGangThenLoneLossAsync()
+    {
+        // Jita - Perimeter, then a 30-jump chain out to "Far".
+        var chain = new List<(long, long)> { (30000142, 30000144), (30000144, 31000001) };
+        for (var i = 1; i < 29; i++) chain.Add((31000000 + i, 31000001 + i));
+        chain.Add((31000029, 30000999));
+        _tracker.SetJumpGraphForTests(new JumpGraph(chain));
+        _tracker.SetSystemIdsForTests(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Jita"] = 30000142, ["Perimeter"] = 30000144, ["Near"] = 31000001, ["Far"] = 30000999
+        });
+
+        // Usual companions: seen together on three separate occasions (one fight's mails would count only once).
+        (string, long)[] gang = [("Mecca", 7), ("Atlelin", 8), ("Loner", 9)];
+        await _tracker.RecordAsync(IntelCount("old1", 1100, 10, "Perimeter", gang), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(1, 1060, "Perimeter", 1, Fleet(10, 7, 8, 9)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(2, 1020, "Perimeter", 2, Fleet(10, 7, 8, 9)), CancellationToken.None);
+        // His ship and pod, alone, 80m ago.
+        await _tracker.RecordAsync(KillmailAt(3, 80, "Perimeter", 9,
+            new IntelKillmailAttacker { CharacterId = 900, CorporationId = 5, AllianceId = 55, DamageDone = 10 }), CancellationToken.None);
+        // The gang (two of its usual members) on a 17-pilot killmail 25m ago.
+        await _tracker.RecordAsync(KillmailAt(4, 25, "Jita", 3, Fleet(17, 7, 8)), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task LoneReportFarAway_AfterTheirLoss_IsNotSizedFromTheirOldGang()
+    {
+        await RecordOldGangThenLoneLossAsync();
+        await _tracker.RecordAsync(IntelCount("now", 0, 1, "Far", ("Loner", 9)), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var loner = _tracker.GetHostile("Loner")!;
+        Assert.Equal(1, loner.ObservedGroupSize);
+        Assert.Null(loner.GroupKey);
+        Assert.False(string.IsNullOrEmpty(loner.GroupSizeSource));
+
+        var group = Assert.Single(_tracker.GetGroups());
+        Assert.True(group.SplitOff.ContainsKey("Loner"), "Loner should be split off the group");
+        Assert.Equal("Jita", group.LastSighting.SystemName);
+        Assert.DoesNotContain(group.ActiveMembers, m => m.Name == "Loner");
+        // He is tracked on his own instead.
+        Assert.Contains(_tracker.GetUnits(), u => u.IsSolo && u.Name == "Loner");
+    }
+
+    [Fact]
+    public async Task MemberReportedAloneNearTheGroup_StaysWithIt()
+    {
+        await RecordOldGangThenLoneLossAsync();
+        await _tracker.RecordAsync(IntelCount("near", 5, 1, "Perimeter", ("Atlelin", 8)), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var group = Assert.Single(_tracker.GetGroups());
+        Assert.False(group.SplitOff.ContainsKey("Atlelin"));
+        Assert.Contains(group.ActiveMembers, m => m.Name == "Atlelin");
+        Assert.NotNull(_tracker.GetHostile("Atlelin")!.GroupKey);
+    }
+
+    [Fact]
+    public async Task KillmailsOlderThanTwoHours_DoNotSizeAPilotReportedAlone()
+    {
+        await _tracker.RecordAsync(IntelCount("r1", 200, 1, "Jita", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(1, 190, "Jita", 1, Fleet(20, 7)), CancellationToken.None);
+        await _tracker.RecordAsync(IntelCount("r2", 0, 1, "Jita", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        Assert.Equal(1, _tracker.GetHostile("Pilot A")!.ObservedGroupSize);
+    }
+
+    [Fact]
+    public async Task OwnLoss_ResetsTheirSize_UntilSeenWithOthersAgain()
+    {
+        await _tracker.RecordAsync(IntelCount("r1", 40, 1, "Jita", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(1, 35, "Jita", 1, Fleet(12, 7)), CancellationToken.None);
+        await _tracker.RecordAsync(KillmailAt(2, 20, "Jita", 7,
+            new IntelKillmailAttacker { CharacterId = 900, CorporationId = 5, AllianceId = 55, DamageDone = 10 }), CancellationToken.None);
+        await _tracker.RecordAsync(IntelCount("r2", 1, 1, "Jita", ("Pilot A", 7)), CancellationToken.None);
+        await _tracker.RecomputeGroupsAsync(CancellationToken.None);
+
+        var pilot = _tracker.GetHostile("Pilot A")!;
+        Assert.Equal(1, pilot.ObservedGroupSize);
+        Assert.Contains("loss", pilot.GroupSizeSource, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task SightingRecorded_FiresOncePerPilot()
     {
@@ -602,6 +784,8 @@ public sealed class HostileTrackerServiceTests : IDisposable
         public ThreatSituation? LastSituation { get; private set; }
         public PilotThreatProfile? GetCached(long characterId) => Profiles.GetValueOrDefault(characterId);
         public void RequestProfile(long characterId, string name, int priority = 0) => Requested.Add(characterId);
+        public List<long> RecentRequested { get; } = [];
+        public void RequestRecentActivity(long characterId, string name) => RecentRequested.Add(characterId);
         public ThreatScoreResult Rescore(PilotThreatProfile profile, ThreatSituation situation, DateTime nowUtc)
         {
             LastSituation = situation;
@@ -684,6 +868,38 @@ public sealed class PilotProfileServiceTests : IDisposable
         var requestsBefore = handler.Requests;
         await service.ProcessAsync(7, "pilot a", CancellationToken.None);
         Assert.Equal(requestsBefore, handler.Requests); // fresh profile: no network
+    }
+
+    [Fact]
+    public async Task RecentActivity_KeepsTheLastHoursKills_WithTheirSideSize()
+    {
+        var recent = DateTime.UtcNow.AddMinutes(-20).ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var old = DateTime.UtcNow.AddHours(-5).ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var handler = new RoutingHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/kills/characterID/7/" => """[ { "killmail_id": 11, "zkb": { "hash": "a" } }, { "killmail_id": 12, "zkb": { "hash": "b" } } ]""",
+            "/latest/killmails/11/a/" => $$"""{ "killmail_id": 11, "killmail_time": "{{recent}}", "solar_system_id": 30000144, "victim": { "character_id": 1 }, "attackers": [ { "character_id": 7, "corporation_id": 5, "alliance_id": 9 }, { "character_id": 8, "corporation_id": 6, "alliance_id": 9 }, { "character_id": 50, "corporation_id": 70 } ] }""",
+            "/latest/killmails/12/b/" => $$"""{ "killmail_id": 12, "killmail_time": "{{old}}", "solar_system_id": 30000142, "victim": { "character_id": 2 }, "attackers": [ { "character_id": 7 } ] }""",
+            _ => null
+        });
+        var factory = new FakeHttpClientFactory(handler);
+        using var store = new ThreatIntelStore(new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false }.ToString());
+        await store.InitializeAsync();
+        await store.SaveProfileAsync(new PilotThreatProfile { CharacterId = 7, Name = "Pilot A", StatsFetchedUtc = DateTime.UtcNow });
+        var service = new PilotProfileService(store,
+            new ZkillboardApiClient(factory, NullLogger<ZkillboardApiClient>.Instance),
+            new ThreatIntelEsiClient(factory, NullLogger<ThreatIntelEsiClient>.Instance),
+            new ShipTypeCatalog(new Dictionary<int, int>()), new FakeSettings(), NullLogger<PilotProfileService>.Instance);
+
+        await service.ProcessRecentActivityAsync(7, CancellationToken.None);
+
+        var profile = service.GetCached(7)!;
+        var kill = Assert.Single(profile.RecentKills);
+        Assert.Equal(11, kill.KillmailId);
+        Assert.Equal(30000144, kill.SystemId);
+        Assert.Equal(3, kill.Attackers);
+        Assert.Equal(2, kill.Allied);
+        Assert.NotNull(profile.RecentKillsCheckedUtc);
     }
 
     public void Dispose()

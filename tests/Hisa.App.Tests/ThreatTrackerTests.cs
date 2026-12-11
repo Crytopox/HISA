@@ -175,6 +175,45 @@ public sealed class ThreatTrackerTests
     }
 
     [Fact]
+    public void Fleets_SplitThisRoamFromAnEarlierOne()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow;
+        var a = Hostile("Alpha", 60, 1);
+        var b = Hostile("Bravo", 40, 1);
+        var old = new HostileSighting
+        {
+            Name = "Bravo", SystemId = 2, SystemName = "Thera", TimestampUtc = now.AddMinutes(-150),
+            Source = HostileSightingSource.Killmail, ReportKey = "k", ReportedCount = 40
+        };
+        vm.UpdateGroups(
+        [
+            new HostileGroupView
+            {
+                Key = 1, UnitKey = "g:1", Name = "Alpha", ActiveMembers = [a, b], SessionMembers = [a], ActiveSize = 3, MaxScore = 60,
+                Level = ThreatLevel.High, LastSighting = a.LastSighting, Trail = [old, a.LastSighting], TogetherConfidence = 0.6,
+                Session = new Hisa.Core.ThreatIntel.RoamSession { StartUtc = now.AddMinutes(-70), EndUtc = now.AddMinutes(-70) },
+                PreviousRoam = new PreviousRoam
+                {
+                    StartUtc = now.AddMinutes(-180), EndUtc = now.AddMinutes(-120), SystemName = "Thera", PeakSize = 40, Kills = 12, Lost = 1,
+                    LostMembers = [new RosterMember(3, "Charlie", now, now, null, 1, now.AddMinutes(-125), false, RosterStatus.Lost)]
+                }
+            }
+        ], new Dictionary<long, int>(), now);
+
+        var group = vm.Groups.Single();
+        Assert.Equal("~3?", group.ActiveSizeText);
+        Assert.StartsWith("Last seen together 1h", group.SizeTooltip, StringComparison.Ordinal);
+        Assert.Equal(["Alpha"], group.SessionChips.Select(c => c.Name));
+        Assert.Equal(["Bravo"], group.MemberChips.Select(c => c.Name));
+        Assert.Equal("Earlier roam · 2h ago in Thera: ~40 pilots, 12 kills, 1 lost", group.PreviousRoamText);
+        Assert.Equal("Show 1 lost", group.PreviousLostButtonText);
+        Assert.Equal(string.Empty, group.SizeText);
+        Assert.Single(group.Sightings);
+        Assert.Equal("Thera", Assert.Single(group.EarlierSightings).SystemName);
+    }
+
+    [Fact]
     public void Rows_GetRecencySectionHeadersOnlyOnTheFirstRowOfEachBucket()
     {
         var vm = new ThreatTrackerViewModel();

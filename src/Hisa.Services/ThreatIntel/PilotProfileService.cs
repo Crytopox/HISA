@@ -20,6 +20,11 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     private const int DeepKillCount = 40;
     private const int DeepLossCount = 20;
     private static readonly TimeSpan CompanionWindow = TimeSpan.FromDays(30);
+    internal static readonly TimeSpan RecentActivityThrottle = TimeSpan.FromMinutes(15);
+    internal static readonly TimeSpan RecentActivityWindow = TimeSpan.FromHours(3);
+    private const int RecentActivityKills = 3;
+    /// <summary>Their newest losses too: a death since the last sighting ends whoever they were flying with.</summary>
+    private const int RecentActivityLosses = 2;
 
     private readonly IHostileSightingStore _store;
     private readonly ZkillboardApiClient _zkill;
@@ -32,6 +37,10 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     private readonly Dictionary<long, int> _queuedPriority = [];
     private readonly object _queueGate = new();
     private readonly SemaphoreSlim _queueSignal = new(0, int.MaxValue);
+    // Light "who are they flying with now" checks: run only when no profile work is waiting.
+    private readonly Queue<(long Id, string Name)> _recentQueue = new();
+    private readonly HashSet<long> _recentQueued = [];
+    private readonly Dictionary<long, DateTime> _recentRequestedUtc = [];
     private long _sequence;
 
     public PilotProfileService(
@@ -74,6 +83,22 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         _queueSignal.Release();
     }
 
+    public void RequestRecentActivity(long characterId, string name)
+    {
+        if (characterId <= 0) return;
+        var now = DateTime.UtcNow;
+        lock (_queueGate)
+        {
+            if (_recentQueued.Contains(characterId)) return;
+            if (_recentRequestedUtc.TryGetValue(characterId, out var last) && now - last < RecentActivityThrottle) return;
+            _recentRequestedUtc[characterId] = now;
+            _recentQueued.Add(characterId);
+            _recentQueue.Enqueue((characterId, name));
+        }
+
+        _queueSignal.Release();
+    }
+
     public ThreatScoreResult Rescore(PilotThreatProfile profile, ThreatSituation situation, DateTime nowUtc)
     {
         var capability = ThreatScoreCalculator.Compute(new ThreatScoreInput(
@@ -105,16 +130,28 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         {
             await _queueSignal.WaitAsync(stoppingToken);
             (long Id, string Name) next;
+            var recentCheck = false;
             lock (_queueGate)
             {
-                if (!_queue.TryDequeue(out next, out _)) continue;
-                // Stale duplicate entry (re-queued at a higher priority) — the newest one wins.
-                if (!_queuedPriority.Remove(next.Id)) continue;
+                // Recent-activity checks first: a few cached killmails each, and they say who someone is with right now.
+                // Behind a long profile backlog they used to arrive after the moment had passed.
+                if (_recentQueue.TryDequeue(out next))
+                {
+                    _recentQueued.Remove(next.Id);
+                    recentCheck = true;
+                }
+                else if (_queue.TryDequeue(out next, out _))
+                {
+                    // Stale duplicate entry (re-queued at a higher priority) — the newest one wins.
+                    if (!_queuedPriority.Remove(next.Id)) continue;
+                }
+                else continue;
             }
 
             try
             {
-                await ProcessAsync(next.Id, next.Name, stoppingToken);
+                if (recentCheck) await ProcessRecentActivityAsync(next.Id, stoppingToken);
+                else await ProcessAsync(next.Id, next.Name, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -205,6 +242,42 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
         await PublishAsync(deepProfile, cancellationToken);
     }
 
+    /// <summary>
+    /// Looks at the pilot's newest few kills and losses on zKill and keeps those from the last 3 hours (time, system,
+    /// attackers, their side's size). These only say who they're flying with now (a loss: no one, until seen with them
+    /// again); tags and capability are untouched.
+    /// </summary>
+    internal async Task ProcessRecentActivityAsync(long characterId, CancellationToken cancellationToken)
+    {
+        if (!(await _settings.GetAsync<bool?>(EnabledSettingsKey, cancellationToken) ?? true)) return;
+        var profile = GetCached(characterId) ?? await _store.GetProfileAsync(characterId, cancellationToken);
+        if (profile is null) return;
+
+        var now = DateTime.UtcNow;
+        var found = new List<RecentKillActivity>();
+        foreach (var (losses, take) in new[] { (false, RecentActivityKills), (true, RecentActivityLosses) })
+        {
+            var refs = await _zkill.GetKillmailRefsAsync(characterId, losses, cancellationToken);
+            foreach (var reference in refs.Take(take))
+            {
+                var json = await LoadKillmailAsync(reference, cancellationToken);
+                if (json is null) continue;
+                if (ZkillParsing.SummarizeActivity(json, characterId) is not { } activity) continue;
+                // Newest first: one older than the window means the rest are too.
+                if (now - activity.TimeUtc > RecentActivityWindow) break;
+                found.Add(activity);
+            }
+        }
+
+        var latest = GetCached(characterId) ?? profile;
+        var merged = found.Concat(latest.RecentKills)
+            .Where(k => now - k.TimeUtc <= RecentActivityWindow)
+            .GroupBy(k => k.KillmailId).Select(g => g.First())
+            .OrderByDescending(k => k.TimeUtc)
+            .ToList();
+        await PublishAsync(latest with { RecentKills = merged, RecentKillsCheckedUtc = now }, cancellationToken);
+    }
+
     private async Task<string?> LoadKillmailAsync(ZkillKillmailRef reference, CancellationToken cancellationToken)
     {
         var json = await _store.GetKillmailJsonAsync(reference.KillmailId, cancellationToken);
@@ -256,6 +329,13 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
 
     private async Task PublishAsync(PilotThreatProfile profile, CancellationToken cancellationToken)
     {
+        // A rebuilt profile keeps the recent-activity check it doesn't redo.
+        if (profile.RecentKillsCheckedUtc is null && _profiles.TryGetValue(profile.CharacterId, out var previous)
+            && previous.RecentKillsCheckedUtc is not null)
+        {
+            profile = profile with { RecentKills = previous.RecentKills, RecentKillsCheckedUtc = previous.RecentKillsCheckedUtc };
+        }
+
         _profiles[profile.CharacterId] = profile;
         await _store.SaveProfileAsync(profile, cancellationToken);
         ProfileUpdated?.Invoke(this, profile);
@@ -314,6 +394,7 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
             BlackOpsDropShare = classification.BlackOpsDropShare,
             CapitalDropShare = classification.CapitalDropShare,
             LastKillmailUtc = summaries.Count == 0 ? null : summaries.Max(s => s.TimeUtc),
+            LastLossUtc = summaries.Where(s => s.IsLoss && s.TimeUtc > DateTime.MinValue).Select(s => (DateTime?)s.TimeUtc).Max(),
             StatsFetchedUtc = statsFetchedUtc,
             DeepFetchedUtc = deepAt,
             DeepAnalysisComplete = deepDone,

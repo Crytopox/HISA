@@ -282,6 +282,35 @@ public static class ZkillParsing
         };
     }
 
+    /// <summary>
+    /// Reduces a killmail to who the pilot was flying with: total attackers, and attackers on their side (same alliance,
+    /// or same corp when they have none), the pilot included. Null when the pilot isn't on the mail.
+    /// </summary>
+    public static RecentKillActivity? SummarizeActivity(string killmailJson, long characterId)
+    {
+        using var document = JsonDocument.Parse(killmailJson);
+        var root = document.RootElement;
+        var id = Long(root, "killmail_id");
+        if (id <= 0 || !root.TryGetProperty("victim", out var victim)) return null;
+        DateTime.TryParse(Str(root, "killmail_time"), CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time);
+        var attackers = root.TryGetProperty("attackers", out var a) && a.ValueKind == JsonValueKind.Array
+            ? a.EnumerateArray().ToList()
+            : [];
+        var system = Long(root, "solar_system_id");
+        if (Long(victim, "character_id") == characterId)
+        {
+            return new RecentKillActivity(id, time, system, attackers.Count, 1, IsLoss: true);
+        }
+
+        var self = attackers.FirstOrDefault(x => Long(x, "character_id") == characterId);
+        if (self.ValueKind != JsonValueKind.Object) return null;
+        var alliance = Long(self, "alliance_id");
+        var corp = Long(self, "corporation_id");
+        var allied = attackers.Count(x => alliance > 0 ? Long(x, "alliance_id") == alliance : corp > 0 && Long(x, "corporation_id") == corp);
+        return new RecentKillActivity(id, time, system, attackers.Count, Math.Max(1, allied), IsLoss: false);
+    }
+
     private static int Int(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
             ? (v.TryGetInt32(out var i) ? i : (int)Math.Clamp(v.GetDouble(), int.MinValue, int.MaxValue))

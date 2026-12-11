@@ -327,18 +327,23 @@ public sealed partial class MapControl
         var newestIntel = intelReports.Where(r => popupReports is null || popupReports.Contains(IntelReportId(r)))
             .OrderByDescending(r => r.TimestampUtc).FirstOrDefault();
         var killReports = ZkillRecentReportsByNodeId?.GetValueOrDefault(node.Id) ?? [];
+        // With no chat intel (threat seen on a killmail), the system threat line goes on the newest killmail instead.
+        var newestKill = newestIntel is not null ? null : killReports
+            .Where(k => popupReports is null || popupReports.Contains(KillReportId(k)))
+            .OrderByDescending(k => k.TimestampUtc).FirstOrDefault();
+        void AddThreatSummary(SystemThreatSummary summaryThreat)
+        {
+            var summary = !string.IsNullOrWhiteSpace(summaryThreat.Description) ? summaryThreat.Description
+                : string.Join(" · ", new[] { summaryThreat.Level.ToString() }.Concat(Hisa.Core.ThreatIntel.ThreatClassifier
+                    .Visible(summaryThreat.Archetypes).Take(2).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe)));
+            AddIconText(summary, ScorePill(summaryThreat.Score, summaryThreat.Level, $"System threat {summaryThreat.Score} · {summaryThreat.Level}"),
+                brush: GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(summaryThreat.Level))));
+        }
         void AddIntel(IntelMapHoverReport intel)
         {
             AddHeading($"Intel · {intel.HostileCount} hostile{(intel.HostileCount == 1 ? "" : "s")}", FormatRelativeAge(intel.TimestampUtc),
                 GetCachedBrush(MapTypography.ReadableColor(GetIntelHostileColor(intel.HostileCount))));
-            if (threat is not null && ReferenceEquals(intel, newestIntel))
-            {
-                var summary = !string.IsNullOrWhiteSpace(threat.Description) ? threat.Description
-                    : string.Join(" · ", new[] { threat.Level.ToString() }.Concat(Hisa.Core.ThreatIntel.ThreatClassifier
-                        .Visible(threat.Archetypes).Take(2).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe)));
-                AddIconText(summary, ScorePill(threat.Score, threat.Level, $"System threat {threat.Score} · {threat.Level}"),
-                    brush: GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(threat.Level))));
-            }
+            if (threat is not null && ReferenceEquals(intel, newestIntel)) AddThreatSummary(threat);
             foreach (var ship in intel.Ships.Where(s => !string.IsNullOrWhiteSpace(s.ShipDisplayName) && !string.Equals(s.ShipDisplayName, "Unknown", StringComparison.OrdinalIgnoreCase)))
                 AddIconText($"{ship.Count}× {ship.ShipDisplayName}", ShipIcon(ship), weight: FontWeight.Medium);
             foreach (var hostile in intel.Hostiles.Take(4)) AddIdentity(hostile, scored: true);
@@ -357,18 +362,20 @@ public sealed partial class MapControl
                 if (KillmailIcon.Value is { } bitmap) DrawBitmap(context, bitmap, rect.TopLeft, MapOverlayLayout.HeadingIconSize);
             }, string.IsNullOrWhiteSpace(kill.KillmailUrl) ? null : kill.KillmailUrl, "Open killmail",
                 Width: MapOverlayLayout.HeadingIconSize, Height: MapOverlayLayout.HeadingIconSize));
+            var threatOnKill = threat is not null && ReferenceEquals(kill, newestKill);
+            if (threatOnKill) AddThreatSummary(threat!);
             var lossLabel = $"Lost · {kill.VictimShipDisplayName}";
             if (!string.IsNullOrWhiteSpace(value))
                 lossLabel += $" | {value}" + (value.TrimEnd().EndsWith("ISK", StringComparison.OrdinalIgnoreCase) ? "" : " ISK");
             AddText(lossLabel, brush: ParsedColors.Brush("#E8A0A0"));
             AddIdentity(new IntelMapHoverHostile { Name = kill.VictimName, CharacterId = kill.VictimCharacterId,
                 CorporationId = kill.VictimCorporationId, AllianceId = kill.VictimAllianceId,
-                ShipTypeId = kill.VictimShipTypeId, ShipDisplayName = kill.VictimShipDisplayName }, kill.VictimMembership, loss: true);
+                ShipTypeId = kill.VictimShipTypeId, ShipDisplayName = kill.VictimShipDisplayName }, kill.VictimMembership, loss: true, scored: threatOnKill);
             if (kill.Attackers.Count > 0 || kill.HiddenAttackerCount > 0)
             {
                 Separator();
             }
-            foreach (var attacker in kill.Attackers.Take(3)) AddIdentity(attacker);
+            foreach (var attacker in kill.Attackers.Take(3)) AddIdentity(attacker, scored: threatOnKill);
             if (kill.HiddenAttackerCount > 0) AddText($"+{kill.HiddenAttackerCount} attackers", muted: true);
         }
         var timeline = intelReports.Select(intel => (intel.TimestampUtc, Id: IntelReportId(intel), Intel: (IntelMapHoverReport?)intel, Kill: (IntelMapHoverKillmail?)null))

@@ -34,6 +34,12 @@ public interface IPilotProfileService
     /// <summary>Queues the pilot for profiling; returns immediately. Higher priority runs first.</summary>
     void RequestProfile(long characterId, string name, int priority = 0);
 
+    /// <summary>
+    /// Queues a light zKill check of the pilot's last few kills (who they're flying with now), at low priority.
+    /// Called when a pilot reappears after a gap; throttled per pilot.
+    /// </summary>
+    void RequestRecentActivity(long characterId, string name) { }
+
     /// <summary>Recomputes the score with live context (group seen with them, corroboration, watchlist) without refetching.</summary>
     ThreatScoreResult Rescore(PilotThreatProfile profile, Hisa.Core.ThreatIntel.ThreatSituation situation, DateTime nowUtc);
 }
