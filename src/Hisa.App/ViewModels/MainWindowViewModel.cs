@@ -6793,8 +6793,15 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         var originColorPalette = new uint[]
         {
-            0xFF3DE1FF, 0xFFFFC233, 0xFF7BFF4D, 0xFFFF66D6, 0xFF8C7BFF, 0xFFFF8F3D, 0xFF53FFB8, 0xFFFF4D4D
+            0xFFFFC233, 0xFF3DE1FF, 0xFF7BFF4D, 0xFFFF66D6, 0xFF8C7BFF, 0xFFFF8F3D, 0xFF53FFB8, 0xFFFF4D4D
         };
+        foreach (var staleId in _jumpRangeOriginColorByNodeId.Keys
+                     .Where(id => !_jumpRangeOriginsLyByNodeId.ContainsKey(id))
+                     .ToList())
+        {
+            _jumpRangeOriginColorByNodeId.Remove(staleId);
+        }
+
         var sortedOrigins = _jumpRangeOriginsLyByNodeId.Keys.OrderBy(x => x).ToList();
         for (var i = 0; i < sortedOrigins.Count; i++)
         {
