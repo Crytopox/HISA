@@ -421,6 +421,39 @@ public sealed class IntelHistoryTests
         ShipBadgeBorderHex = "#000000", HostileBadgeBackgroundHex = "#000000", HostileBadgeBorderHex = "#000000", AccentHex = "#FFB347"
     };
 
+    [AvaloniaFact]
+    public void MiningOverlay_WithNoMiningData_BindsWithoutErrors()
+    {
+        using var fixture = new MainFixture();
+        Assert.Null(fixture.Vm.OverlayAggregateMiningStatsCard);
+        Assert.Null(fixture.Vm.AggregateMiningStatsCard);
+        var sink = new BindingErrorSink();
+        var previous = Avalonia.Logging.Logger.Sink;
+        Avalonia.Logging.Logger.Sink = sink;
+        var window = new MiningOverlayWindow(fixture.Vm);
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+        }
+        finally
+        {
+            window.Close();
+            Avalonia.Logging.Logger.Sink = previous;
+        }
+
+        Assert.DoesNotContain(sink.Errors, e => e.Contains("MiningStatsCard", StringComparison.Ordinal));
+    }
+
+    private sealed class BindingErrorSink : Avalonia.Logging.ILogSink
+    {
+        public List<string> Errors { get; } = [];
+        public bool IsEnabled(Avalonia.Logging.LogEventLevel level, string area) => area == Avalonia.Logging.LogArea.Binding;
+        public void Log(Avalonia.Logging.LogEventLevel level, string area, object? source, string messageTemplate) => Errors.Add(messageTemplate);
+        public void Log(Avalonia.Logging.LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues) =>
+            Errors.Add(messageTemplate + " " + string.Join(" | ", propertyValues));
+    }
+
     private sealed class MainFixture : IDisposable
     {
         public Feed Feed { get; } = new();

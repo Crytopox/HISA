@@ -1,3 +1,4 @@
+using Avalonia.Controls.Shapes;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -73,17 +74,32 @@ public sealed class UpdateReminderTests
         {
             Apply(window, Available);
             var button = window.FindControl<Button>("UpdateReminderButton")!;
-            var grid = (Grid)button.Parent!;
+            // The reminder sits with the server status on the left of the navbar.
+            var left = (StackPanel)button.Parent!;
+            var grid = (Grid)left.Parent!;
             var status = grid.Children.OfType<TextBlock>().Single();
             status.IsVisible = true;
             status.Text = new string('W', 1000);
             grid.Measure(new Size(width, 30));
             grid.Arrange(new Rect(0, 0, width, 30));
-            var navigation = grid.Children.OfType<StackPanel>().Single();
+            var navigation = grid.Children.OfType<StackPanel>().Single(p => Grid.GetColumn(p) == 2);
             Assert.True(button.Bounds.Width > 0);
-            Assert.True(status.Bounds.Left >= button.Bounds.Right);
+            Assert.True(button.Bounds.Right <= left.Bounds.Width);
+            Assert.True(status.Bounds.Left >= left.Bounds.Right);
             Assert.True(status.Bounds.Right <= navigation.Bounds.Left);
-            Assert.True(navigation.Bounds.Right <= width);
+            Assert.True(navigation.Bounds.Right <= width, $"navigation buttons end at {navigation.Bounds.Right} in a {width}px window (reminder + server status take {left.Bounds.Width}px)");
+            // The server status drops its status word only when the bar is too narrow for the full row.
+            var compact = width < 1000;
+            Assert.Equal(compact, ((NavbarGrid)grid).IsCompact);
+            Assert.Equal(!compact, window.FindControl<TextBlock>("ServerStatusText")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Ellipse>("ServerStatusDot")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<TextBlock>("ServerUtcClockText")!.IsEffectivelyVisible);
+
+            // Widened again: back to the full server status.
+            grid.Measure(new Size(1400, 30));
+            grid.Arrange(new Rect(0, 0, 1400, 30));
+            Assert.False(((NavbarGrid)grid).IsCompact);
+            Assert.True(window.FindControl<TextBlock>("ServerStatusText")!.IsEffectivelyVisible);
             grid.IsVisible = false;
             Assert.False(button.IsEffectivelyVisible);
             grid.IsVisible = true;
@@ -109,7 +125,7 @@ public sealed class UpdateReminderTests
     private static void KeepNavbarOnly(MainWindow window)
     {
         // Exercise the real navbar without rendering the unrelated map/font pipeline.
-        var navbar = (Grid)window.FindControl<Button>("UpdateReminderButton")!.Parent!;
+        var navbar = (Grid)window.FindControl<Button>("UpdateReminderButton")!.Parent!.Parent!;
         ((Border)navbar.Parent!).Child = null;
         window.Content = navbar;
     }
