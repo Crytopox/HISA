@@ -1166,6 +1166,30 @@ public sealed class XmppWorkspaceTests
     }
 
     [Fact]
+    public void TrimToRecent_KeepsTheRecentWindowUnreadRowsAndTheLastFew()
+    {
+        var conversation = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        var since = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
+        XmppMessage Row(long id, DateTimeOffset stamp, bool unread = false) =>
+            new(conversation, conversation.Jid, "hi", stamp, false, false, false, unread, []) { LocalId = id };
+        long[] Ids(IReadOnlyList<XmppMessage> rows) => rows.Select(row => row.LocalId).ToArray();
+
+        var old = Enumerable.Range(1, 40).Select(id => Row(id, since.AddDays(-3).AddMinutes(id))).ToList();
+        var recent = Enumerable.Range(41, 5).Select(id => Row(id, since.AddHours(id))).ToList();
+
+        // Only old rows: the last 30 stay.
+        Assert.Equal(Enumerable.Range(11, 30).Select(id => (long)id), Ids(XmppWindow.TrimToRecent(old, since)));
+        // An unread old row pulls the window back to it.
+        var withUnread = old.Select(row => row.LocalId == 5 ? row with { Unread = true } : row).Concat(recent).ToList();
+        Assert.Equal(5, Ids(XmppWindow.TrimToRecent(withUnread, since))[0]);
+        // Old rows before the last 30 are dropped once recent rows exist.
+        Assert.Equal(16, Ids(XmppWindow.TrimToRecent(old.Concat(recent).ToList(), since))[0]);
+        // A short page is returned as is.
+        var shortPage = old.Take(10).ToList();
+        Assert.Same(shortPage, XmppWindow.TrimToRecent(shortPage, since));
+    }
+
+    [Fact]
     public void SameTranscript_DetectsUnreadOnlyChanges()
     {
         var conversation = new XmppConversation(XmppConversationKind.Direct, "ally@example.org");

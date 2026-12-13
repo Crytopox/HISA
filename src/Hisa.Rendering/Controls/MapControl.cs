@@ -1620,6 +1620,22 @@ public sealed partial class MapControl : Control
         property == AnsiblexLinksProperty ||
         property == AnsiblexCapitalSystemIdProperty;
 
+    /// <summary>
+    /// Frees the baked bitmaps and label caches while the map can't be seen (window minimized or hidden
+    /// to tray). Nothing else changes: everything is rebuilt on the next frame, as after a resize.
+    /// </summary>
+    public void ReleaseHiddenResources()
+    {
+        _universeIdleBakeTimer.Stop();
+        _universeWheelSettleTimer.Stop();
+        DisposeStaticLayer();
+        DisposeUniverseFrameLayer();
+        _mapTextCache.Clear();
+        _nodeLabelCache.Clear();
+        _nodeSecondaryLabelCache.Clear();
+        _regionLabelCache.Clear();
+    }
+
     private void DisposeStaticLayer()
     {
         _staticLayer?.Dispose();

@@ -490,9 +490,9 @@ public sealed partial class XmppClientService : BackgroundService
     }
 
     public Task<IReadOnlyList<XmppMessage>> ReadAsync(XmppConversation? conversation, bool pings, XmppMessage? before = null,
-        XmppMessage? from = null, int? limit = null) =>
+        XmppMessage? from = null, int? limit = null, DateTimeOffset? since = null) =>
         _history.ReadAsync(RequireAccount().Jid, conversation, pings, before?.Timestamp, beforeId: before?.LocalId ?? 0,
-            from: from, limit: limit);
+            from: from, limit: limit, since: since);
     public Task<IReadOnlyDictionary<XmppConversation, int>> CountsAsync() => _history.CountsAsync(RequireAccount().Jid);
     public Task<bool> HasEarlierAsync(XmppConversation? conversation, bool pings, XmppMessage before) =>
         _history.HasEarlierAsync(RequireAccount().Jid, pings || conversation is null
