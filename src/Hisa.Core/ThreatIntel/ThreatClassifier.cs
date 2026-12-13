@@ -47,6 +47,28 @@ public static class EveShipGroups
     public const int JumpFreighter = 902;
     public const int BlockadeRunner = 1202;
 
+    /// <summary>
+    /// Hull class for a fleet's composition line ("Logistics", "Cruisers", ...); null for pods and shuttles, which say
+    /// nothing about the fleet. Logistics, command and capital hulls get their own class: they matter most.
+    /// </summary>
+    public static string? ClassName(int? groupId) => groupId switch
+    {
+        null => "Unknown",
+        Capsule or Shuttle => null,
+        832 or 1527 => "Logistics",
+        CommandShip or 1534 or FlagCruiser => "Command",
+        Titan or Dreadnought or Carrier or Supercarrier or ForceAuxiliary or LancerDreadnought => "Capitals",
+        BlackOps => "Black Ops",
+        Frigate or AssaultFrigate or CovertOps or Interceptor or StealthBomber or 893 or 237 => "Frigates",
+        Destroyer or Interdictor or TacticalDestroyer => "Destroyers",
+        Cruiser or HeavyAssaultCruiser or ForceRecon or CombatRecon or StrategicCruiser or HeavyInterdictor => "Cruisers",
+        Battlecruiser or AttackBattlecruiser => "Battlecruisers",
+        27 or 900 => "Battleships",
+        _ when IsMiningShip(null, groupId) => "Mining",
+        Industrial or DeepSpaceTransport or Freighter or JumpFreighter or BlockadeRunner => "Industrials",
+        _ => "Other"
+    };
+
     /// <summary>Mining hulls by group: barges, exhumers, expedition frigates, Orca/Porpoise/Rorqual.</summary>
     public static readonly IReadOnlySet<int> MiningHulls = new HashSet<int>
     {

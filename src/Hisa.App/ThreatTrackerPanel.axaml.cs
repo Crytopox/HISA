@@ -20,20 +20,14 @@ public partial class ThreatTrackerPanel : UserControl
         UpdateDockButton();
         DataContextChanged += (_, _) =>
         {
-            if (_subscribed is not null) _subscribed.RowFocusRequested -= OnRowFocusRequested;
+            if (_subscribed is not null) _subscribed.EntryFocusRequested -= OnEntryFocusRequested;
             _subscribed = DataContext as ThreatTrackerViewModel;
-            if (_subscribed is not null) _subscribed.RowFocusRequested += OnRowFocusRequested;
+            if (_subscribed is not null) _subscribed.EntryFocusRequested += OnEntryFocusRequested;
         };
     }
 
-    private void OnRowFocusRequested(object? sender, ThreatTrackerRow row) =>
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => PilotList.ScrollIntoView(row));
-
-    private void OnMemberChipClicked(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ThreatMemberChip chip) _subscribed?.FocusPilot(chip.Name);
-        e.Handled = true;
-    }
+    private void OnEntryFocusRequested(object? sender, ThreatTrackerEntry entry) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => EntryList.ScrollIntoView(entry));
 
     /// <summary>Raised when the user asks to dock (true) or pop out (false).</summary>
     public event Action<bool>? DockRequested;
@@ -93,11 +87,6 @@ public partial class ThreatTrackerPanel : UserControl
         if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.RemoveFromWatchlist();
     }
 
-    private void OnRowWatchIgnoreClicked(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.IgnoreName();
-    }
-
     private void OnTrailClicked(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is ThreatTrackerRow row) row.ToggleTrail();
@@ -105,7 +94,7 @@ public partial class ThreatTrackerPanel : UserControl
 
     private void OnGroupHeaderPressed(object? sender, PointerPressedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if ((sender as Control)?.DataContext is ThreatTrackerEntry row && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             row.IsExpanded = !row.IsExpanded;
             e.Handled = true;
@@ -114,18 +103,13 @@ public partial class ThreatTrackerPanel : UserControl
 
     private void OnGroupShowSystemClicked(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.NavigateToSystem();
+        if ((sender as Control)?.DataContext is ThreatTrackerEntry row) row.NavigateToSystem();
         e.Handled = true;
     }
 
     private void OnGroupTrailClicked(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.ToggleTrail();
-    }
-
-    private void OnPreviousLostClicked(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow row) row.IsPreviousLostShown = !row.IsPreviousLostShown;
+        if ((sender as Control)?.DataContext is ThreatTrackerEntry row) row.ToggleTrail();
     }
 
     private void OnZkillClicked(object? sender, RoutedEventArgs e)
@@ -133,14 +117,14 @@ public partial class ThreatTrackerPanel : UserControl
         if ((sender as Control)?.DataContext is ThreatTrackerRow { CharacterId: { } id }) OpenZkill(id);
     }
 
-    /// <summary>Portrait click: the pilot's zKillboard (a solo group row opens its one pilot).</summary>
+    /// <summary>Portrait click: the pilot's zKillboard.</summary>
     private void OnPortraitPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var id = (sender as Control)?.DataContext switch
         {
             ThreatTrackerRow row => row.CharacterId,
-            ThreatTrackerGroupRow group => group.PilotRow?.CharacterId,
+            ThreatTrackerEntry group => group.PilotRow?.CharacterId,
             _ => null
         };
         if (id is not > 0) return;
@@ -150,7 +134,7 @@ public partial class ThreatTrackerPanel : UserControl
 
     private void OnGroupLeaderZkillClicked(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ThreatTrackerGroupRow { LeaderCharacterId: { } id }) OpenZkill(id);
+        if ((sender as Control)?.DataContext is ThreatTrackerEntry { LeaderCharacterId: { } id }) OpenZkill(id);
     }
 
     private static void OpenZkill(long characterId)

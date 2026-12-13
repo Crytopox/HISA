@@ -17,23 +17,28 @@ public enum ThreatTrackerMode
     Hidden = 2
 }
 
-/// <summary>State for the Threat Tracker panel. Lives on the UI thread; shared by the docked panel and its pop-out window.</summary>
+/// <summary>
+/// State for the Threat Tracker panel: one entry per threat. A pilot on their own is a pilot entry; pilots flying together
+/// are one fleet entry, with any part of the fleet away from it (a scout, stragglers, a squad nearby) listed right under it.
+/// Entries are kept by the tracker's unit keys and updated in place, so the list never blinks; when a pilot joins a fleet or
+/// leaves it, an open entry or a shown trail follows them. Lives on the UI thread; shared by the docked panel and its pop-out.
+/// </summary>
 public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
 {
     private readonly Dictionary<string, ThreatTrackerRow> _rowsByName = new(StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyList<TrackedHostile> _last = [];
+    private readonly Dictionary<string, ThreatTrackerEntry> _entriesByKey = new(StringComparer.Ordinal);
+    private IReadOnlyList<TrackedHostile> _hostiles = [];
+    private IReadOnlyList<HostileGroupView> _units = [];
     private IReadOnlyDictionary<long, int> _jumpsBySystemId = new Dictionary<long, int>();
     private int _minimumScore;
     private int _windowMinutes = 60;
     private int _maxJumps;
     private bool _alwaysOnTop = true;
-    private string _emptyText = "No hostiles reported yet.";
-    private bool _showGroups;
+    private bool _anyReported;
     private string? _trailFocusKey;
-    private readonly Dictionary<string, ThreatTrackerGroupRow> _groupsByKey = new(StringComparer.OrdinalIgnoreCase);
 
-    public ObservableCollection<ThreatTrackerRow> Rows { get; } = [];
-    public ObservableCollection<ThreatTrackerGroupRow> Groups { get; } = [];
+    /// <summary>The list: every threat once, detached parts of a fleet right under it.</summary>
+    public ObservableCollection<ThreatTrackerEntry> Entries { get; } = [];
     public Func<int, string?>? ShipNameResolver { get; set; }
 
     public static IReadOnlyList<int> WindowOptions { get; } = [5, 10, 15, 30, 60, 180, 720, 1440];
@@ -68,48 +73,33 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PreferencesChanged;
     public event EventHandler<long>? SystemNavigationRequested;
-    /// <summary>Raised when the pilot or group whose trail is drawn on the map changes.</summary>
+    /// <summary>Raised when the pilot or entry whose trail is drawn on the map changes.</summary>
     public event EventHandler? TrailFocusChanged;
-    /// <summary>Raised when a group row opens, so the owner can load long-term movement lazily.</summary>
-    public event EventHandler<ThreatTrackerGroupRow>? GroupExpanded;
+    /// <summary>Raised when a fleet entry opens, so the owner can load long-term movement lazily.</summary>
+    public event EventHandler<ThreatTrackerEntry>? GroupExpanded;
+    /// <summary>Raised when a pilot's details open, so the owner can load companions lazily.</summary>
+    public event EventHandler<ThreatTrackerRow>? RowExpanded;
+    /// <summary>Raised when an entry should be scrolled into view (a pilot asked for by name).</summary>
+    public event EventHandler<ThreatTrackerEntry>? EntryFocusRequested;
 
-    /// <summary>Pilots tab (false) or Groups tab (true).</summary>
-    public bool ShowGroups
-    {
-        get => _showGroups;
-        set
-        {
-            if (!Set(ref _showGroups, value)) return;
-            OnPropertyChanged(nameof(ShowPilots));
-            OnPropertyChanged(nameof(IsEmpty));
-            OnPropertyChanged(nameof(EmptyText));
-            OnPropertyChanged(nameof(Summary));
-            PreferencesChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    public bool ShowPilots
-    {
-        get => !_showGroups;
-        set => ShowGroups = !value;
-    }
-
-    /// <summary>"p:&lt;name&gt;" for a pilot, "g:&lt;key&gt;" for a group, or null when no trail is shown.</summary>
+    /// <summary>"p:&lt;name&gt;" for a pilot, the entry's unit key for a fleet or crew, or null when no trail is shown.</summary>
     public string? TrailFocusKey
     {
         get => _trailFocusKey;
         set
         {
             if (!Set(ref _trailFocusKey, value)) return;
-            foreach (var row in Rows) row.NotifyTrailChanged();
-            foreach (var group in Groups) group.NotifyTrailChanged();
+            foreach (var row in _rowsByName.Values) row.NotifyTrailChanged();
+            foreach (var entry in Entries) entry.NotifyTrailChanged();
             TrailFocusChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
     internal void ToggleTrail(string key) => TrailFocusKey = _trailFocusKey == key ? null : key;
-    internal void OnGroupExpanded(ThreatTrackerGroupRow row) => GroupExpanded?.Invoke(this, row);
+    internal void OnGroupExpanded(ThreatTrackerEntry entry) => GroupExpanded?.Invoke(this, entry);
+    internal void OnRowExpanded(ThreatTrackerRow row) => RowExpanded?.Invoke(this, row);
     internal void RequestNavigate(long systemId) => SystemNavigationRequested?.Invoke(this, systemId);
+    internal void RequestNavigate(ThreatTrackerRow row) => SystemNavigationRequested?.Invoke(this, row.LastSystemId);
 
     public int MinimumScore
     {
@@ -136,119 +126,56 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         set { if (Set(ref _alwaysOnTop, value)) PreferencesChanged?.Invoke(this, EventArgs.Empty); }
     }
 
-    public string EmptyText
+    public string EmptyText => _anyReported ? "No threats match the filters." : "No hostiles reported yet.";
+    public bool IsEmpty => Entries.Count == 0;
+
+    /// <summary>"Threats 7 (2 fleets, 5 solo)", plus detached parts of fleets when there are any.</summary>
+    public string Summary
     {
-        get => _showGroups
-            ? "No groups yet. Pilots become a group once they are reported together or share a killmail."
-            : _emptyText;
-        private set => Set(ref _emptyText, value);
+        get
+        {
+            if (Entries.Count == 0) return "No active threats";
+            var detached = Entries.Count(e => e.IsDetached);
+            var fleets = Entries.Count(e => e.IsGroup && !e.IsDetached);
+            var solo = Entries.Count(e => e.IsSolo && !e.IsDetached);
+            var parts = new List<string>
+            {
+                $"{fleets} fleet{(fleets == 1 ? "" : "s")}",
+                $"{solo} solo"
+            };
+            if (detached > 0) parts.Add($"{detached} detached");
+            return $"Threats {Entries.Count} ({string.Join(", ", parts)})";
+        }
     }
 
-    public bool IsEmpty => _showGroups ? Groups.Count == 0 : Rows.Count == 0;
-
-    public string PilotsTabText => Rows.Count == 0 ? "Pilots" : $"Pilots {Rows.Count}";
-    public string GroupsTabText => Groups.Count == 0 ? "Fleets" : $"Fleets {Groups.Count}";
-
-    /// <summary>Raised when a member chip asks to show a pilot, so the panel can scroll it into view.</summary>
-    public event EventHandler<ThreatTrackerRow>? RowFocusRequested;
-
-    /// <summary>Switches to the Pilots tab and opens that pilot's row.</summary>
+    /// <summary>Opens the entry holding this pilot, with the pilot's details open, and scrolls to it.</summary>
     public void FocusPilot(string name)
     {
-        var row = Rows.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (row is null) return;
-        ShowPilots = true;
+        if (!_rowsByName.TryGetValue(name, out var row)) return;
+        var entry = EntryOf(name);
+        if (entry is null) return;
         row.IsExpanded = true;
-        RowFocusRequested?.Invoke(this, row);
+        if (entry.IsGroup)
+        {
+            entry.IsExpanded = true;
+            entry.RefreshKeyPilots();
+        }
+
+        EntryFocusRequested?.Invoke(this, entry);
     }
 
-    /// <summary>Recency bucket used for the thin section headers in the time-sorted lists.</summary>
+    internal ThreatTrackerEntry? EntryOf(string pilotName) =>
+        Entries.FirstOrDefault(e => e.Group?.ActiveMembers.Any(m => string.Equals(m.Name, pilotName, StringComparison.OrdinalIgnoreCase)) == true);
+
+    /// <summary>Recency bucket used for the thin section headers in the time-sorted list.</summary>
     internal static string RecencySection(TimeSpan age) =>
         age < TimeSpan.FromMinutes(10) ? "NOW" : age < TimeSpan.FromHours(1) ? "LAST HOUR" : "EARLIER";
 
-    private static void AssignSections<T>(IReadOnlyList<T> ordered, Func<T, DateTime> lastSeen, Action<T, string> set, DateTime nowUtc)
-    {
-        string? previous = null;
-        foreach (var item in ordered)
-        {
-            var section = RecencySection(nowUtc - lastSeen(item));
-            set(item, section == previous ? string.Empty : section);
-            previous = section;
-        }
-    }
-
-    private void NotifyCounts()
-    {
-        OnPropertyChanged(nameof(IsEmpty));
-        OnPropertyChanged(nameof(Summary));
-        OnPropertyChanged(nameof(PilotsTabText));
-        OnPropertyChanged(nameof(GroupsTabText));
-    }
-
-    public string Summary => _showGroups
-        ? Groups.Count == 0 ? "No hostiles" : UnitSummary()
-        : Rows.Count == 0
-            ? "No active hostiles"
-            : $"{Rows.Count} hostile{(Rows.Count == 1 ? "" : "s")} · top {Rows.Max(r => r.Score)}";
-
-    private string UnitSummary()
-    {
-        var groups = Groups.Count(g => !g.IsSolo);
-        var solo = Groups.Count - groups;
-        var parts = new List<string>();
-        if (groups > 0) parts.Add($"{groups} group{(groups == 1 ? "" : "s")} · largest ~{Groups.Where(g => !g.IsSolo).Max(g => g.ActiveSize)}");
-        if (solo > 0) parts.Add($"{solo} solo");
-        return string.Join(" · ", parts);
-    }
-
     internal ThreatTrackerRow? PilotRow(string name) => _rowsByName.GetValueOrDefault(name);
 
-    /// <summary>Replaces the unit list (groups and solo pilots); keeps rows (and expansion state) stable by unit key.</summary>
-    public void UpdateGroups(IReadOnlyList<HostileGroupView> groups, IReadOnlyDictionary<long, int> jumpsBySystemId, DateTime nowUtc)
-    {
-        var visible = new List<ThreatTrackerGroupRow>();
-        foreach (var group in groups)
-        {
-            int? jumps = jumpsBySystemId.TryGetValue(group.LastSighting.SystemId, out var j) ? j : null;
-            if (!PassesDistance(group.LastSighting.SystemId, jumps)) continue;
-            if (group.MaxScore < _minimumScore) continue;
-            var unitKey = string.IsNullOrEmpty(group.UnitKey) ? $"g:{group.Key}" : group.UnitKey;
-            if (!_groupsByKey.TryGetValue(unitKey, out var row))
-            {
-                _groupsByKey[unitKey] = row = new ThreatTrackerGroupRow(this, unitKey);
-            }
-
-            row.Update(group, jumps, nowUtc);
-            visible.Add(row);
-        }
-
-        // Newest sighting first; ties (same minute) by threat.
-        visible = visible
-            .OrderByDescending(r => TruncateToMinute(r.Group!.LastSighting.TimestampUtc))
-            .ThenByDescending(r => r.Score)
-            .ToList();
-        AssignSections(visible, r => r.Group!.LastSighting.TimestampUtc, (r, s) => r.SectionTitle = s, nowUtc);
-
-        for (var i = Groups.Count - 1; i >= 0; i--)
-        {
-            if (!visible.Contains(Groups[i])) Groups.RemoveAt(i);
-        }
-
-        for (var i = 0; i < visible.Count; i++)
-        {
-            var current = Groups.IndexOf(visible[i]);
-            if (current < 0) Groups.Insert(i, visible[i]);
-            else if (current != i) Groups.Move(current, i);
-        }
-
-        var live = groups.Select(g => string.IsNullOrEmpty(g.UnitKey) ? $"g:{g.Key}" : g.UnitKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var stale in _groupsByKey.Keys.Where(k => !live.Contains(k)).ToList())
-        {
-            _groupsByKey.Remove(stale);
-        }
-
-        NotifyCounts();
-    }
+    /// <summary>Pilot rows on screen (solo entries, a fleet's key pilots), for portraits and tickers.</summary>
+    public IEnumerable<ThreatTrackerRow> VisiblePilotRows =>
+        Entries.SelectMany(e => e.IsSolo ? e.PilotRow is { } p ? [p] : [] : e.IsExpanded ? e.KeyPilots : []).Distinct();
 
     public void LoadPreferences(ThreatTrackerPreferences preferences)
     {
@@ -256,9 +183,7 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         _windowMinutes = Math.Clamp(preferences.WindowMinutes, 5, 1440);
         _maxJumps = Math.Clamp(preferences.MaxJumps, CurrentMapJumps, 50);
         _alwaysOnTop = preferences.AlwaysOnTop;
-        _showGroups = preferences.ShowGroups;
-        OnPropertyChanged(nameof(ShowGroups));
-        OnPropertyChanged(nameof(ShowPilots));
+        // preferences.ShowGroups (the old Pilots/Fleets tabs) is read and ignored: there is one list now.
         OnPropertyChanged(nameof(MinimumScore));
         OnPropertyChanged(nameof(WindowMinutes));
         OnPropertyChanged(nameof(MaxJumps));
@@ -270,80 +195,177 @@ public sealed class ThreatTrackerViewModel : INotifyPropertyChanged
         MinimumScore = _minimumScore,
         WindowMinutes = _windowMinutes,
         MaxJumps = _maxJumps,
-        AlwaysOnTop = _alwaysOnTop,
-        ShowGroups = _showGroups
+        AlwaysOnTop = _alwaysOnTop
     };
 
-    /// <summary>Replaces the list with the tracker's current view; keeps row objects (and expansion state) stable.</summary>
-    public void Update(IReadOnlyList<TrackedHostile> hostiles, IReadOnlyDictionary<long, int> jumpsBySystemId, DateTime nowUtc)
+    /// <summary>
+    /// Replaces the list with the tracker's current view: its units (fleets, crews, detached parts, solo pilots) and the
+    /// active pilots. A pilot not yet in any unit (the units are recomputed in the background) shows on their own at once.
+    /// </summary>
+    public void Update(IReadOnlyList<TrackedHostile> hostiles, IReadOnlyList<HostileGroupView>? units, IReadOnlyDictionary<long, int> jumpsBySystemId,
+        DateTime nowUtc)
     {
-        _last = hostiles;
+        _hostiles = hostiles;
+        _units = units ?? [];
         _jumpsBySystemId = jumpsBySystemId;
         Apply(nowUtc);
     }
 
+    /// <summary>Pilots only (no units yet): each shows on their own.</summary>
+    public void Update(IReadOnlyList<TrackedHostile> hostiles, IReadOnlyDictionary<long, int> jumpsBySystemId, DateTime nowUtc) =>
+        Update(hostiles, _units, jumpsBySystemId, nowUtc);
+
     public void RefreshAges(DateTime nowUtc)
     {
-        foreach (var row in Rows) row.RefreshAge(nowUtc);
-        foreach (var group in Groups) group.RefreshAge(nowUtc);
+        foreach (var row in _rowsByName.Values) row.RefreshAge(nowUtc);
+        foreach (var entry in Entries) entry.RefreshAge(nowUtc);
     }
-
-    internal void RequestNavigate(ThreatTrackerRow row) => SystemNavigationRequested?.Invoke(this, row.LastSystemId);
-
-    /// <summary>Raised when a row opens, so the owner can load companions lazily.</summary>
-    public event EventHandler<ThreatTrackerRow>? RowExpanded;
-
-    internal void OnRowExpanded(ThreatTrackerRow row) => RowExpanded?.Invoke(this, row);
 
     private void Reapply() => Apply(DateTime.UtcNow);
 
     private void Apply(DateTime nowUtc)
     {
-        var visible = new List<ThreatTrackerRow>();
-        foreach (var hostile in _last)
+        // Pilot rows: every active pilot, kept by name (their open state survives moving between entries).
+        var hostileByName = new Dictionary<string, TrackedHostile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hostile in _hostiles)
         {
-            int? jumps = _jumpsBySystemId.TryGetValue(hostile.LastSighting.SystemId, out var j) ? j : null;
-            var score = hostile.Profile?.Score ?? 0;
-            if (score < _minimumScore) continue;
-            if (!PassesDistance(hostile.LastSighting.SystemId, jumps)) continue;
+            hostileByName[hostile.Name] = hostile;
+            if (!_rowsByName.TryGetValue(hostile.Name, out var row)) _rowsByName[hostile.Name] = row = new ThreatTrackerRow(this, hostile.Name);
+            int? pilotJumps = _jumpsBySystemId.TryGetValue(hostile.LastSighting.SystemId, out var pj) ? pj : null;
+            row.Update(hostile, pilotJumps, nowUtc);
+        }
 
-            if (!_rowsByName.TryGetValue(hostile.Name, out var row))
+        foreach (var stale in _rowsByName.Keys.Where(k => !hostileByName.ContainsKey(k)).ToList()) _rowsByName.Remove(stale);
+
+        // Units: the tracker's, then a solo entry for any pilot it has not placed yet.
+        var units = _units.ToList();
+        var placed = units.SelectMany(u => u.ActiveMembers).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var hostile in _hostiles.Where(h => !placed.Contains(h.Name))) units.Add(SoloUnit(hostile));
+        // A solo unit is shown with the pilot's freshest state.
+        units = units.Select(u => u.IsSolo && u.ActiveMembers.Count == 1 && hostileByName.TryGetValue(u.ActiveMembers[0].Name, out var fresh)
+                                  && fresh.LastSighting.TimestampUtc > u.LastSighting.TimestampUtc
+            ? SoloUnit(fresh, u)
+            : u).ToList();
+
+        var passing = new Dictionary<string, (HostileGroupView Unit, int? Jumps)>(StringComparer.Ordinal);
+        foreach (var unit in units)
+        {
+            var key = KeyOf(unit);
+            int? jumps = _jumpsBySystemId.TryGetValue(unit.LastSighting.SystemId, out var j) ? j : null;
+            if (!PassesDistance(unit.LastSighting.SystemId, jumps) || unit.MaxScore < _minimumScore) continue;
+            passing.TryAdd(key, (unit, jumps));
+        }
+
+        // Before entries are replaced: what was open, and what the trail followed, by the pilots in it.
+        var previous = Entries.ToList();
+        var visible = new List<ThreatTrackerEntry>();
+        foreach (var (key, (unit, jumps)) in passing)
+        {
+            if (!_entriesByKey.TryGetValue(key, out var entry)) _entriesByKey[key] = entry = new ThreatTrackerEntry(this, key);
+            var parentName = unit.ParentKey is { } parent && passing.TryGetValue(parent, out var p) ? p.Unit.Name : null;
+            entry.Update(unit, jumps, nowUtc, parentName);
+            visible.Add(entry);
+        }
+
+        // Newest sighting first; ties (same minute) by threat. Detached parts go right under their fleet, nearest first.
+        var children = visible.Where(e => e.IsDetached).GroupBy(e => e.ParentKey!).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Group!.Detachment?.Jumps ?? 0).ToList());
+        var top = visible.Where(e => !e.IsDetached)
+            .OrderByDescending(e => TruncateToMinute(e.LastSeenUtc))
+            .ThenByDescending(e => e.Score)
+            .ThenBy(e => e.Key, StringComparer.Ordinal)
+            .ToList();
+        string? section = null;
+        var ordered = new List<ThreatTrackerEntry>();
+        foreach (var entry in top)
+        {
+            var s = RecencySection(nowUtc - entry.LastSeenUtc);
+            entry.SectionTitle = s == section ? string.Empty : s;
+            section = s;
+            ordered.Add(entry);
+            if (children.TryGetValue(entry.Key, out var under))
             {
-                _rowsByName[hostile.Name] = row = new ThreatTrackerRow(this, hostile.Name);
+                foreach (var child in under) child.SectionTitle = string.Empty;
+                ordered.AddRange(under);
+            }
+        }
+
+        // Carry-over: an entry that went away (absorbed into a fleet, or a fleet that broke up) hands its open state and
+        // its trail to the entry now holding most of its pilots.
+        foreach (var gone in previous.Where(p => !ordered.Contains(p)))
+        {
+            var wasOpen = gone.IsGroup && gone.IsExpanded;
+            var hadTrail = _trailFocusKey == gone.TrailKey && gone.IsGroup;
+            if (!wasOpen && !hadTrail) continue;
+            var names = gone.MemberNames;
+            var heir = ordered.Select(e => (Entry: e, Shared: e.MemberNames.Count(names.Contains)))
+                .Where(x => x.Shared > 0).OrderByDescending(x => x.Shared).Select(x => x.Entry).FirstOrDefault();
+            if (heir is null) continue;
+            if (wasOpen)
+            {
+                if (heir.IsGroup) heir.IsExpanded = true;
+                else if (heir.PilotRow is { } pilot) pilot.IsExpanded = true;
             }
 
-            row.Update(hostile, jumps, nowUtc);
-            visible.Add(row);
+            if (hadTrail) TrailFocusKey = heir.TrailKey;
         }
 
-        // Newest sighting first; ties (same minute) by threat.
-        visible = visible
-            .OrderByDescending(r => TruncateToMinute(r.LastSeenUtc))
-            .ThenByDescending(r => r.Score)
-            .ToList();
-        AssignSections(visible, r => r.LastSeenUtc, (r, s) => r.SectionTitle = s, nowUtc);
-
-        // Sync the observable collection in place to avoid resetting scroll/expansion.
-        for (var i = Rows.Count - 1; i >= 0; i--)
+        // A solo pilot's open details follow them into a fleet: the fleet opens with them among its key pilots.
+        foreach (var entry in ordered.Where(e => e.IsGroup && !e.IsExpanded && e.MemberNames.Any(n => _rowsByName.TryGetValue(n, out var r) && r.IsExpanded
+                     && previous.Any(p => p.IsSolo && p.PilotRow == r))))
         {
-            if (!visible.Contains(Rows[i])) Rows.RemoveAt(i);
+            entry.IsExpanded = true;
         }
 
-        for (var i = 0; i < visible.Count; i++)
+        foreach (var entry in ordered) entry.RefreshKeyPilots();
+
+        for (var i = Entries.Count - 1; i >= 0; i--)
         {
-            var current = Rows.IndexOf(visible[i]);
-            if (current < 0) Rows.Insert(i, visible[i]);
-            else if (current != i) Rows.Move(current, i);
+            if (!ordered.Contains(Entries[i])) Entries.RemoveAt(i);
         }
 
-        foreach (var stale in _rowsByName.Keys.Where(k => _last.All(h => !string.Equals(h.Name, k, StringComparison.OrdinalIgnoreCase))).ToList())
+        for (var i = 0; i < ordered.Count; i++)
         {
-            _rowsByName.Remove(stale);
+            var current = Entries.IndexOf(ordered[i]);
+            if (current < 0) Entries.Insert(i, ordered[i]);
+            else if (current != i) Entries.Move(current, i);
         }
 
-        EmptyText = _last.Count == 0 ? "No hostiles reported yet." : "No hostiles match the filters.";
-        NotifyCounts();
+        foreach (var stale in _entriesByKey.Keys.Where(k => !passing.ContainsKey(k)).ToList()) _entriesByKey.Remove(stale);
+
+        _anyReported = units.Count > 0;
+        OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(Summary));
     }
+
+    private static string KeyOf(HostileGroupView unit) => string.IsNullOrEmpty(unit.UnitKey)
+        ? unit.IsSolo && unit.ActiveMembers.Count > 0 ? $"p:{unit.ActiveMembers[0].Name}" : $"g:{unit.Key}"
+        : unit.UnitKey;
+
+    /// <summary>A pilot on their own, as the tracker would list them.</summary>
+    private static HostileGroupView SoloUnit(TrackedHostile hostile, HostileGroupView? from = null) => new()
+    {
+        Key = hostile.CharacterId ?? 0,
+        UnitKey = from?.UnitKey is { Length: > 0 } k ? k : $"p:{hostile.Name}",
+        IsSolo = true,
+        Name = hostile.Name,
+        ActiveMembers = [hostile],
+        ActiveSize = 1,
+        EstimatedSize = 1,
+        MaxScore = hostile.Profile?.Score ?? 0,
+        Level = hostile.Profile?.Level ?? ThreatLevel.Unknown,
+        Archetypes = hostile.Profile?.Archetypes ?? ThreatArchetype.None,
+        LastSighting = hostile.LastSighting,
+        Trail = from?.Trail ?? [],
+        Movement = from?.Movement ?? new(),
+        Session = from?.Session,
+        PreviousRoam = from?.PreviousRoam,
+        Camp = hostile.Camp,
+        ParentKey = from?.ParentKey,
+        Detachment = from?.Detachment,
+        ReleasedFrom = from?.ReleasedFrom,
+        FleetKey = from?.FleetKey
+    };
 
     private static DateTime TruncateToMinute(DateTime t) => new(t.Ticks - t.Ticks % TimeSpan.TicksPerMinute, t.Kind);
 
@@ -365,6 +387,7 @@ public sealed class ThreatTrackerPreferences
     public int WindowMinutes { get; set; } = 60;
     public int MaxJumps { get; set; }
     public bool AlwaysOnTop { get; set; } = true;
+    /// <summary>Old Pilots/Fleets tab choice; read from saved settings and ignored.</summary>
     public bool ShowGroups { get; set; }
 }
 
@@ -379,15 +402,6 @@ public sealed record ThreatTrackerFact(string Label, string Value);
 
 /// <summary>One hour bar of the activity chart.</summary>
 public sealed record ThreatActivityBar(double Height, IBrush Fill, string Tip);
-
-/// <summary>A group member chip: name, score, level colour. Clicking it shows the pilot.</summary>
-public sealed class ThreatMemberChip
-{
-    public required string Name { get; init; }
-    public required string ScoreText { get; init; }
-    public required IBrush Background { get; init; }
-    public bool IsTracked { get; init; }
-}
 
 public sealed class ThreatTrackerSighting
 {
@@ -446,16 +460,16 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         : string.Empty;
     public bool HasCynoSuspect => _hostile?.CynoSuspect is not null;
 
-    private string _sectionTitle = string.Empty;
+    private string _roleText = string.Empty;
 
-    /// <summary>Recency header shown above this row when it starts a new bucket ("NOW", "LAST HOUR", "EARLIER").</summary>
-    public string SectionTitle
+    /// <summary>Why the pilot is named on a fleet entry ("FC", "★ watchlist", "cyno?"); empty on their own.</summary>
+    public string RoleText
     {
-        get => _sectionTitle;
-        set { if (_sectionTitle != value) { _sectionTitle = value; Changed(); Changed(nameof(HasSection)); } }
+        get => _roleText;
+        set { if (_roleText != value) { _roleText = value; Changed(); Changed(nameof(HasRole)); } }
     }
 
-    public bool HasSection => _sectionTitle.Length > 0;
+    public bool HasRole => _roleText.Length > 0;
     public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();
     public string MoreTagsText => Tags.Count > 3 ? $"+{Tags.Count - 3}" : string.Empty;
     public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
@@ -482,7 +496,6 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public IBrush TrendBrush => _trend > 0 ? TrendUpBrush : TrendDownBrush;
 
     public void AddToWatchlist() => _owner.RequestWatchlist(this, ThreatWatchMode.Priority);
-    public void IgnoreName() => _owner.RequestWatchlist(this, ThreatWatchMode.Ignore);
     public void RemoveFromWatchlist() => _owner.RequestWatchlist(this, null);
     public string LastSystemName => _hostile?.LastSighting.SystemName ?? string.Empty;
     public int? Jumps { get; private set; }
@@ -722,17 +735,23 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-/// <summary>An inferred group of hostiles flying together.</summary>
-public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
+/// <summary>
+/// One threat in the list: a pilot on their own (shown with the pilot's full details), or a fleet or crew (shown by its
+/// numbers and ship composition, with only its few most relevant pilots by name). A part of a fleet away from its main body
+/// is its own entry, indented right under the fleet.
+/// </summary>
+public sealed class ThreatTrackerEntry : INotifyPropertyChanged
 {
+    private const int KeyPilotsShown = 6;
     private readonly ThreatTrackerViewModel _owner;
     private HostileGroupView? _group;
     private bool _isExpanded;
     private string _age = string.Empty;
     private string _membership = string.Empty;
     private string _stagingText = string.Empty;
+    private bool _parentShown;
 
-    public ThreatTrackerGroupRow(ThreatTrackerViewModel owner, string key)
+    public ThreatTrackerEntry(ThreatTrackerViewModel owner, string key)
     {
         _owner = owner;
         Key = key;
@@ -740,24 +759,42 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>"g:{groupKey}" for groups, "p:{name}" for a pilot on their own (the same key as their pilot trail).</summary>
+    /// <summary>The tracker's unit key: "p:{name}" for a pilot on their own, "g:{key}" for a crew, "f:..." for a fleet.</summary>
     public string Key { get; }
+    public HostileGroupView? Group => _group;
     public bool IsSolo => _group?.IsSolo == true;
     public bool IsGroup => !IsSolo;
+    /// <summary>The pilot's own row (solo entries).</summary>
+    public ThreatTrackerRow? PilotRow => IsSolo && _group is { ActiveMembers.Count: > 0 } g ? _owner.PilotRow(g.ActiveMembers[0].Name) : null;
+    public IReadOnlyList<string> MemberNames => _group?.ActiveMembers.Select(m => m.Name).ToList() ?? [];
+    public DateTime LastSeenUtc => IsSolo && PilotRow is { } p ? p.LastSeenUtc : _group?.LastSighting.TimestampUtc ?? DateTime.MinValue;
+
+    // Detached part of a fleet: indented under it, with what it is doing there.
+    public string? ParentKey => _group?.ParentKey;
+    /// <summary>A part of a fleet away from it, shown under that fleet (when the fleet itself is listed).</summary>
+    public bool IsDetached => _group?.ParentKey is not null && _parentShown;
+    public Avalonia.Thickness IndentMargin => IsDetached ? new Avalonia.Thickness(14, 0, 0, 0) : default;
+    public string DetachText { get; private set; } = string.Empty;
+    public string DetachTooltip { get; private set; } = string.Empty;
+    public bool HasDetachText => DetachText.Length > 0;
+
     public int ActiveSize => _group?.ActiveSize ?? 0;
     /// <summary>"3", or "~3?" when nothing has confirmed they're still together for a while.</summary>
     public string ActiveSizeText => _group is { TogetherConfidence: < 1 } ? $"~{ActiveSize}?" : ActiveSize.ToString(CultureInfo.InvariantCulture);
     public string SizeTooltip { get; private set; } = "Pilots in the group right now";
-    /// <summary>The pilot's own row, for a solo unit's portrait.</summary>
-    public ThreatTrackerRow? PilotRow => IsSolo && _group is { } g && g.ActiveMembers.Count > 0 ? _owner.PilotRow(g.ActiveMembers[0].Name) : null;
     public string ShipText { get; private set; } = string.Empty;
     public string RosterText { get; private set; } = string.Empty;
     public string RosterMailText { get; private set; } = string.Empty;
     public bool HasRoster => RosterText.Length > 0;
-    public IReadOnlyList<ThreatMemberChip> LostChips { get; private set; } = [];
-    public bool HasLost => LostChips.Count > 0;
-    public HostileGroupView? Group => _group;
-    /// <summary>The group's likely FC/leader (or top threat) with a character id, for the zKillboard button.</summary>
+    /// <summary>"~171 now (150-171) · 47 tracked · 3 detached".</summary>
+    public string SizeLineText { get; private set; } = string.Empty;
+    /// <summary>"Destroyers 140 · Battlecruisers 12 · Logistics 5".</summary>
+    public string CompositionText { get; private set; } = string.Empty;
+    public bool HasComposition => CompositionText.Length > 0;
+    /// <summary>The fleet's likely FC and why: "FC: Name (56%) · flies Monitors".</summary>
+    public string LeaderText { get; private set; } = string.Empty;
+    public bool HasLeader => LeaderText.Length > 0;
+    /// <summary>The group's likely FC/leader with a character id, for the zKillboard button.</summary>
     public long? LeaderCharacterId => IsGroup ? _group?.Leader?.Pilot.CharacterId : null;
     public bool HasLeaderLink => LeaderCharacterId is > 0;
     public string LeaderButtonText => _group?.Leader is { } leader ? $"zKill: {leader.Pilot.Name}" : "zKillboard";
@@ -765,47 +802,25 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
         ? $"Open {leader.Pilot.Name} on zKillboard. Likely FC ({leader.Likelihood:P0}): {(leader.Reasons.Count > 0 ? string.Join("; ", leader.Reasons.Take(3)) : leader.Describe())}"
         : "Open on zKillboard";
     public string Name => _group?.Name ?? string.Empty;
-    public int EstimatedSize => _group?.EstimatedSize ?? 0;
     public int Score => _group?.MaxScore ?? 0;
     public string ScoreText => _group is null || _group.Level == ThreatLevel.Unknown ? "…" : Score.ToString(CultureInfo.InvariantCulture);
     public IBrush ScoreBrush => new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown));
     public string SizeText => _group is null || _group.IsSolo ? string.Empty
         : _group.Roster is { Lost: > 0 } r ? $"· {r.Lost} lost" : string.Empty;
     public IReadOnlyList<string> MemberTagNotes => _group?.MemberTagNotes ?? [];
-    /// <summary>Usual members who are elsewhere now ("Name: seen alone in X 5m ago, too far from the group").</summary>
-    public IReadOnlyList<string> SplitOffNotes => _group?.SplitOff.Select(kv => $"{kv.Key}: {kv.Value}").ToList() ?? [];
-    public bool HasSplitOff => SplitOffNotes.Count > 0;
     public bool HasMemberTagNotes => MemberTagNotes.Count > 0;
-    public string CohesionText => _group is null ? string.Empty
-        : $"{_group.ActiveMembers.Count} tracked · cohesion {_group.Cohesion:0.#}";
     public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();
     public string MoreTagsText => Tags.Count > 3 ? $"+{Tags.Count - 3}" : string.Empty;
     public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
-    /// <summary>Usual companions not seen this roam (top 8).</summary>
-    public IReadOnlyList<ThreatMemberChip> MemberChips { get; private set; } = [];
-    public string MoreMembersText { get; private set; } = string.Empty;
-    public bool HasMemberChips => MemberChips.Count > 0;
-    /// <summary>Pilots seen with them in the current roam.</summary>
-    public IReadOnlyList<ThreatMemberChip> SessionChips { get; private set; } = [];
-    public bool HasSessionChips => SessionChips.Count > 0;
+
+    /// <summary>The few pilots worth naming: the FC, watchlisted pilots, a cyno or scout, capitals and Black Ops, the top threats,
+    /// and anyone whose details are open. Each opens to the pilot's full details.</summary>
+    public IReadOnlyList<ThreatTrackerRow> KeyPilots { get; private set; } = [];
+    public bool HasKeyPilots => KeyPilots.Count > 0;
+    /// <summary>"+41 more tracked" for the members not named.</summary>
+    public string MorePilotsText { get; private set; } = string.Empty;
     public string PreviousRoamText { get; private set; } = string.Empty;
     public bool HasPreviousRoam => PreviousRoamText.Length > 0;
-    public IReadOnlyList<ThreatMemberChip> PreviousLostChips { get; private set; } = [];
-    public bool HasPreviousLost => PreviousLostChips.Count > 0;
-    public string PreviousLostButtonText => IsPreviousLostShown ? "Hide lost" : $"Show {PreviousLostChips.Count} lost";
-    private bool _isPreviousLostShown;
-
-    public bool IsPreviousLostShown
-    {
-        get => _isPreviousLostShown;
-        set
-        {
-            if (_isPreviousLostShown == value) return;
-            _isPreviousLostShown = value;
-            Changed();
-            Changed(nameof(PreviousLostButtonText));
-        }
-    }
 
     public IReadOnlyList<ThreatTrackerSighting> EarlierSightings { get; private set; } = [];
     public bool HasEarlierSightings => EarlierSightings.Count > 0;
@@ -813,6 +828,7 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
 
     private string _sectionTitle = string.Empty;
 
+    /// <summary>Recency header shown above this entry when it starts a new bucket ("NOW", "LAST HOUR", "EARLIER").</summary>
     public string SectionTitle
     {
         get => _sectionTitle;
@@ -825,11 +841,11 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public int? Jumps { get; private set; }
     public string JumpsText => Jumps is { } j ? $"{j}j" : string.Empty;
     public string DoctrineText { get; private set; } = string.Empty;
-    public string MembersText { get; private set; } = string.Empty;
     public string MovementText => _group?.Movement.Describe() ?? string.Empty;
     public IReadOnlyList<ThreatTrackerTag> Tags { get; private set; } = [];
     public IReadOnlyList<ThreatTrackerSighting> Sightings { get; private set; } = [];
-    public string TrailKey => Key;
+    /// <summary>Same key as the pilot's own trail for a solo entry, the unit key for a fleet.</summary>
+    public string TrailKey => IsSolo && _group is { ActiveMembers.Count: > 0 } g ? $"p:{g.ActiveMembers[0].Name}" : Key;
     public string JumpTooltip => $"Show {LastSystemName} on the map{(Jumps is { } j ? $" · {j}j" : "")}";
     public bool IsTrailShown => _owner.TrailFocusKey == TrailKey;
     public string TrailButtonText => IsTrailShown ? "Hide trail" : "Show trail";
@@ -863,7 +879,11 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
             if (_isExpanded == value) return;
             _isExpanded = value;
             Changed();
-            if (value) _owner.OnGroupExpanded(this);
+            if (value)
+            {
+                RefreshKeyPilots();
+                _owner.OnGroupExpanded(this);
+            }
         }
     }
 
@@ -876,11 +896,32 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
         Changed(nameof(TrailButtonText));
     }
 
-    internal void Update(HostileGroupView group, int? jumps, DateTime nowUtc)
+    /// <param name="parentName">The fleet this part is detached from, when that fleet is listed too.</param>
+    internal void Update(HostileGroupView group, int? jumps, DateTime nowUtc, string? parentName)
     {
         _group = group;
+        _parentShown = parentName is not null;
         Jumps = jumps;
-        ShipText = group.IsSolo && group.LastSighting.ShipTypeId is { } ship ? _owner.ShipNameResolver?.Invoke(ship) ?? string.Empty : string.Empty;
+        string ShipName(int id) => _owner.ShipNameResolver?.Invoke(id) ?? $"#{id}";
+        ShipText = group.IsSolo
+            ? group.LastSighting.ShipTypeId is { } ship ? _owner.ShipNameResolver?.Invoke(ship) ?? string.Empty : string.Empty
+            : string.Join(", ", group.Doctrine.Take(2).Select(d => $"{ShipName(d.ShipTypeId)} ×{d.Count}"));
+
+        if (group.Detachment is { } detachment)
+        {
+            DetachText = $"↳ {detachment.Describe(parentName ?? "a fleet")}";
+            DetachTooltip = string.Join("; ", detachment.Reasons.DefaultIfEmpty("away from the fleet's main body"));
+        }
+        else if (group.ReleasedFrom is not null)
+        {
+            DetachText = "Linked to a fleet, but too far from it to count as part of it";
+            DetachTooltip = string.Empty;
+        }
+        else
+        {
+            DetachText = DetachTooltip = string.Empty;
+        }
+
         if (group.Roster is { } roster)
         {
             RosterText = $"known {roster.Known} · active {roster.Active}" + (roster.Lost > 0
@@ -889,19 +930,22 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
             RosterMailText = roster.LastMailUtc is { } mailAt
                 ? $"last kill {ThreatTrackerRow.FormatAge(nowUtc - mailAt)} ago: {roster.LastMailTotal} = {roster.LastMailKnown} known + {roster.LastMailNew} new"
                 : string.Empty;
-            LostChips = LostChipsFor(roster.Members, nowUtc);
         }
         else
         {
             RosterText = RosterMailText = string.Empty;
-            LostChips = [];
         }
 
+        var range = group.SizeRange is { Max: > 0 } r2 && r2.Min != r2.Max ? $" ({r2})" : string.Empty;
+        SizeLineText = group.IsSolo ? string.Empty
+            : $"~{group.ActiveSize} now{range} · {group.ActiveMembers.Count} tracked{(group.EstimatedSize > group.ActiveSize ? $" · up to {group.EstimatedSize} seen" : "")}";
+        CompositionText = string.Join(" · ", group.HullClasses.Take(6).Select(c => $"{c.Class} {c.Count}"));
+        LeaderText = !group.IsSolo && group.Leader is { } lead
+            ? $"FC: {lead.Pilot.Name} ({lead.Likelihood:P0}) · {(lead.Reasons.Count > 0 ? lead.Reasons[0] : lead.Describe())}"
+            : string.Empty;
         DoctrineText = group.Doctrine.Count == 0 ? "—"
-            : string.Join(", ", group.Doctrine.Select(d => $"{_owner.ShipNameResolver?.Invoke(d.ShipTypeId) ?? $"#{d.ShipTypeId}"} ×{d.Count}"));
-        var tracked = group.ActiveMembers.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        MembersText = string.Join(", ", group.ActiveMembers.Take(12).Select(m => m.Profile is { } p ? $"{m.Name} ({p.Score})" : m.Name)
-            .Concat(group.AllMembers.Where(m => !tracked.Contains(m.Name)).Take(6).Select(m => m.Name)));
+            : string.Join(", ", group.Doctrine.Take(8).Select(d => $"{ShipName(d.ShipTypeId)} ×{d.Count}"))
+              + (group.Doctrine.Count > 8 ? $" +{group.Doctrine.Count - 8} more types" : string.Empty);
         var tags = ThreatClassifier.Visible(group.Archetypes).Take(4)
             .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), Background = ThreatTrackerRow.TagBrushFor(a) })
             .ToList();
@@ -909,16 +953,6 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
             tags.Insert(0, new ThreatTrackerTag { Text = group.CapitalsNow == 1 ? "In capital" : $"{group.CapitalsNow} capitals", Background = ThreatTrackerRow.DangerTag });
         if (group.Camp is { } camp) tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", Background = ThreatTrackerRow.DangerTag });
         Tags = tags;
-        var inSession = group.SessionMembers.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        SessionChips = group.SessionMembers.Take(16).Select(TrackedChip).ToList();
-        var usual = group.ActiveMembers.Where(m => !inSession.Contains(m.Name)).Select(TrackedChip)
-            .Concat(group.AllMembers.Where(m => !tracked.Contains(m.Name)).Select(m => new ThreatMemberChip
-            {
-                Name = m.Name, ScoreText = "—", Background = new ImmutableSolidColorBrush(Color.Parse("#3A4658"))
-            }))
-            .ToList();
-        MemberChips = usual.Take(UsualShown).ToList();
-        MoreMembersText = usual.Count > UsualShown ? $"+{usual.Count - UsualShown} more" : string.Empty;
 
         if (group.PreviousRoam is { } previous)
         {
@@ -927,12 +961,10 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
             if (previous.Kills > 0) parts.Add($"{previous.Kills} kill{(previous.Kills == 1 ? "" : "s")}");
             if (previous.Lost > 0) parts.Add($"{previous.Lost} lost");
             PreviousRoamText = $"Earlier roam · {ThreatTrackerRow.FormatAge(nowUtc - previous.EndUtc)} ago{where}: {string.Join(", ", parts)}";
-            PreviousLostChips = LostChipsFor(previous.LostMembers, nowUtc);
         }
         else
         {
             PreviousRoamText = string.Empty;
-            PreviousLostChips = [];
         }
 
         SizeTooltip = group.TogetherConfidence < 1 && group.Session is { } s
@@ -941,42 +973,68 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
 
         // Current roam first; older sightings go under "earlier".
         var sessionStart = group.Session?.StartUtc ?? DateTime.MaxValue;
-        var recent = group.Trail.AsEnumerable().Reverse().Take(8).Select(s => (s.TimestampUtc, Row: new ThreatTrackerSighting
+        var recent = group.Trail.AsEnumerable().Reverse().Take(8).Select(t => (t.TimestampUtc, Row: new ThreatTrackerSighting
         {
-            Age = ThreatTrackerRow.FormatAge(nowUtc - s.TimestampUtc),
-            SystemName = s.SystemName,
-            Detail = s.Source == HostileSightingSource.Killmail
-                ? $"killmail, {s.ReportedCount} involved"
-                : s.ReportedCount > 1 ? $"intel, {s.ReportedCount} reported" : "intel"
+            Age = ThreatTrackerRow.FormatAge(nowUtc - t.TimestampUtc),
+            SystemName = t.SystemName,
+            Detail = t.Source == HostileSightingSource.Killmail
+                ? $"killmail, {t.ReportedCount} involved"
+                : t.ReportedCount > 1 ? $"intel, {t.ReportedCount} reported" : "intel"
         })).ToList();
-        Sightings = recent.Where(r => r.TimestampUtc >= sessionStart).Select(r => r.Row).ToList();
-        EarlierSightings = recent.Where(r => r.TimestampUtc < sessionStart).Select(r => r.Row).ToList();
-        Age = ThreatTrackerRow.FormatAge(nowUtc - group.LastSighting.TimestampUtc);
+        Sightings = recent.Where(x => x.TimestampUtc >= sessionStart).Select(x => x.Row).ToList();
+        EarlierSightings = recent.Where(x => x.TimestampUtc < sessionStart).Select(x => x.Row).ToList();
+        Age = ThreatTrackerRow.FormatAge(nowUtc - LastSeenUtc);
         Changed(string.Empty);
+    }
+
+    /// <summary>Picks the pilots named on a fleet entry (and marks why each is named). Cheap; only shown when open.</summary>
+    internal void RefreshKeyPilots()
+    {
+        if (_group is null || IsSolo)
+        {
+            if (KeyPilots.Count > 0) { KeyPilots = []; MorePilotsText = string.Empty; Changed(nameof(KeyPilots)); Changed(nameof(HasKeyPilots)); }
+            return;
+        }
+
+        var leaderId = _group.Leader?.Pilot.CharacterId;
+        var picked = new List<(ThreatTrackerRow Row, int Rank, string Role)>();
+        foreach (var member in _group.ActiveMembers)
+        {
+            if (_owner.PilotRow(member.Name) is not { } row) continue;
+            var (rank, role) = Relevance(member, leaderId);
+            if (row.IsExpanded) rank = Math.Max(rank, 1);
+            if (rank > 0) picked.Add((row, rank, role));
+        }
+
+        var expanded = picked.Where(p => p.Row.IsExpanded).ToList();
+        var shown = picked.OrderByDescending(p => p.Rank).ThenByDescending(p => p.Row.Score).Take(KeyPilotsShown)
+            .Concat(expanded).DistinctBy(p => p.Row).ToList();
+        foreach (var p in shown) p.Row.RoleText = p.Role;
+        KeyPilots = shown.Select(p => p.Row).ToList();
+        var others = _group.ActiveMembers.Count - KeyPilots.Count;
+        MorePilotsText = others > 0 ? $"+{others} more tracked pilot{(others == 1 ? "" : "s")}" : string.Empty;
+        Changed(nameof(KeyPilots));
+        Changed(nameof(HasKeyPilots));
+        Changed(nameof(MorePilotsText));
+    }
+
+    /// <summary>Why a member is worth naming, strongest first (0: not on their own).</summary>
+    private static (int Rank, string Role) Relevance(TrackedHostile m, long? leaderId)
+    {
+        if (leaderId is { } id && m.CharacterId == id) return (100, "FC");
+        if (m.Watch is { Mode: ThreatWatchMode.Priority } w) return (90, w.Label.Length > 0 ? $"★ {w.Label}" : "★ watchlist");
+        if (m.CynoSuspect is not null) return (80, "cyno?");
+        if (m.InCapital) return (70, "capital");
+        if (m.Profile is { } p && (p.Archetypes & ThreatArchetype.BlackOps) != 0) return (60, "Black Ops");
+        if (m.LastSighting.KillmailRole is { Length: > 0 } role && role != "final blow" && role != "top damage") return (50, role);
+        if (m.Profile is { Score: >= 70 } high) return (40, $"threat {high.Score}");
+        return (0, string.Empty);
     }
 
     internal void RefreshAge(DateTime nowUtc)
     {
-        if (_group is not null) Age = ThreatTrackerRow.FormatAge(nowUtc - _group.LastSighting.TimestampUtc);
+        if (_group is not null) Age = ThreatTrackerRow.FormatAge(nowUtc - LastSeenUtc);
     }
-
-    private const int UsualShown = 8;
-
-    private static ThreatMemberChip TrackedChip(TrackedHostile m) => new()
-    {
-        Name = m.Name,
-        ScoreText = m.Profile is { } p ? p.Score.ToString(CultureInfo.InvariantCulture) : "…",
-        Background = new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(m.Profile?.Level ?? ThreatLevel.Unknown)),
-        IsTracked = true
-    };
-
-    private static List<ThreatMemberChip> LostChipsFor(IEnumerable<RosterMember> members, DateTime nowUtc) =>
-        members.Where(m => m.Status == RosterStatus.Lost).Take(12).Select(m => new ThreatMemberChip
-        {
-            Name = m.Name ?? $"#{m.CharacterId}",
-            ScoreText = m.DiedAtUtc is { } died ? $"{(m.DiedInPod ? "podded" : "died")} {ThreatTrackerRow.FormatAge(nowUtc - died)}" : "lost",
-            Background = new ImmutableSolidColorBrush(Color.Parse("#5A2430"))
-        }).ToList();
 
     private void Changed([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

@@ -75,6 +75,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     // Each unit's leader pick from the last pass (kept unless a clearly better one turns up) and this pass's.
     private Dictionary<string, long> _leaderByUnit = [];
     private Dictionary<string, long> _nextLeaderByUnit = [];
+    // Each fleet's main-body system from the last pass (it only moves for a clearly bigger part), and this pass's.
+    private Dictionary<string, long> _mainSystemByFleet = [];
+    private Dictionary<string, long> _nextMainSystemByFleet = [];
     // Last run's merged fleets: each member's fleet (members and roster pilots), for presence on the next run.
     private Dictionary<long, HashSet<long>> _fleetMatesByCharacter = [];
     private readonly object _fleetGate = new();
@@ -1291,7 +1294,9 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var link = LinkFleets(units, evidenceByUnit, recentParticipants, byId, now);
         var unitByKey = units.GroupBy(u => u.UnitKey).ToDictionary(g => g.Key, g => g.First());
         var fleetViews = new List<HostileGroupView>();
+        var fleetMates = new Dictionary<long, HashSet<long>>();
         var mergedAway = new HashSet<string>();
+        _nextMainSystemByFleet = [];
         foreach (var fleet in link.Fleets)
         {
             var children = fleet.UnitKeys.Where(unitByKey.ContainsKey).Select(k => unitByKey[k]).ToList();
@@ -1305,25 +1310,46 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
                 continue;
             }
 
-            var fleetView = BuildFleetView(fleet, children, evidenceByUnit, recentParticipants, lastIntelById, now);
+            // The fleet shows as its main body; parts away from it (scouts, stragglers, a squad holding a system nearby)
+            // show as entries of their own under it, and parts too far off to be with it on their own.
+            var detach = DetachFleet(fleet, children, evidenceByUnit, now);
+            var mainKeys = detach.Main.ToHashSet(StringComparer.Ordinal);
+            var mainChildren = children.Where(c => mainKeys.Contains(c.UnitKey)).ToList();
+            if (mainChildren.Count == 0) mainChildren = children.ToList();
+            var fleetView = BuildFleetView(fleet, mainChildren, evidenceByUnit, recentParticipants, lastIntelById, now);
             fleetViews.Add(fleetView);
             foreach (var child in children) mergedAway.Add(child.UnitKey);
-            foreach (var id in fleetView.ActiveMembers.Select(m => m.CharacterId).OfType<long>()) keyByCharacter[id] = fleetView.Key;
+            foreach (var squad in detach.Detached)
+            {
+                var squadChildren = children.Where(c => squad.UnitKeys.Contains(c.UnitKey)).ToList();
+                var squadView = squadChildren.Count == 1 ? squadChildren[0]
+                    : BuildFleetView(fleet with { Key = $"{fleet.Key}/d:{squad.UnitKeys[0]}", UnitKeys = squad.UnitKeys },
+                        squadChildren, evidenceByUnit, recentParticipants, lastIntelById, now);
+                squadView.FleetKey = fleet.Key;
+                squadView.ParentKey = fleetView.UnitKey;
+                squadView.Detachment = squad.Detachment;
+                fleetViews.Add(squadView);
+            }
+
+            foreach (var key in detach.Released)
+            {
+                var released = unitByKey[key];
+                released.ReleasedFrom = fleetView.UnitKey;
+                fleetViews.Add(released);
+            }
+
+            // Fleet-wide facts (friendly fire, rosters) still count every linked part, wherever it is.
+            var mates = children.SelectMany(c => c.ActiveMembers).Select(m => m.CharacterId).OfType<long>()
+                .Concat(fleetView.Roster?.Members.Where(m => m.Status != RosterStatus.Gone).Select(m => m.CharacterId) ?? [])
+                .ToHashSet();
+            foreach (var id in children.SelectMany(c => c.ActiveMembers).Select(m => m.CharacterId).OfType<long>()) keyByCharacter[id] = fleetView.Key;
+            foreach (var id in mates) fleetMates[id] = mates;
             if (fleetView.Roster is { } fleetRoster)
                 foreach (var m in fleetRoster.Members.Where(m => m.Status != RosterStatus.Gone)) rosterIds.Add(m.CharacterId);
         }
 
-        var fleetMates = new Dictionary<long, HashSet<long>>();
-        foreach (var fleetView in fleetViews)
-        {
-            var mates = fleetView.ActiveMembers.Select(m => m.CharacterId).OfType<long>()
-                .Concat(fleetView.Roster?.Members.Where(m => m.Status != RosterStatus.Gone).Select(m => m.CharacterId) ?? [])
-                .ToHashSet();
-            foreach (var id in mates) fleetMates[id] = mates;
-        }
-
-        views = views.Where(v => !mergedAway.Contains(v.UnitKey)).Concat(fleetViews).ToList();
         units = units.Where(u => !mergedAway.Contains(u.UnitKey)).Concat(fleetViews).ToList();
+        views = units.Where(u => !u.IsSolo).ToList();
 
         // Hot-drop anchors for cyno-alt spotting: dropper groups, and dropper pilots flying outside any group.
         var anchors = new List<HotDropAnchor>();
@@ -1365,6 +1391,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         }
 
         _leaderByUnit = _nextLeaderByUnit;
+        _mainSystemByFleet = _nextMainSystemByFleet;
 
         Volatile.Write(ref _groups, views.OrderByDescending(v => v.MaxScore).ThenByDescending(v => v.LastSighting.TimestampUtc).ToList());
         Volatile.Write(ref _units, units.OrderByDescending(v => v.MaxScore).ThenByDescending(v => v.LastSighting.TimestampUtc).ToList());
@@ -1456,6 +1483,23 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     /// One view for a fleet of several units: the union of their members, evidence and killmails, with the roster, roam,
     /// trail, doctrine and leader built once over that union (so nothing is counted twice), named after its oldest crew.
     /// </summary>
+    /// <summary>Where the fleet's main body is and which of its parts are away from it (see <see cref="FleetDetachment"/>).</summary>
+    private DetachResult DetachFleet(LinkedFleet fleet, IReadOnlyList<HostileGroupView> children,
+        IReadOnlyDictionary<string, IReadOnlyList<HostileSighting>> evidenceByUnit, DateTime now)
+    {
+        var names = children.SelectMany(c => c.ActiveMembers).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var crewKeys = children.Where(c => !c.IsSolo).Select(c => c.Key).ToHashSet();
+        var parts = children.Select(c => new DetachPart(c.UnitKey, c.ActiveMembers, c.LastSighting,
+            evidenceByUnit.TryGetValue(c.UnitKey, out var ev) ? ev : c.ActiveMembers.SelectMany(m => m.RecentSightings).ToList(),
+            FlewWithFleet: !c.IsSolo)).ToList();
+        bool IsFleetCyno(TrackedHostile m) => m.CynoSuspect is { } s
+            && ((s.LinkedGroupKey is { } gk && crewKeys.Contains(gk)) || names.Contains(s.LinkedTo));
+        var result = FleetDetachment.Split(parts, _mainSystemByFleet.TryGetValue(fleet.Key, out var previous) ? previous : null,
+            PresenceDistance, _ships is null ? null : t => _ships.GroupOf(t), IsFleetCyno, now);
+        _nextMainSystemByFleet[fleet.Key] = result.MainSystemId;
+        return result;
+    }
+
     private HostileGroupView BuildFleetView(LinkedFleet fleet, IReadOnlyList<HostileGroupView> children,
         IReadOnlyDictionary<string, IReadOnlyList<HostileSighting>> evidenceByUnit, List<KillmailParticipant> participants,
         IReadOnlyDictionary<long, DateTime> lastIntelById, DateTime now)
@@ -1717,6 +1761,10 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             DominantCorporationId = Mode(group.Members.Select(m => (long?)m.CorporationId)),
             DominantAllianceId = Mode(group.Members.Select(m => m.AllianceId)),
             Doctrine = doctrine,
+            HullClasses = doctrine
+                .Select(d => (Class: EveShipGroups.ClassName(_ships?.GroupOf(d.ShipTypeId)), d.Count))
+                .Where(d => d.Class is not null)
+                .GroupBy(d => d.Class!).Select(g => (g.Key, g.Sum(d => d.Count))).OrderByDescending(g => g.Item2).ToList(),
             MaxScore = groupScore,
             Level = scored.Count == 0 ? ThreatLevel.Unknown : ThreatScoreCalculator.LevelFor(groupScore),
             Archetypes = archetypes,

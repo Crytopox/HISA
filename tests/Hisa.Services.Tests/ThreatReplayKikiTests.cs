@@ -84,6 +84,33 @@ public sealed class ThreatReplayKikiTests(ITestOutputHelper output) : IDisposabl
     }
 
     [Fact]
+    public async Task KikiFleet_StaysOneEntryAllEvening()
+    {
+        FleetLinkState? state = null;
+        var keys = new List<string>();
+        for (var at = ThreatReplayFixture.ParseUtc("2026-12-12T21:36:00Z"); at <= ThreatReplayFixture.ParseUtc("2026-12-12T22:20:00Z"); at = at.AddMinutes(1))
+        {
+            using var fixture = new ThreatReplayFixture { FileName = FixtureFile }.Read(at.ToString("O"));
+            var tracker = await fixture.ReplayAsync(state);
+            state = tracker.FleetState;
+            var kiki = fixture.Participants.Where(p => p.AllianceId == KikiAlliance).Select(p => p.CharacterId).ToHashSet();
+            int KikiIn(HostileGroupView u) => u.ActiveMembers.Count(m => m.CharacterId is { } id && kiki.Contains(id));
+            var kikiUnits = tracker.GetUnits().Where(u => KikiIn(u) > 0).ToList();
+            var fleet = kikiUnits.MaxBy(KikiIn)!;
+            var tracked = kikiUnits.Sum(KikiIn);
+            var detached = kikiUnits.Where(u => u.ParentKey == fleet.UnitKey).ToList();
+            var apart = kikiUnits.Where(u => u != fleet && u.ParentKey is null).ToList();
+            output.WriteLine($"{at:HH:mm} {fleet.UnitKey} {fleet.Name}: {KikiIn(fleet)}/{tracked} tracked Kiki, size {fleet.ActiveSize}, "
+                             + $"{detached.Count} detached [{string.Join("; ", detached.Select(d => d.Detachment!.Describe(fleet.Name)))}], "
+                             + $"{apart.Count} apart [{string.Join("; ", apart.Select(u => $"{u.Name}{(u.ReleasedFrom is null ? "" : " (released)")}"))}]");
+            keys.Add(fleet.UnitKey);
+            Assert.True(KikiIn(fleet) + detached.Sum(KikiIn) >= tracked * 0.9, $"{at:HH:mm}: the fleet and its parts hold {KikiIn(fleet) + detached.Sum(KikiIn)} of {tracked}");
+        }
+
+        Assert.Single(keys.Distinct());
+    }
+
+    [Fact]
     public async Task KikiFleet_IsNamedAfterItsLikelyFc_AndTheNameSettles()
     {
         FleetLinkState? state = null;
