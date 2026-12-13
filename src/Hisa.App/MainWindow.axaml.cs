@@ -225,6 +225,7 @@ public partial class MainWindow : Window
         _boundVm = vm;
         _services = services;
         StartRenderStatsLog();
+        StartServerStatus(services);
         _updateService = updateService;
         _killmailAppService = killmailAppService;
         _lastKnownViewMode = vm.SelectedViewMode;

@@ -52,6 +52,13 @@ public static class ServiceCollectionExtensions
             ApplyCommonHeaders(sp, client);
         });
 
+        services.AddHttpClient(EveServerStatusClient.ClientName, (sp, client) =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+            ApplyCommonHeaders(sp, client);
+        });
+        services.AddSingleton<IEveServerStatusClient, EveServerStatusClient>();
+
         return services;
     }
 
