@@ -176,8 +176,8 @@ public partial class XmppWindow
         var tail = new XmppMessage[messages.Count - overlap];
         for (var k = 0; k < tail.Length; k++) tail[k] = messages[overlap + k];
         // While following the latest page, the window slides; keep the rendered rows but rebuild
-        // once it has grown well past a page so the document stays bounded.
-        if (latestPage && old.Count + tail.Length > PageSize * 2) return false;
+        // once it has grown half a page past a page so the document (copied on every append) stays small.
+        if (latestPage && old.Count + tail.Length > PageSize + PageSize / 2) return false;
 
         var merged = new XmppMessage[old.Count + tail.Length];
         for (var k = 0; k < old.Count; k++) merged[k] = old[k];
@@ -536,11 +536,24 @@ public partial class XmppWindow
 
     private void JumpToLatest(object? sender, RoutedEventArgs args)
     {
+        CollapseLoadedHistory(_active);
         _active.Follow = true;
         _active.NewMessages = false;
         NewMessagesButton.IsVisible = false;
         if (_active.Messages.Count > 0) TranscriptScroll.ScrollToEnd();
         Invalidate();
+    }
+
+    /// <summary>
+    /// Returning to the latest messages (jump to latest, or opening a tab at its latest) drops history that
+    /// "Earlier messages" loaded, so the next refresh goes back to the recent window. Scrolling down alone
+    /// keeps it, so a short transcript doesn't lose what was just loaded.
+    /// </summary>
+    private static void CollapseLoadedHistory(ConversationTab tab)
+    {
+        if (tab.Conversation is null || !tab.HistoryExpanded) return;
+        tab.HistoryExpanded = false;
+        tab.LoadedCount = 0;
     }
 
     internal async Task ClearLocalHistoryAsync(bool confirm = true)

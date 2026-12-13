@@ -1118,6 +1118,7 @@ public partial class MainWindow : Window
         if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
         {
             (DataContext as MainWindowViewModel)?.SetMainWindowShown(IsVisible && WindowState != WindowState.Minimized);
+            UpdateHiddenMemoryTrim();
         }
     }
 
