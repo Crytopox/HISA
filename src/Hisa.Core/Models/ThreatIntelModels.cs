@@ -391,6 +391,14 @@ public sealed class HostileGroupView
     /// <summary>Other alliances fighting on the same side ("fighting alongside"); never merged.</summary>
     public IReadOnlyList<Hisa.Core.ThreatIntel.FleetAlliedHint> AlliedHints { get; set; } = [];
     public bool IsMergedFleet => MergedFrom.Count > 0;
+    /// <summary>Set on a part of a fleet away from its main body (scout, straggler, squad): the fleet entry's unit key.</summary>
+    public string? ParentKey { get; set; }
+    /// <summary>Why this part shows apart from its fleet (see <see cref="Hisa.Core.ThreatIntel.FleetDetachment"/>).</summary>
+    public Hisa.Core.ThreatIntel.Detachment? Detachment { get; set; }
+    /// <summary>Linked to a fleet but too far from it, with too little evidence, to count as part of it.</summary>
+    public string? ReleasedFrom { get; set; }
+    /// <summary>The ships in <see cref="Doctrine"/> by hull class, largest first ("Destroyers 140").</summary>
+    public IReadOnlyList<(string Class, int Count)> HullClasses { get; init; } = [];
 }
 
 /// <summary>A size known to lie between two bounds.</summary>

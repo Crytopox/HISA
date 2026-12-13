@@ -7,6 +7,8 @@ public sealed record FleetLinkOptions
 
     /// <summary>Only units seen this recently take part.</summary>
     public TimeSpan ActiveWindow { get; init; } = TimeSpan.FromMinutes(45);
+    /// <summary>A unit quiet for longer than <see cref="ActiveWindow"/> stays in its fleet this long, while the fleet is active.</summary>
+    public TimeSpan QuietMemory { get; init; } = TimeSpan.FromHours(2);
     /// <summary>Evidence loses half its weight every this long.</summary>
     public TimeSpan HalfLife { get; init; } = TimeSpan.FromMinutes(20);
 
@@ -388,6 +390,27 @@ public static class FleetLinker
                 possible,
                 [],
                 fleetJoined));
+        }
+
+        // A unit that has gone quiet stays in its fleet while the fleet is still about and nothing has shown it anywhere else:
+        // nobody reports every pilot of a 150-man fleet, and silence is no sign they left.
+        var activeMembers = active.SelectMany(u => u.Members).ToHashSet();
+        var fleetIndex = fleets.Select((f, i) => (f.Key, i)).Where(x => fleets[x.i].UnitKeys.Count > 1).ToDictionary(x => x.Key, x => x.i);
+        foreach (var quiet in units.Where(u => u.LastSeenUtc < since && nowUtc - u.LastSeenUtc <= o.QuietMemory && !byKey.ContainsKey(u.Key))
+                     .OrderBy(u => u.Key, StringComparer.Ordinal))
+        {
+            if (previous.FleetKeyByUnit.GetValueOrDefault(quiet.Key) is not { } fk || !fleetIndex.TryGetValue(fk, out var index)) continue;
+            if (quiet.Members.Any(activeMembers.Contains)) continue;
+            byKey[quiet.Key] = quiet;
+            var fleet = fleets[index];
+            var stayedSince = previous.JoinedUtc.GetValueOrDefault(quiet.Key, nowUtc);
+            fleets[index] = fleet with
+            {
+                UnitKeys = fleet.UnitKeys.Append(quiet.Key).ToList(),
+                JoinedUtc = new Dictionary<string, DateTime>(fleet.JoinedUtc) { [quiet.Key] = stayedSince }
+            };
+            keyByUnit[quiet.Key] = fk;
+            joined[quiet.Key] = stayedSince;
         }
 
         // "Fighting alongside": other alliances on the same side of a fleet's mails.

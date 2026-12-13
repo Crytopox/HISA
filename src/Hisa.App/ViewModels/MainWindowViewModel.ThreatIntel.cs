@@ -47,6 +47,8 @@ public sealed partial class MainWindowViewModel
     private readonly List<WeakReference<IntelOverlayHostileCard>> _threatChipCards = [];
     private readonly List<WeakReference<IntelOverlayCard>> _threatHeaderCards = [];
     private readonly Dictionary<string, DateTime> _pendingThreatAlerts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>One alert per tracker entry: decides when an entry alerts again.</summary>
+    private readonly EntryAlertGate _threatAlertGate = new();
 
     /// <summary>Trail of the pilot or group focused in the Threat Tracker, oldest first.</summary>
     public IReadOnlyList<ThreatTrailPoint>? ThreatTrailForView => _threatTrail;
@@ -173,7 +175,12 @@ public sealed partial class MainWindowViewModel
             QueueThreatTrackerRefresh();
         };
         ThreatTracker.RowExpanded += async (_, row) => await LoadThreatRowCompanionsAsync(row);
-        ThreatTracker.GroupExpanded += async (_, group) => await LoadThreatGroupStagingAsync(group);
+        ThreatTracker.GroupExpanded += async (_, group) =>
+        {
+            // Key pilots are only shown once the fleet is open: their portraits load then.
+            foreach (var row in group.KeyPilots) _ = EnsureThreatRowImagesAsync(row);
+            await LoadThreatGroupStagingAsync(group);
+        };
         ThreatTracker.TrailFocusChanged += (_, _) => RebuildThreatTrailForView();
         ThreatTracker.WatchlistEditorRequested += (_, _) => ThreatWatchlistEditorRequested?.Invoke(this, EventArgs.Empty);
         ThreatTracker.WatchlistRequested += async (_, request) =>
@@ -229,8 +236,7 @@ public sealed partial class MainWindowViewModel
         var now = DateTime.UtcNow;
         if (!_threatIntelEnabled)
         {
-            ThreatTracker.Update([], new Dictionary<long, int>(), now);
-            ThreatTracker.UpdateGroups([], new Dictionary<long, int>(), now);
+            ThreatTracker.Update([], [], new Dictionary<long, int>(), now);
             ThreatTracker.TrailFocusKey = null;
             RebuildIntelThreatForView();
             RebuildThreatTrailForView();
@@ -243,18 +249,17 @@ public sealed partial class MainWindowViewModel
             var hostiles = _hostileTracker.GetActiveHostiles(TimeSpan.FromMinutes(ThreatTracker.WindowMinutes)) ?? [];
             var jumps = ComputeJumpsFromCharacters();
             ThreatTracker.CurrentMapFilter = BuildCurrentMapFilter();
-            ThreatTracker.Update(hostiles, jumps, now);
-            foreach (var row in ThreatTracker.Rows)
+            var window = TimeSpan.FromMinutes(ThreatTracker.WindowMinutes);
+            var units = (_hostileTracker.GetUnits() ?? []).Where(g => now - g.LastSighting.TimestampUtc <= window).ToList();
+            ThreatTracker.Update(hostiles, units, jumps, now);
+            foreach (var row in ThreatTracker.VisiblePilotRows)
             {
                 _ = EnsureThreatRowImagesAsync(row);
             }
 
-            var window = TimeSpan.FromMinutes(ThreatTracker.WindowMinutes);
-            var groups = (_hostileTracker.GetUnits() ?? []).Where(g => now - g.LastSighting.TimestampUtc <= window).ToList();
-            ThreatTracker.UpdateGroups(groups, jumps, now);
-            foreach (var group in ThreatTracker.Groups)
+            foreach (var entry in ThreatTracker.Entries.Where(e => e.IsGroup))
             {
-                _ = EnsureThreatGroupMembershipAsync(group);
+                _ = EnsureThreatGroupMembershipAsync(entry);
             }
         }
 
@@ -298,8 +303,7 @@ public sealed partial class MainWindowViewModel
                 sightings = hostile.RecentSightings.OrderBy(s => s.TimestampUtc).ToList();
                 label = hostile.Name;
             }
-            else if (key.StartsWith("g:", StringComparison.Ordinal) && long.TryParse(key[2..], out var groupKey) &&
-                     (_hostileTracker.GetGroups() ?? []).FirstOrDefault(g => g.Key == groupKey) is { } group)
+            else if ((_hostileTracker.GetUnits() ?? []).FirstOrDefault(u => u.UnitKey == key) is { } group)
             {
                 sightings = group.Trail;
                 label = group.Name;
@@ -475,35 +479,34 @@ public sealed partial class MainWindowViewModel
     {
         if (!_threatIntelEnabled) return;
         // Mark the system on the map now rather than on the next 30 s tick (killmail sightings have no chat report).
-        QueueThreatTrackerRefresh();
-        if (hostile.Profile is null && hostile.Watch is null)
+        // The alert waits for that refresh, which groups the pilots sighted together into their tracker entry.
+        lock (_pendingThreatAlerts)
         {
-            // Score-based rules need the profile: retry for a few minutes once it lands.
-            lock (_pendingThreatAlerts)
-            {
-                _pendingThreatAlerts[hostile.Name] = DateTime.UtcNow;
-            }
-
-            return;
+            _pendingThreatAlerts[hostile.Name] = DateTime.UtcNow;
         }
 
-        RaiseThreatSightingAlert(hostile);
+        QueueThreatTrackerRefresh();
     }
 
+    /// <summary>
+    /// Alerts on the pilots sighted since the last refresh, once per tracker entry: a pilot on their own alerts for
+    /// themselves, a fleet alerts once for all its pilots. A pilot whose profile hasn't loaded yet (and who isn't on the
+    /// watchlist) waits a few minutes for it, since score rules need it.
+    /// </summary>
     private void FlushPendingThreatAlerts()
     {
         if (_hostileTracker is null) return;
         var ready = new List<TrackedHostile>();
+        var now = DateTime.UtcNow;
         lock (_pendingThreatAlerts)
         {
-            var now = DateTime.UtcNow;
             foreach (var (name, seenUtc) in _pendingThreatAlerts.ToList())
             {
                 if (now - seenUtc > PendingThreatAlertWindow)
                 {
                     _pendingThreatAlerts.Remove(name);
                 }
-                else if (_hostileTracker.GetHostile(name) is { Profile: not null } hostile)
+                else if (_hostileTracker.GetHostile(name) is { } hostile && (hostile.Profile is not null || hostile.Watch is not null))
                 {
                     _pendingThreatAlerts.Remove(name);
                     ready.Add(hostile);
@@ -511,55 +514,96 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        foreach (var hostile in ready) RaiseThreatSightingAlert(hostile);
+        if (ready.Count == 0) return;
+        var unitByPilot = new Dictionary<string, HostileGroupView>(StringComparer.OrdinalIgnoreCase);
+        foreach (var unit in _hostileTracker.GetUnits() ?? [])
+        {
+            foreach (var member in unit.ActiveMembers) unitByPilot.TryAdd(member.Name, unit);
+        }
+
+        var watchlist = _threatWatchlist?.Entries ?? [];
+        int WatchRank(ThreatWatchEntry entry)
+        {
+            for (var i = 0; i < watchlist.Count; i++)
+            {
+                if (string.Equals(watchlist[i].Name, entry.Name, StringComparison.OrdinalIgnoreCase) && watchlist[i].Kind == entry.Kind) return i;
+            }
+
+            return int.MaxValue;
+        }
+
+        foreach (var alert in _threatAlertGate.Decide(ready, name => unitByPilot.GetValueOrDefault(name), WatchRank, now))
+        {
+            RaiseThreatEntryAlert(alert, unitByPilot.GetValueOrDefault(alert.Pilot.Name));
+        }
     }
 
-    private void RaiseThreatSightingAlert(TrackedHostile hostile)
+    private void RaiseThreatEntryAlert(EntryAlert alert, HostileGroupView? unit)
     {
-        var last = hostile.LastSighting;
-        var watch = hostile.Watch is { Mode: ThreatWatchMode.Priority } w ? w : null;
+        var pilot = alert.Pilot;
+        var last = pilot.LastSighting;
+        var watch = alert.Watch;
+        var group = unit is { IsSolo: false } && alert.Size > 1 ? unit : null;
         var parts = new List<string>();
-        if (watch is { IsCorporation: true } corp) parts.Add($"[{corp.Ticker ?? corp.Name}] corp on watchlist{(corp.Label.Length > 0 ? $" ({corp.Label})" : string.Empty)}");
-        if (last.ReportedCount > 1) parts.Add($"with ~{last.ReportedCount} pilots");
-        if (last.Source == HostileSightingSource.Killmail) parts.Add(last.IsVictim ? "died on a killmail" : "on a killmail");
-        if (last.ShipTypeId is { } ship && _intelFeed.GetShipTypeName(ship) is { Length: > 0 } shipName) parts.Add(shipName);
-        if (hostile.CynoSuspect is { } suspect) parts.Add($"possible cyno for {suspect.LinkedTo}");
-        if (hostile.Profile is { } profile)
+        if (watch is not null)
         {
-            var tags = string.Join(", ", ThreatClassifier.Visible(profile.Archetypes).Take(2).Select(ThreatClassifier.Describe));
-            if (tags.Length > 0) parts.Add(tags);
+            parts.Add(watch.IsCorporation
+                ? $"[{watch.Ticker ?? watch.Name}] corp on watchlist{(watch.Label.Length > 0 ? $" ({watch.Label})" : string.Empty)}"
+                : $"{pilot.Name} on watchlist{(watch.Label.Length > 0 ? $" ({watch.Label})" : string.Empty)}");
+        }
+
+        switch (alert.Reason)
+        {
+            case EntryAlertReason.Grew:
+                parts.Add($"grew to ~{alert.Size} pilots");
+                break;
+            case EntryAlertReason.LevelUp:
+                parts.Add($"now {alert.Level.ToString().ToLowerInvariant()} threat");
+                break;
+        }
+
+        if (group is not null)
+        {
+            if (alert.Reason != EntryAlertReason.Grew) parts.Add($"~{alert.Size} pilots");
+            var comp = string.Join(", ", group.Doctrine.Take(2)
+                .Select(d => _intelFeed.GetShipTypeName(d.ShipTypeId) is { Length: > 0 } n ? $"{n} ×{d.Count}" : null)
+                .OfType<string>());
+            if (comp.Length > 0) parts.Add(comp);
+            if (group.Detachment is { } detachment) parts.Add(detachment.Role.ToString().ToLowerInvariant() + " of a fleet");
+        }
+        else
+        {
+            if (alert.Size > 1 && alert.Reason != EntryAlertReason.Grew) parts.Add($"with ~{alert.Size} pilots");
+            if (last.Source == HostileSightingSource.Killmail) parts.Add(last.IsVictim ? "died on a killmail" : "on a killmail");
+            if (last.ShipTypeId is { } ship && _intelFeed.GetShipTypeName(ship) is { Length: > 0 } shipName) parts.Add(shipName);
+            if (pilot.CynoSuspect is { } suspect) parts.Add($"possible cyno for {suspect.LinkedTo}");
+            if (pilot.Profile is { } profile)
+            {
+                var tags = string.Join(", ", ThreatClassifier.Visible(profile.Archetypes).Take(2).Select(ThreatClassifier.Describe));
+                if (tags.Length > 0) parts.Add(tags);
+            }
         }
 
         var summary = parts.Count == 0 ? $"Seen in {last.SystemName}" : string.Join(" · ", parts);
-        var score = hostile.Profile?.Score ?? 0;
-        var characterKey = hostile.CharacterId?.ToString() ?? hostile.Name;
-        // Watchlist hits alert per pilot; score hits alert once per intel report, however many pilots it names.
-        if (watch is not null)
-        {
-            EvaluateAlertRules(BuildThreatAlertEvent(AlertEventType.ThreatSighting, $"threat:{characterKey}:{last.ReportKey}"));
-        }
-
-        if (score > 0)
-        {
-            EvaluateAlertRules(BuildThreatAlertEvent(AlertEventType.ThreatScore, $"threat-score:{last.ReportKey}"));
-        }
-
-        AlertSourceEvent BuildThreatAlertEvent(AlertEventType eventType, string dedupeKey) => new()
+        // One event per alert: the watchlist rule when it's about a watchlist match, the score rules otherwise.
+        var eventType = watch is not null ? AlertEventType.ThreatSighting : AlertEventType.ThreatScore;
+        if (eventType == AlertEventType.ThreatScore && alert.Score <= 0) return;
+        EvaluateAlertRules(new AlertSourceEvent
         {
             EventType = eventType,
             TimestampUtc = last.TimestampUtc,
             SolarSystemId = last.SystemId,
             RegionId = ResolveRegionId(last.SystemId),
-            DedupeKey = dedupeKey,
+            DedupeKey = $"threat-entry:{alert.Key}:{alert.Sequence}",
             Summary = summary,
             SystemName = last.SystemName,
-            ThreatPilotName = hostile.Name,
-            ThreatCharacterId = hostile.CharacterId,
-            ThreatScore = score,
-            ThreatLevel = hostile.Profile?.Level ?? ThreatLevel.Unknown,
+            ThreatPilotName = group?.Name ?? pilot.Name,
+            ThreatCharacterId = pilot.CharacterId,
+            ThreatScore = alert.Score,
+            ThreatLevel = alert.Level,
             ThreatWatchlisted = watch is not null,
             ThreatLabel = watch?.Label
-        };
+        });
     }
 
     /// <summary>
@@ -660,7 +704,7 @@ public sealed partial class MainWindowViewModel
                         threatOnlyCounts[systemId] = names = new(StringComparer.OrdinalIgnoreCase);
                     names.Add(hostile.Name);
                 }
-                var group = hostile.GroupKey is { } key && groups.TryGetValue(key, out var g) && g.LastSighting.SystemId == systemId ? g : null;
+                var group = groups.TryGetValue(hostile.Name, out var g) && g.LastSighting.SystemId == systemId ? g : null;
                 var useGroup = group is not null && group.MaxScore > profile.Score;
                 var score = useGroup ? group!.MaxScore : profile.Score;
                 var level = useGroup ? group!.Level : profile.Level;
@@ -733,7 +777,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private int _hostileTrackerVersion;
-    private (int Version, TimeSpan Window, DateTime AtUtc, IReadOnlyList<TrackedHostile> Hostiles, Dictionary<long, HostileGroupView> Groups)? _threatOverlayInputs;
+    private (int Version, TimeSpan Window, DateTime AtUtc, IReadOnlyList<TrackedHostile> Hostiles, Dictionary<string, HostileGroupView> Groups)? _threatOverlayInputs;
     /// <summary>Scores and ages move on even without news: re-read at least this often.</summary>
     private static readonly TimeSpan ThreatOverlayInputsLifetime = TimeSpan.FromSeconds(30);
 
@@ -741,7 +785,7 @@ public sealed partial class MainWindowViewModel
     /// The tracker's active hostiles (fully scored) and groups. Building them is the expensive part of the threat
     /// overlay, so the last answer is reused until the tracker reports a change.
     /// </summary>
-    private (IReadOnlyList<TrackedHostile> Hostiles, Dictionary<long, HostileGroupView> Groups) ThreatOverlayInputs(TimeSpan window)
+    private (IReadOnlyList<TrackedHostile> Hostiles, Dictionary<string, HostileGroupView> Groups) ThreatOverlayInputs(TimeSpan window)
     {
         var version = Volatile.Read(ref _hostileTrackerVersion);
         var now = DateTime.UtcNow;
@@ -751,7 +795,11 @@ public sealed partial class MainWindowViewModel
             return (cached.Hostiles, cached.Groups);
         }
 
-        var groups = (_hostileTracker!.GetGroups() ?? []).ToDictionary(g => g.Key);
+        // Each pilot's entry in the tracker (a fleet, a detached part of one, or a crew), by pilot name.
+        var groups = new Dictionary<string, HostileGroupView>(StringComparer.OrdinalIgnoreCase);
+        foreach (var unit in (_hostileTracker!.GetUnits() ?? []).Where(u => !u.IsSolo))
+            foreach (var member in unit.ActiveMembers)
+                groups.TryAdd(member.Name, unit);
         var hostiles = _hostileTracker.GetActiveHostiles(window) ?? [];
         _threatOverlayInputs = (version, window, now, hostiles, groups);
         return (hostiles, groups);
@@ -883,7 +931,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task LoadThreatGroupStagingAsync(ThreatTrackerGroupRow row)
+    private async Task LoadThreatGroupStagingAsync(ThreatTrackerEntry row)
     {
         if (_hostileTracker is null || row.Group is not { } group) return;
         try
@@ -902,7 +950,7 @@ public sealed partial class MainWindowViewModel
             ? string.Empty
             : string.Join(", ", movement.FrequentSystems.Select(f => $"{f.SystemName} ({f.Days} days)"));
 
-    private async Task EnsureThreatGroupMembershipAsync(ThreatTrackerGroupRow row)
+    private async Task EnsureThreatGroupMembershipAsync(ThreatTrackerEntry row)
     {
         try
         {

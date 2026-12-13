@@ -35,22 +35,22 @@ public sealed class ThreatTrackerTests
         var jumps = new Dictionary<long, int> { [1] = 2, [2] = 9 };
         vm.Update([Hostile("Near", 80, 1, reported: 4), Hostile("Far", 40, 2), Hostile("Unknown", null, 3)], jumps, DateTime.UtcNow);
 
-        Assert.Equal(["Near", "Far", "Unknown"], vm.Rows.Select(r => r.Name));
-        var near = vm.Rows[0];
+        Assert.Equal(["Near", "Far", "Unknown"], vm.Entries.Select(e => e.Name));
+        var near = vm.Entries[0].PilotRow!;
         Assert.Equal("80", near.ScoreText);
         Assert.Equal("2j", near.JumpsText);
         Assert.Equal("+3", near.GroupText);
         Assert.Equal("Show S1 on the map · 2j", near.JumpTooltip);
         Assert.Contains(near.Tags, t => t.Text == "Hot dropper");
-        Assert.Equal("…", vm.Rows[2].ScoreText);
+        Assert.Equal("…", vm.Entries[2].PilotRow!.ScoreText);
 
         vm.MinimumScore = 50;
-        Assert.Equal(["Near"], vm.Rows.Select(r => r.Name));
+        Assert.Equal(["Near"], vm.Entries.Select(e => e.Name));
 
         vm.MinimumScore = 0;
         vm.MaxJumps = 5;
-        Assert.Equal(["Near"], vm.Rows.Select(r => r.Name));
-        Assert.Same(near, vm.Rows[0]);
+        Assert.Equal(["Near"], vm.Entries.Select(e => e.Name));
+        Assert.Same(near, vm.Entries[0].PilotRow);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class ThreatTrackerTests
         vm.Update([Hostile("OldHigh", 90, 1, minutesAgo: 30), Hostile("NewLow", 20, 1), Hostile("NewHigh", 60, 1)],
             new Dictionary<long, int>(), DateTime.UtcNow);
 
-        Assert.Equal(["NewHigh", "NewLow", "OldHigh"], vm.Rows.Select(r => r.Name));
+        Assert.Equal(["NewHigh", "NewLow", "OldHigh"], vm.Entries.Select(e => e.Name));
     }
 
     [Fact]
@@ -72,12 +72,12 @@ public sealed class ThreatTrackerTests
         vm.CurrentMapFilter = id => id == 1;
         vm.MaxJumps = ThreatTrackerViewModel.CurrentMapJumps;
         vm.Update(hostiles, new Dictionary<long, int>(), DateTime.UtcNow);
-        Assert.Equal(["Inside"], vm.Rows.Select(r => r.Name));
+        Assert.Equal(["Inside"], vm.Entries.Select(e => e.Name));
 
         // Universe mode passes no filter: everything matches.
         vm.CurrentMapFilter = null;
         vm.Update(hostiles, new Dictionary<long, int>(), DateTime.UtcNow);
-        Assert.Equal(2, vm.Rows.Count);
+        Assert.Equal(2, vm.Entries.Count);
     }
 
     [Fact]
@@ -105,12 +105,12 @@ public sealed class ThreatTrackerTests
         var now = DateTime.UtcNow;
         vm.Update([Hostile("Pilot", 40, 1)], new Dictionary<long, int>(), now);
         vm.Update([Hostile("Pilot", 44, 1)], new Dictionary<long, int>(), now);
-        Assert.Equal(string.Empty, vm.Rows[0].TrendText);
+        Assert.Equal(string.Empty, vm.Entries[0].PilotRow!.TrendText);
 
         vm.Update([Hostile("Pilot", 60, 1)], new Dictionary<long, int>(), now);
-        Assert.Equal(" ▲", vm.Rows[0].TrendText);
-        vm.Rows[0].RefreshAge(now + ThreatTrackerRow.TrendDisplayTime);
-        Assert.Equal(string.Empty, vm.Rows[0].TrendText);
+        Assert.Equal(" ▲", vm.Entries[0].PilotRow!.TrendText);
+        vm.Entries[0].PilotRow!.RefreshAge(now + ThreatTrackerRow.TrendDisplayTime);
+        Assert.Equal(string.Empty, vm.Entries[0].PilotRow!.TrendText);
 
         var km = new HostileSighting
         {
@@ -118,7 +118,7 @@ public sealed class ThreatTrackerTests
             ReportKey = "km:1", ReportedCount = 30, KillmailRole = "final blow"
         };
         vm.Update([new TrackedHostile { Name = "Closer", LastSighting = km, RecentSightings = [km] }], new Dictionary<long, int>(), now);
-        var closer = vm.Rows.Single(r => r.Name == "Closer");
+        var closer = vm.Entries.Single(e => e.Name == "Closer").PilotRow!;
         Assert.DoesNotContain(closer.Sightings, s => s.Detail.Contains("final blow", StringComparison.Ordinal));
     }
 
@@ -134,7 +134,7 @@ public sealed class ThreatTrackerTests
         vm.Update([new TrackedHostile { Name = hostile.Name, Profile = profile, LastSighting = hostile.LastSighting,
             RecentSightings = hostile.RecentSightings, InCapital = true }], new Dictionary<long, int>(), DateTime.UtcNow);
 
-        Assert.Equal(["In capital", "Explorer"], vm.Rows[0].Tags.Select(t => t.Text));
+        Assert.Equal(["In capital", "Explorer"], vm.Entries[0].PilotRow!.Tags.Select(t => t.Text));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class ThreatTrackerTests
             ],
             LastMailTotal = 3, LastMailKnown = 2, LastMailUtc = now.AddMinutes(-2), KillmailCount = 2
         };
-        vm.UpdateGroups(
+        vm.Update([a, b, solo],
         [
             new HostileGroupView { Key = 1, UnitKey = "g:1", Name = "Alpha +1", ActiveMembers = [a, b], ActiveSize = 2, MaxScore = 60,
                 Level = ThreatLevel.High, LastSighting = a.LastSighting, Roster = roster },
@@ -163,13 +163,13 @@ public sealed class ThreatTrackerTests
                 MaxScore = 30, Level = ThreatLevel.Medium, LastSighting = solo.LastSighting }
         ], new Dictionary<long, int>(), now);
 
-        Assert.Equal("Fleets 2", vm.GroupsTabText);
-        var group = vm.Groups.Single(g => g.IsGroup);
+        Assert.Equal("Threats 2 (1 fleet, 1 solo)", vm.Summary);
+        var group = vm.Entries.Single(g => g.IsGroup);
         Assert.Equal("· 1 lost", group.SizeText);
         Assert.Contains("known 3 · active 2 · lost 1", group.RosterText, StringComparison.Ordinal);
         Assert.Contains("3 = 2 known + 1 new", group.RosterMailText, StringComparison.Ordinal);
-        Assert.Equal("Charlie", Assert.Single(group.LostChips).Name);
-        var loner = vm.Groups.Single(g => g.IsSolo);
+        var loner = vm.Entries.Single(g => g.IsSolo);
+        Assert.Same(loner.PilotRow, vm.PilotRow("Lone"));
         Assert.Equal("p:Lone", loner.TrailKey);
         Assert.Equal(string.Empty, loner.SizeText);
     }
@@ -186,7 +186,7 @@ public sealed class ThreatTrackerTests
             Name = "Bravo", SystemId = 2, SystemName = "Thera", TimestampUtc = now.AddMinutes(-150),
             Source = HostileSightingSource.Killmail, ReportKey = "k", ReportedCount = 40
         };
-        vm.UpdateGroups(
+        vm.Update([a, b],
         [
             new HostileGroupView
             {
@@ -201,27 +201,125 @@ public sealed class ThreatTrackerTests
             }
         ], new Dictionary<long, int>(), now);
 
-        var group = vm.Groups.Single();
+        var group = vm.Entries.Single();
         Assert.Equal("~3?", group.ActiveSizeText);
         Assert.StartsWith("Last seen together 1h", group.SizeTooltip, StringComparison.Ordinal);
-        Assert.Equal(["Alpha"], group.SessionChips.Select(c => c.Name));
-        Assert.Equal(["Bravo"], group.MemberChips.Select(c => c.Name));
         Assert.Equal("Earlier roam · 2h ago in Thera: ~40 pilots, 12 kills, 1 lost", group.PreviousRoamText);
-        Assert.Equal("Show 1 lost", group.PreviousLostButtonText);
         Assert.Equal(string.Empty, group.SizeText);
         Assert.Single(group.Sightings);
         Assert.Equal("Thera", Assert.Single(group.EarlierSightings).SystemName);
     }
 
     [Fact]
-    public void Rows_GetRecencySectionHeadersOnlyOnTheFirstRowOfEachBucket()
+    public void Entries_GetRecencySectionHeadersOnlyOnTheFirstOfEachBucket()
     {
         var vm = new ThreatTrackerViewModel();
         vm.Update([Hostile("A", 50, 1), Hostile("B", 40, 1, minutesAgo: 3), Hostile("C", 40, 1, minutesAgo: 30), Hostile("D", 40, 1, minutesAgo: 90)],
             new Dictionary<long, int>(), DateTime.UtcNow);
 
-        Assert.Equal(["NOW", "", "LAST HOUR", "EARLIER"], vm.Rows.Select(r => r.SectionTitle));
-        Assert.Equal("Pilots 4", vm.PilotsTabText);
+        Assert.Equal(["NOW", "", "LAST HOUR", "EARLIER"], vm.Entries.Select(e => e.SectionTitle));
+        Assert.Equal("Threats 4 (0 fleets, 4 solo)", vm.Summary);
+    }
+
+    private static HostileGroupView Fleet(string key, params TrackedHostile[] members) => new()
+    {
+        Key = 1, UnitKey = key, Name = $"{members[0].Name} +{members.Length - 1}", ActiveMembers = members, ActiveSize = members.Length,
+        MaxScore = members.Max(m => m.Profile?.Score ?? 0), Level = ThreatLevel.High, LastSighting = members[0].LastSighting
+    };
+
+    private static HostileGroupView Solo(TrackedHostile pilot) => new()
+    {
+        Key = 2, UnitKey = $"p:{pilot.Name}", IsSolo = true, Name = pilot.Name, ActiveMembers = [pilot], ActiveSize = 1,
+        MaxScore = pilot.Profile?.Score ?? 0, Level = ThreatLevel.Medium, LastSighting = pilot.LastSighting
+    };
+
+    [Fact]
+    public void APilotJoiningAFleet_LeavesTheList_AndTheFleetOpensWithThemInIt()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow;
+        var (a, b, scout) = (Hostile("Alpha", 60, 1), Hostile("Bravo", 40, 1), Hostile("Scout", 30, 2));
+        vm.Update([a, b, scout], [Fleet("f:1", a, b), Solo(scout)], new Dictionary<long, int>(), now);
+        var scoutRow = vm.Entries.Single(e => e.IsSolo).PilotRow!;
+        scoutRow.IsExpanded = true;
+        vm.TrailFocusKey = "p:Scout";
+
+        vm.Update([a, b, scout], [Fleet("f:1", a, b, scout)], new Dictionary<long, int>(), now);
+
+        var fleet = Assert.Single(vm.Entries);
+        Assert.True(fleet.IsExpanded);
+        Assert.Contains(scoutRow, fleet.KeyPilots);
+        Assert.Equal("Threats 1 (1 fleet, 0 solo)", vm.Summary);
+        Assert.Equal("p:Scout", vm.TrailFocusKey);
+
+        // The fleet breaks up: its trail follows the pilots, and the open pilot is open on their own again.
+        vm.TrailFocusKey = "f:1";
+        vm.Update([a, b, scout], [Fleet("g:9", a, b), Solo(scout)], new Dictionary<long, int>(), now);
+        Assert.Equal("g:9", vm.TrailFocusKey);
+        Assert.True(vm.Entries.Single(e => e.IsSolo).PilotRow!.IsExpanded);
+    }
+
+    [Fact]
+    public void ADetachedScout_IsListedRightUnderItsFleet_WithWhatItIsDoing()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow;
+        var (a, b, scout, other) = (Hostile("Alpha", 60, 1), Hostile("Bravo", 40, 1), Hostile("Scout", 30, 3), Hostile("Other", 70, 5, minutesAgo: 1));
+        var scoutUnit = Solo(scout);
+        scoutUnit.ParentKey = "f:1";
+        scoutUnit.Detachment = new Hisa.Core.ThreatIntel.Detachment(Hisa.Core.ThreatIntel.DetachRole.Scout, 3, "S3", 2, 0.8,
+            [Hisa.Core.ThreatIntel.FleetDetachment.AheadReason]);
+
+        vm.Update([a, b, scout, other], [scoutUnit, Solo(other), Fleet("f:1", a, b)], new Dictionary<long, int>(), now);
+
+        Assert.Equal(["Alpha +1", "Scout", "Other"], vm.Entries.Select(e => e.Name));
+        var entry = vm.Entries[1];
+        Assert.True(entry.IsDetached);
+        Assert.Equal(14, entry.IndentMargin.Left);
+        Assert.Equal("↳ Scout for Alpha +1, 2j ahead (80%)", entry.DetachText);
+        Assert.Equal("Threats 3 (1 fleet, 1 solo, 1 detached)", vm.Summary);
+
+        // Its fleet filtered out: it stands on its own.
+        vm.MinimumScore = 65;
+        Assert.Equal(["Other"], vm.Entries.Select(e => e.Name));
+    }
+
+    [Fact]
+    public void AFleet_ShowsItsNumbersAndComposition_AndOnlyItsKeyPilotsByName()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow;
+        var members = Enumerable.Range(0, 12).Select(i => Hostile($"P{i}", 20 + i, 1)).ToList();
+        var fc = members[3];
+        var watched = new TrackedHostile
+        {
+            Name = "Watched", CharacterId = 77, LastSighting = members[0].LastSighting, RecentSightings = members[0].RecentSightings,
+            Watch = new ThreatWatchEntry { Name = "Watched", Label = "dropper" }
+        };
+        members.Add(watched);
+        var fleet = new HostileGroupView
+        {
+            Key = 1, UnitKey = "f:1", Name = "P3 +12", ActiveMembers = members, ActiveSize = 40, EstimatedSize = 45, MaxScore = 31,
+            Level = ThreatLevel.Medium, LastSighting = fc.LastSighting, SizeRange = new SizeRange(30, 45),
+            HullClasses = [("Destroyers", 30), ("Logistics", 5)], Doctrine = [(49710, 30), (11978, 5)],
+            Leader = new Hisa.Core.ThreatIntel.GroupLeaderPick(fc, Hisa.Core.ThreatIntel.GroupLeaderBasis.FcHistory)
+            {
+                Likelihood = 0.56, Reasons = ["flies Monitors / command ships (55% of kills)"]
+            }
+        };
+        vm.ShipNameResolver = id => id == 49710 ? "Kikimora" : "Scimitar";
+
+        vm.Update(members, [fleet], new Dictionary<long, int>(), now);
+        var entry = Assert.Single(vm.Entries);
+        entry.IsExpanded = true;
+
+        Assert.Equal("~40 now (30-45) · 13 tracked · up to 45 seen", entry.SizeLineText);
+        Assert.Equal("Destroyers 30 · Logistics 5", entry.CompositionText);
+        Assert.Equal("Kikimora ×30, Scimitar ×5", entry.ShipText);
+        Assert.StartsWith("FC: P3 (56%)", entry.LeaderText, StringComparison.Ordinal);
+        Assert.Equal(["P3", "Watched"], entry.KeyPilots.Select(p => p.Name));
+        Assert.Equal(["FC", "★ dropper"], entry.KeyPilots.Select(p => p.RoleText));
+        Assert.Equal("+11 more tracked pilots", entry.MorePilotsText);
     }
 
     [Fact]
