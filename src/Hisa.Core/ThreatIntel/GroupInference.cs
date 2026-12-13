@@ -24,11 +24,12 @@ public sealed record InferredGroup
 /// </summary>
 public static class GroupInference
 {
-    public static readonly TimeSpan HalfLife = TimeSpan.FromDays(3);
+    /// <summary>Only the last couple of days feed groups (older co-sightings aren't read), so pairings fade within a day.</summary>
+    public static readonly TimeSpan HalfLife = TimeSpan.FromDays(1);
     public const double IntelWeight = 1.0;
     // A shared killmail is hard evidence of flying together; intel lines often lump unrelated names.
     public const double KillmailWeight = 1.5;
-    /// <summary>Roughly "seen together twice recently", or many times long ago.</summary>
+    /// <summary>Roughly "seen together twice recently", or several times over the last couple of days.</summary>
     public const double LinkThreshold = 1.4;
     /// <summary>Reports naming up to this many others count in full; bigger ones are scaled down (blob fights, local dumps).</summary>
     public const int SmallGangOthers = 10;

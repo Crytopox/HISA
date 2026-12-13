@@ -180,6 +180,121 @@ public sealed class ThreatIntelStoreTests : IDisposable
         Assert.Null(await store.GetTypeGroupAsync(1));
     }
 
+    [Fact]
+    public async Task KillmailCache_StoresCompressedAndStillReadsOldTextRows()
+    {
+        using var store = new ThreatIntelStore(ConnectionString);
+        await store.InitializeAsync();
+        var json = "{\"killmail_id\":1,\"attackers\":[" + string.Join(",", Enumerable.Range(0, 50).Select(i => $"{{\"character_id\":{i},\"ship_type_id\":22456}}")) + "]}";
+        await store.SaveKillmailJsonAsync(1, "h", json);
+        await using (var db = new SqliteConnection(ConnectionString))
+        {
+            await db.OpenAsync();
+            await using var command = db.CreateCommand();
+            command.CommandText = """
+                SELECT typeof(Value), length(Value) FROM KillmailCache WHERE KillmailId = 1;
+                """;
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal("blob", reader.GetString(0));
+            Assert.True(reader.GetInt64(1) < json.Length / 3);
+            await reader.DisposeAsync();
+            await using var legacy = db.CreateCommand();
+            legacy.CommandText = "INSERT INTO KillmailCache (KillmailId, Hash, Value, Stamp) VALUES (2, 'h', '{\"old\":true}', 0)";
+            await legacy.ExecuteNonQueryAsync();
+        }
+
+        Assert.Equal(json, await store.GetKillmailJsonAsync(1));
+        Assert.Equal("{\"old\":true}", await store.GetKillmailJsonAsync(2));
+    }
+
+    [Fact]
+    public async Task Maintenance_TrimsOldRowsRebuildsPairTableAndMovesTheOldRetentionDefault()
+    {
+        var now = DateTime.UtcNow;
+        static long Stamp(DateTime t) => new DateTimeOffset(t).ToUnixTimeMilliseconds();
+        await using (var db = new SqliteConnection(ConnectionString))
+        {
+            await db.OpenAsync();
+            await using var setup = db.CreateCommand();
+            // A database from before: the pair table with its hidden rowid, 30 days kept, the old default saved.
+            setup.CommandText = $"""
+                PRAGMA journal_mode = WAL;
+                CREATE TABLE Settings (Key TEXT NOT NULL PRIMARY KEY, Value TEXT NOT NULL);
+                INSERT INTO Settings VALUES ('ThreatIntel.RetentionDays', '30');
+                CREATE TABLE HostileCoSighting (CharacterA INTEGER NOT NULL, CharacterB INTEGER NOT NULL, Stamp INTEGER NOT NULL,
+                    Source INTEGER NOT NULL, PRIMARY KEY (CharacterA, CharacterB, Stamp));
+                CREATE INDEX IX_HostileCoSighting_B ON HostileCoSighting(CharacterB, Stamp);
+                CREATE INDEX IX_HostileCoSighting_Stamp ON HostileCoSighting(Stamp);
+                INSERT INTO HostileCoSighting VALUES (7, 8, {Stamp(now.AddHours(-3))}, 1), (7, 9, {Stamp(now.AddDays(-10))}, 1);
+                """;
+            await setup.ExecuteNonQueryAsync();
+        }
+
+        using (var store = new ThreatIntelStore(ConnectionString))
+        {
+            await store.InitializeAsync();
+            await store.SaveKillmailJsonAsync(1, "h", "{}");
+        }
+
+        await using (var db = new SqliteConnection(ConnectionString))
+        {
+            await db.OpenAsync();
+            await using var old = db.CreateCommand();
+            old.CommandText = $"INSERT INTO KillmailCache (KillmailId, Hash, Value, Stamp) VALUES (2, 'h', '{{}}', {Stamp(now.AddDays(-10))})";
+            await old.ExecuteNonQueryAsync();
+        }
+
+        var initializer = new SqliteDatabaseInitializer(ConnectionString);
+        Assert.NotNull(await initializer.MaintainAsync());
+        Assert.Null(await initializer.MaintainAsync()); // already compact: nothing big the second time
+
+        await using (var db = new SqliteConnection(ConnectionString))
+        {
+            await db.OpenAsync();
+            async Task<object?> Scalar(string sql)
+            {
+                await using var command = db.CreateCommand();
+                command.CommandText = sql;
+                return await command.ExecuteScalarAsync();
+            }
+
+            Assert.Contains("WITHOUT ROWID", (string)(await Scalar("SELECT sql FROM sqlite_master WHERE name = 'HostileCoSighting'"))!);
+            Assert.Equal(1L, await Scalar("SELECT COUNT(*) FROM HostileCoSighting"));
+            Assert.Equal(1L, await Scalar("SELECT COUNT(*) FROM KillmailCache"));
+            Assert.Equal("2", await Scalar("SELECT Value FROM Settings WHERE Key = 'ThreatIntel.RetentionDays'"));
+            Assert.Equal(2L, await Scalar("PRAGMA auto_vacuum"));
+            Assert.Equal(2L, await Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_HostileCoSighting_%'"));
+        }
+
+        using var reopened = new ThreatIntelStore(ConnectionString);
+        await reopened.InitializeAsync();
+        Assert.Equal([8L], (await reopened.GetCompanionsAsync(7, now.AddDays(-1), 10)).Select(c => c.CharacterId));
+    }
+
+    [Fact]
+    public async Task Maintenance_KeepsARetentionTheUserChose()
+    {
+        await using (var db = new SqliteConnection(ConnectionString))
+        {
+            await db.OpenAsync();
+            await using var setup = db.CreateCommand();
+            setup.CommandText = """
+                CREATE TABLE Settings (Key TEXT NOT NULL PRIMARY KEY, Value TEXT NOT NULL);
+                INSERT INTO Settings VALUES ('ThreatIntel.RetentionDays', '7');
+                """;
+            await setup.ExecuteNonQueryAsync();
+        }
+
+        await new SqliteDatabaseInitializer(ConnectionString).MaintainAsync();
+
+        await using var check = new SqliteConnection(ConnectionString);
+        await check.OpenAsync();
+        await using var command = check.CreateCommand();
+        command.CommandText = "SELECT Value FROM Settings WHERE Key = 'ThreatIntel.RetentionDays'";
+        Assert.Equal("7", await command.ExecuteScalarAsync());
+    }
+
     public void Dispose()
     {
         try { File.Delete(_path); } catch (IOException) { }
@@ -343,6 +458,46 @@ public sealed class HostileTrackerServiceTests : IDisposable
         Assert.Empty(_tracker.GetActiveHostiles(TimeSpan.FromHours(1)));
     }
 
+    private sealed class MovableClock(DateTime nowUtc) : TimeProvider
+    {
+        public DateTime Now { get; set; } = nowUtc;
+        public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Housekeeping_ExpiresKillmailsAndForgetsNamesAfterTwoDays()
+    {
+        var clock = new MovableClock(DateTime.UtcNow);
+        var tracker = new HostileTrackerService(new FakeIntelFeed(), _profiles, _store, null!, new FakeNamesClient(),
+            new FakeSettings(), NullLogger<HostileTrackerService>.Instance, clock: clock);
+        tracker.SetSystemIdsForTests(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Jita"] = 30000142 });
+        await tracker.RecordAsync(Intel("r1", ("Pilot A", 7)), CancellationToken.None);
+        await tracker.RecordAsync(KillmailWith(5, new IntelKillmailAttacker { CharacterId = 7, Name = "Pilot A", DamageDone = 10 },
+            new IntelKillmailAttacker { CharacterId = 8, Name = "Pilot B", DamageDone = 20, FinalBlow = true }), CancellationToken.None);
+        Assert.Equal(1, tracker.KillmailsInMemory);
+        Assert.True(tracker.KnownNameCount >= 1);
+
+        clock.Now = clock.Now.AddDays(1);
+        tracker.Housekeep();
+        Assert.Equal(1, tracker.KillmailsInMemory); // still inside the window
+
+        clock.Now = clock.Now.AddDays(1.5);
+        tracker.Housekeep();
+        Assert.Equal(0, tracker.KillmailsInMemory);
+        Assert.Equal(0, tracker.KnownNameCount);
+    }
+
+    [Fact]
+    public void CompactReportKey_ShortensLongIntelKeysOnly()
+    {
+        Assert.Equal("km:5", HostileTrackerService.CompactReportKey("km:5"));
+        var longKey = "intel:2026-12-13T06:00:00.0000000Z:scout:" + new string('x', 200);
+        var compact = HostileTrackerService.CompactReportKey(longKey);
+        Assert.True(compact.Length < 48);
+        Assert.Equal(compact, HostileTrackerService.CompactReportKey(longKey));
+        Assert.NotEqual(compact, HostileTrackerService.CompactReportKey(longKey + "y"));
+    }
+
     private static IntelChatReport KillmailWith(long killmailId, params IntelKillmailAttacker[] attackers) => new()
     {
         DedupeKey = $"km{killmailId}", TimestampUtc = DateTime.UtcNow, ChannelName = "zKillboard", ReporterName = "zKillboard",
@@ -397,6 +552,40 @@ public sealed class HostileTrackerServiceTests : IDisposable
 
         Assert.NotNull(tracker.GetHostile("Big FC"));
         Assert.Null(tracker.GetHostile("Blue One"));
+    }
+
+    [Fact]
+    public async Task FriendlyFire_OnAKillOfTheirOwnSide_IsNotRecordedAsFightingWithTheKillers()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(
+            new ThreatWatchEntry { Name = "Killer", CharacterId = 500, Label = "x" },
+            new ThreatWatchEntry { Name = "Stray", CharacterId = 700, Label = "x" },
+            new ThreatWatchEntry { Name = "Brush", CharacterId = 800, Label = "x" }));
+        var report = KillmailWith(20,
+            new IntelKillmailAttacker { CharacterId = 500, Name = "Killer", AllianceId = 2, CorporationId = 20, DamageDone = 5000, FinalBlow = true },
+            new IntelKillmailAttacker { CharacterId = 501, Name = "Wing", AllianceId = 2, CorporationId = 20, DamageDone = 4000 },
+            // The victim's alliance mate, hit by accident.
+            new IntelKillmailAttacker { CharacterId = 700, Name = "Stray", AllianceId = 3, CorporationId = 30, DamageDone = 900 },
+            // A lone pilot of a third alliance with a sliver of the damage.
+            new IntelKillmailAttacker { CharacterId = 800, Name = "Brush", AllianceId = 4, CorporationId = 40, DamageDone = 20 });
+        report = new IntelChatReport
+        {
+            DedupeKey = report.DedupeKey, TimestampUtc = report.TimestampUtc, ChannelName = report.ChannelName, ReporterName = report.ReporterName,
+            MessageText = report.MessageText, SourceFilePath = report.SourceFilePath, Systems = report.Systems, ShipClasses = [],
+            ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [],
+            Killmail = new IntelKillmailDetails
+            {
+                KillmailId = 20, VictimCharacterId = 900, VictimAllianceId = 3, VictimCorporationId = 31, Attackers = report.Killmail!.Attackers
+            }
+        };
+
+        var (sightings, coSightings, participants) = tracker.BuildKillmailSightings(report);
+
+        Assert.Contains(sightings, s => s.Name == "Killer");
+        Assert.DoesNotContain(sightings, s => s.Name is "Stray" or "Brush");
+        Assert.DoesNotContain(coSightings, c => c.CharacterA is 700 or 800 || c.CharacterB is 700 or 800);
+        Assert.DoesNotContain(participants, p => p.CharacterId is 700 or 800);
+        Assert.Contains(participants, p => p.CharacterId == 900 && p.IsVictim);
     }
 
     [Fact]
@@ -861,6 +1050,9 @@ public sealed class HostileTrackerServiceTests : IDisposable
 public sealed class PilotProfileServiceTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"hisa-profile-{Guid.NewGuid():N}.db");
+    // Killboard companions only count from the last couple of days.
+    private static readonly string RecentKill = DateTime.UtcNow.AddHours(-6).ToString("yyyy-MM-ddTHH:mm:ssZ");
+    private static readonly string RecentLoss = DateTime.UtcNow.AddHours(-12).ToString("yyyy-MM-ddTHH:mm:ssZ");
 
     [Fact]
     public async Task Process_BuildsQuickThenDeepProfile_AndCachesIt()
@@ -875,8 +1067,8 @@ public sealed class PilotProfileServiceTests : IDisposable
                 "/api/losses/characterID/7/" => """[ { "killmail_id": 2, "zkb": { "hash": "b", "labels": ["#:5+"] } } ]""",
                 "/latest/characters/7/" => """{ "name": "Pilot A", "corporation_id": 98000001, "birthday": "2015-01-01T00:00:00Z" }""",
                 "/latest/characters/7/corporationhistory/" => "[]",
-                "/latest/killmails/1/a/" => """{ "killmail_id": 1, "killmail_time": "2026-12-01T00:00:00Z", "victim": { "character_id": 1, "ship_type_id": 670 }, "attackers": [ { "character_id": 7, "ship_type_id": 11963 }, { "character_id": 8, "ship_type_id": 22456 } ] }""",
-                "/latest/killmails/2/b/" => """{ "killmail_id": 2, "killmail_time": "2026-11-30T00:00:00Z", "victim": { "character_id": 7, "ship_type_id": 11963, "items": [ { "item_type_id": 28646, "flag": 28 } ] }, "attackers": [ { "character_id": 50 } ] }""",
+                "/latest/killmails/1/a/" => $$"""{ "killmail_id": 1, "killmail_time": "{{RecentKill}}", "victim": { "character_id": 1, "ship_type_id": 670 }, "attackers": [ { "character_id": 7, "ship_type_id": 11963 }, { "character_id": 8, "ship_type_id": 22456 } ] }""",
+                "/latest/killmails/2/b/" => $$"""{ "killmail_id": 2, "killmail_time": "{{RecentLoss}}", "victim": { "character_id": 7, "ship_type_id": 11963, "items": [ { "item_type_id": 28646, "flag": 28 } ] }, "attackers": [ { "character_id": 50 } ] }""",
                 _ => null
             };
         });

@@ -368,6 +368,35 @@ public sealed class HostileGroupView
     /// <summary>Ordered trail (oldest first) of the group's sightings over the last 24h, one point per system visit.</summary>
     public IReadOnlyList<HostileSighting> Trail { get; init; } = [];
     public Hisa.Core.ThreatIntel.CampInfo? Camp { get; init; }
+    /// <summary>Lower and upper bound of the size right now: what is confirmed (roster, members together) up to the largest
+    /// fresh report.</summary>
+    public SizeRange SizeRange { get; init; }
+
+    // Fleet linking (see Hisa.Core.ThreatIntel.FleetLinker). Set by the tracker after the unit is built, before it is
+    // published; read-only from then on.
+
+    /// <summary>The fleet this unit belongs to: "f:..." for a fleet of several units, else the unit's own key.</summary>
+    public string? FleetKey { get; set; }
+    /// <summary>Unit keys of the crews and pilots merged into this fleet view (empty for an unmerged unit).</summary>
+    public IReadOnlyList<string> MergedFrom { get; set; } = [];
+    /// <summary>The merged units' own views, as they were before merging.</summary>
+    public IReadOnlyList<HostileGroupView> MergedUnits { get; set; } = [];
+    /// <summary>When each merged unit joined the fleet.</summary>
+    public IReadOnlyDictionary<string, DateTime> MergeTimesUtc { get; set; } = new Dictionary<string, DateTime>();
+    /// <summary>The weakest link holding the merged fleet together (0-1).</summary>
+    public double MergeConfidence { get; set; }
+    public IReadOnlyList<string> MergeReasons { get; set; } = [];
+    /// <summary>Units of the same alliance that may be with this one, not yet merged.</summary>
+    public IReadOnlyList<Hisa.Core.ThreatIntel.FleetPossibleLink> PossibleLinks { get; set; } = [];
+    /// <summary>Other alliances fighting on the same side ("fighting alongside"); never merged.</summary>
+    public IReadOnlyList<Hisa.Core.ThreatIntel.FleetAlliedHint> AlliedHints { get; set; } = [];
+    public bool IsMergedFleet => MergedFrom.Count > 0;
+}
+
+/// <summary>A size known to lie between two bounds.</summary>
+public readonly record struct SizeRange(int Min, int Max)
+{
+    public override string ToString() => Min == Max ? $"{Min}" : $"{Min}-{Max}";
 }
 
 /// <summary>One pilot on a killmail HISA saw live (attackers and the victim).</summary>
@@ -416,6 +445,10 @@ public sealed class RosterView
     public int LastMailNew => LastMailTotal - LastMailKnown;
     public DateTime? LastMailUtc { get; init; }
     public int KillmailCount { get; init; }
+    /// <summary>The fleet's kills: each killmail once.</summary>
+    public IReadOnlyList<long> KillmailIds { get; init; } = [];
+    /// <summary>Its losses: each loss killmail once (a pilot dying twice is two losses).</summary>
+    public IReadOnlyList<long> LossKillmailIds { get; init; } = [];
     /// <summary>Pilots currently counted in the fleet: active and not lost.</summary>
     public int StrengthNow => Active;
 }

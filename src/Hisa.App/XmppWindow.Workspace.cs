@@ -18,7 +18,11 @@ public partial class XmppWindow
 {
     private const int PageSize = 250;
     /// <summary>How many pages a scrolled-up (not following) transcript may grow by before old rows are dropped.</summary>
-    private const int MaxGrowthPages = 4;
+    /// <remarks>The transcript is one text document that is copied and laid out again on each append, so this
+    /// also bounds that cost: at most 750 messages while scrolled up.</remarks>
+    private const int MaxGrowthPages = 2;
+    /// <summary>Messages a room or direct chat always shows, even when none of them are recent.</summary>
+    private const int MinRecentMessages = 30;
     private const string RoomsGroupKey = "rooms";
     private const string ContactsGroupKey = "contacts";
     private static readonly IBrush Primary = Brush.Parse("#E8EEF7");
@@ -173,9 +177,9 @@ public partial class XmppWindow
         AddHandler(PointerPressedEvent, XmppLinkText.ClearSelectionOnOutsideClick, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnTabDragPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnTabDragPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        XmppWindowFrame.KeepFlat(this);
         Opened += async (_, _) =>
         {
-            XmppWindowFrame.HideSystemBorder(this);
             if (_ready) return;
             await RunAsync(async () =>
             {
@@ -521,11 +525,14 @@ public partial class XmppWindow
         var useLatestPage = first is null || (follow && !tab.HistoryExpanded);
         // Reading "from the first rendered row" is capped so a scrolled-up transcript cannot grow forever.
         int? limit = useLatestPage ? null : Math.Max(tab.LoadedCount, PageSize) + MaxGrowthPages * PageSize;
-        var messages = await _client.ReadAsync(tab.Conversation, tab.Conversation is null,
-            from: useLatestPage ? null : first, limit: limit);
+        var messages = useLatestPage
+            ? await ReadLatestAsync(tab.Conversation, tab.Conversation is null ? 0 : counts.GetValueOrDefault(tab.Conversation))
+            : await _client.ReadAsync(tab.Conversation, tab.Conversation is null, from: first, limit: limit);
         var capped = !useLatestPage && messages.Count >= limit && messages[0].LocalId != first!.LocalId;
-        var hasEarlier = useLatestPage ? messages.Count == PageSize :
-            capped || tab.HasEarlier || await _client.HasEarlierAsync(tab.Conversation, tab.Conversation is null, first!);
+        var hasEarlier = useLatestPage
+            ? messages.Count == PageSize || (tab.Conversation is not null && messages.Count > 0 &&
+                await _client.HasEarlierAsync(tab.Conversation, false, messages[0]))
+            : capped || tab.HasEarlier || await _client.HasEarlierAsync(tab.Conversation, tab.Conversation is null, first!);
         if (_closed || tab != _active || feedClearVersion != _feedClearVersion ||
             account.Jid != _workspaceAccount || account.Jid != _client.Account?.Jid)
         {
@@ -560,6 +567,41 @@ public partial class XmppWindow
         await RefreshSplitAsync();
     }
 
+    /// <summary>
+    /// The latest page of a conversation. Rooms and direct chats only load recent history (since the start of
+    /// yesterday, local time, up to a page) so busy rooms don't keep hundreds of old messages laid out; older
+    /// messages load on demand through "Earlier messages". A quiet chat still shows its last few messages, and
+    /// unread messages are always included so they can be seen and marked read. The fleet feed keeps its own
+    /// page and age rules.
+    /// </summary>
+    private async Task<IReadOnlyList<XmppMessage>> ReadLatestAsync(XmppConversation? conversation, int unread)
+    {
+        if (conversation is null) return await _client.ReadAsync(null, true);
+        if (unread > 0) return TrimToRecent(await _client.ReadAsync(conversation, false));
+        var recent = await _client.ReadAsync(conversation, false, since: RecentHistoryStart());
+        return recent.Count >= MinRecentMessages
+            ? recent
+            : await _client.ReadAsync(conversation, false, limit: MinRecentMessages);
+    }
+
+    /// <summary>Drops a page's rows from before the recent window, keeping unread rows and the last few.</summary>
+    internal static IReadOnlyList<XmppMessage> TrimToRecent(IReadOnlyList<XmppMessage> page) =>
+        TrimToRecent(page, RecentHistoryStart());
+
+    internal static IReadOnlyList<XmppMessage> TrimToRecent(IReadOnlyList<XmppMessage> page, DateTimeOffset since)
+    {
+        var keepFrom = Math.Max(0, page.Count - MinRecentMessages);
+        for (var i = 0; i < keepFrom; i++)
+        {
+            if (page[i].Timestamp < since && !page[i].Unread) continue;
+            keepFrom = i;
+            break;
+        }
+        return keepFrom == 0 ? page : page.Skip(keepFrom).ToArray();
+    }
+
+    private static DateTimeOffset RecentHistoryStart() => new(DateTime.Today.AddDays(-1));
+
     private async Task RefreshSplitAsync()
     {
         var hasSplit = _tabs.Any(tab => tab.InSplit);
@@ -572,7 +614,8 @@ public partial class XmppWindow
             SplitSendButton.IsEnabled = false;
             return;
         }
-        var messages = await _client.ReadAsync(split.Conversation, split.Conversation is null);
+        var messages = await ReadLatestAsync(split.Conversation,
+            split.Conversation is null ? 0 : _counts.GetValueOrDefault(split.Conversation));
         if (_splitTab != split) return;
         var changed = _renderedSplitTab != split || !SameTranscript(split.Messages, messages) || _splitNoticesChanged;
         _splitNoticesChanged = false;
@@ -1872,8 +1915,10 @@ public partial class XmppWindow
         ResetNickCompletion();
         RenderTabs();
         UpdateConversation();
-        if (XmppDisplayPreferences.NormalizeScrollToLatestOnTabSwitch(
-                _client.DisplayPreferences.ScrollToLatestOnTabSwitch))
+        var toLatest = XmppDisplayPreferences.NormalizeScrollToLatestOnTabSwitch(
+            _client.DisplayPreferences.ScrollToLatestOnTabSwitch);
+        if (toLatest || tab.Follow) CollapseLoadedHistory(tab);
+        if (toLatest)
             RenderTranscript(tab, null, follow: true);
         else
             RenderTranscript(tab, tab.Anchor, tab.Follow);
@@ -2122,7 +2167,10 @@ public partial class XmppWindow
         ContactCardName.Text = contact?.Name ?? ShortName(source.Jid);
         ContactCardJid.Text = source.Jid;
         ContactCardInitials.Text = Initials(ContactCardName.Text);
+        // Each card decodes its own avatar; free the previous one's pixels now rather than at finalization.
+        var previousAvatar = ContactCardAvatar.Source as IDisposable;
         ContactCardAvatar.Source = null;
+        previousAvatar?.Dispose();
         ContactCardAvatar.IsVisible = false;
         ContactCardInitials.IsVisible = true;
         var initialShow = contact?.EffectiveShow ?? XmppPresenceShow.Offline;
@@ -2296,7 +2344,8 @@ public partial class XmppWindow
 
     private void MessageSenderActivated(object? sender, RoutedEventArgs args)
     {
-        if (sender is not XmppLinkText text) return;
+        // Raised by the message block that was double-clicked, inside the transcript.
+        if ((args.Source as XmppLinkText ?? sender as XmppLinkText) is not { } text) return;
         var jid = text.ActivatedSenderJid;
         if (string.IsNullOrWhiteSpace(jid)) return;
         OpenDirectChat(jid);

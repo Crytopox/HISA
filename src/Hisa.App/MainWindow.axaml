@@ -293,7 +293,7 @@
                    MaxWidth="240"
                    x:Name="MapSearchBox"
                    Text="{Binding MapSearchText}"
-                   Watermark="{Binding SearchWatermark}"
+                   PlaceholderText="{Binding SearchWatermark}"
                    GotFocus="OnSearchBoxGotFocus"
                    KeyDown="OnSearchKeyDown" />
         </Grid>

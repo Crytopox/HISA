@@ -67,7 +67,7 @@
                       Foreground="#BFD2EC" />
           </Grid>
           <TextBox Text="{Binding LabelText, Mode=TwoWay}"
-                   Watermark="Home, staging, clones…"
+                   PlaceholderText="Home, staging, clones…"
                    MaxLength="32" />
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="6">

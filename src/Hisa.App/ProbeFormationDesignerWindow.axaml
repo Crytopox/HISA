@@ -23,7 +23,7 @@
   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
    <StackPanel>
     <TextBlock Text="PROBE FORMATION DESIGNER" Classes="muted" Margin="0,0,0,4" />
-    <TextBox x:Name="NameEditor" Text="{Binding FormationName, Mode=TwoWay}" Watermark="Formation name" FontSize="18"
+    <TextBox x:Name="NameEditor" Text="{Binding FormationName, Mode=TwoWay}" PlaceholderText="Formation name" FontSize="18"
      Width="320" HorizontalAlignment="Left" KeyDown="OnNameKey" LostFocus="OnNameLostFocus" />
    </StackPanel>
    <WrapPanel Grid.Column="1" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}">
@@ -38,7 +38,7 @@
    <Border Background="#141D2B" CornerRadius="6" Padding="10" MinWidth="155">
     <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
      <TextBlock Text="Formations" Classes="section" />
-     <TextBox Grid.Row="1" Text="{Binding Search}" Watermark="Search…" />
+     <TextBox Grid.Row="1" Text="{Binding Search}" PlaceholderText="Search…" />
      <ListBox x:Name="FormationList" Grid.Row="2" ItemsSource="{Binding FilteredLibrary}" SelectedItem="{Binding LibrarySelection, Mode=OneWay}" SelectionChanged="OnFormationSelectionChanged">
       <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="Background" Value="Transparent" /></Style></ListBox.Styles>
       <ListBox.ItemTemplate><DataTemplate x:DataType="vm:ProbeFormationLibraryRow"><TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="2,5" /></DataTemplate></ListBox.ItemTemplate>
@@ -124,7 +124,7 @@
       <TextBlock Text="Transform selected probes" Classes="section" />
       <TabControl IsEnabled="{Binding HasSelection}" FontSize="12">
        <TabItem Header="Move"><StackPanel Spacing="8" Margin="0,8,0,0">
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5"><TextBox x:Name="DeltaX" Text="0" Watermark="ΔX" ToolTip.Tip="X offset in current coordinate units" /><TextBox Grid.Column="1" x:Name="DeltaY" Text="0" Watermark="ΔY" ToolTip.Tip="Y offset in current coordinate units" /><TextBox Grid.Column="2" x:Name="DeltaZ" Text="0" Watermark="ΔZ" ToolTip.Tip="Z offset in current coordinate units" /></Grid>
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5"><TextBox x:Name="DeltaX" Text="0" PlaceholderText="ΔX" ToolTip.Tip="X offset in current coordinate units" /><TextBox Grid.Column="1" x:Name="DeltaY" Text="0" PlaceholderText="ΔY" ToolTip.Tip="Y offset in current coordinate units" /><TextBox Grid.Column="2" x:Name="DeltaZ" Text="0" PlaceholderText="ΔZ" ToolTip.Tip="Z offset in current coordinate units" /></Grid>
         <Button Content="Move selected by XYZ offset" Click="OnTranslate" HorizontalAlignment="Stretch" />
         <Button Content="Center selected on origin" Click="OnCenter" HorizontalAlignment="Stretch" />
        </StackPanel></TabItem>
@@ -138,7 +138,7 @@
        </StackPanel></TabItem>
        <TabItem Header="Radius"><StackPanel Spacing="8" Margin="0,8,0,0">
         <TextBlock Text="{Binding SelectionRadius}" Classes="muted" />
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6"><TextBox x:Name="BulkRadius" Watermark="Radius in AU" /><Button Grid.Column="1" Content="Set radius AU" Click="OnBulkRadius" /></Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6"><TextBox x:Name="BulkRadius" PlaceholderText="Radius in AU" /><Button Grid.Column="1" Content="Set radius AU" Click="OnBulkRadius" /></Grid>
         <ComboBox x:Name="RadiusChoices" ItemsSource="{Binding StandardRadii}" PlaceholderText="Use standard radius…" SelectionChanged="OnRadiusChoice" />
        </StackPanel></TabItem>
       </TabControl>

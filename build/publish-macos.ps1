@@ -55,6 +55,7 @@ foreach ($runtime in $Runtimes) {
         -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EnableCompressionInSingleFile=false `
         -p:PublishTrimmed=false `
+        -p:PublishReadyToRun=true `
         -p:DebugType=none `
         -p:DebugSymbols=false `
         -o $publishDir

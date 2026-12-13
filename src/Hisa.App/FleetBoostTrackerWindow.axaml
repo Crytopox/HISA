@@ -2,7 +2,7 @@
         xmlns:vm="clr-namespace:Hisa.App" x:Class="Hisa.App.FleetBoostTrackerWindow"
         x:DataType="vm:FleetBoostTrackerViewModel" Title="Fleet Boost Tracker"
         Width="720" Height="240" MinWidth="680" MinHeight="240" Background="#101722"
-        SystemDecorations="None" CanResize="True" ShowInTaskbar="True" Topmost="{Binding Pinned}">
+        WindowDecorations="None" CanResize="True" ShowInTaskbar="True" Topmost="{Binding Pinned}">
   <Window.Styles>
     <Style Selector="Button.compact"><Setter Property="Padding" Value="8,4"/><Setter Property="MinHeight" Value="26"/><Setter Property="FontSize" Value="11"/><Setter Property="Cursor" Value="Hand"/></Style>
     <Style Selector="Button.charge"><Setter Property="Padding" Value="6,3"/><Setter Property="Margin" Value="0,0,0,3"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="#162131"/><Setter Property="BorderBrush" Value="#29394E"/><Setter Property="CornerRadius" Value="5"/><Setter Property="Cursor" Value="Hand"/></Style>

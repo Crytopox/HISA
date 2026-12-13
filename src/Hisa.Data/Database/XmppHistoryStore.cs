@@ -303,12 +303,13 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
     }
 
     /// <param name="limit">
-    /// Row cap when <paramref name="from"/> is given (newest rows win). Defaults to
-    /// <see cref="MaxFromPages"/> pages; pass -1 for no cap.
+    /// Row cap (newest rows win). Without <paramref name="from"/> it defaults to <see cref="PageSize"/>; with it,
+    /// to <see cref="MaxFromPages"/> pages, and -1 means no cap.
     /// </param>
+    /// <param name="since">Only rows stamped at or after this time.</param>
     public async Task<IReadOnlyList<XmppMessage>> ReadAsync(string account, XmppConversation? conversation,
         bool pingsOnly, DateTimeOffset? before, CancellationToken token = default, long beforeId = 0,
-        XmppMessage? from = null, int? limit = null)
+        XmppMessage? from = null, int? limit = null, DateTimeOffset? since = null)
     {
         var directorbot = XmppAddresses.Directorbot(account);
         if (pingsOnly) conversation = null;
@@ -329,6 +330,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
             )
             WHERE (Stamp < $before OR (Stamp = $before AND LocalId < $beforeId))
               AND (Stamp > $from OR (Stamp = $from AND LocalId >= $fromId))
+              AND Stamp >= $since
               {{cutoff}}
             ORDER BY Stamp DESC, LocalId DESC LIMIT $limit
             """, new (string Key, object Value)[]
@@ -343,7 +345,8 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 ("$beforeId", beforeId),
                 ("$from", from?.Timestamp.ToUnixTimeMilliseconds() ?? long.MinValue),
                 ("$fromId", from?.LocalId ?? 0),
-                ("$limit", from is null ? PageSize : limit ?? PageSize * MaxFromPages)
+                ("$since", since?.ToUnixTimeMilliseconds() ?? long.MinValue),
+                ("$limit", from is null ? limit ?? PageSize : limit ?? PageSize * MaxFromPages)
             }.Concat(FeedCutoffArgs()).ToArray());
         using var reader = await command.ExecuteReaderAsync(token);
         var messages = new List<XmppMessage>();
@@ -637,7 +640,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                     try
                     {
                         using var wal = db.CreateCommand();
-                        wal.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
+                        wal.CommandText = $"PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = {ThreatIntelStore.JournalSizeLimitBytes};";
                         await wal.ExecuteNonQueryAsync(token);
                     }
                     catch (SqliteException) { }

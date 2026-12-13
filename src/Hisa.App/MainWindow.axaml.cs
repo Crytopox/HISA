@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -223,6 +224,7 @@ public partial class MainWindow : Window
         DataContext = vm;
         _boundVm = vm;
         _services = services;
+        StartRenderStatsLog();
         _updateService = updateService;
         _killmailAppService = killmailAppService;
         _lastKnownViewMode = vm.SelectedViewMode;
@@ -1118,6 +1120,7 @@ public partial class MainWindow : Window
         if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
         {
             (DataContext as MainWindowViewModel)?.SetMainWindowShown(IsVisible && WindowState != WindowState.Minimized);
+            UpdateHiddenMemoryTrim();
         }
     }
 
@@ -1286,7 +1289,7 @@ public partial class MainWindow : Window
         await ExecuteSearchAsync(picked);
     }
 
-    private void OnSearchBoxGotFocus(object? sender, GotFocusEventArgs e)
+    private void OnSearchBoxGotFocus(object? sender, FocusChangedEventArgs e)
     {
         if (!_clearSearchOnNextFocus || DataContext is not MainWindowViewModel vm)
         {

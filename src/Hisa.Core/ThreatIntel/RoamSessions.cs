@@ -52,16 +52,21 @@ public static class RoamSessions
     public static readonly TimeSpan EndedAfter = TimeSpan.FromHours(2);
     /// <summary>A kill showing their side this many times smaller or bigger is a different gang.</summary>
     private const double SizeBreakRatio = 2.0;
-    /// <summary>...when it shares less than this share of the roam's known pilots.</summary>
+    /// <summary>...when it shares less than this share of the smaller side's pilots (the roam's, or the kill's).</summary>
     private const double OverlapBreak = 0.3;
+    /// <summary>A size jump this close to a known merge (crews joining a fleet) is the merge, not a different gang.</summary>
+    public static readonly TimeSpan MergeGrace = TimeSpan.FromMinutes(15);
 
-    public static IReadOnlyList<RoamSession> Split(IEnumerable<RoamEvidence> evidence)
+    /// <param name="mergeTimesUtc">When crews were merged into this fleet (see <see cref="FleetLinker"/>): a size jump around
+    /// one of these is the merge, not a different gang.</param>
+    public static IReadOnlyList<RoamSession> Split(IEnumerable<RoamEvidence> evidence, IEnumerable<DateTime>? mergeTimesUtc = null)
     {
+        var merges = mergeTimesUtc?.ToList() ?? [];
         var sessions = new List<RoamSession>();
         Builder? current = null;
         foreach (var e in evidence.OrderBy(e => e.TimestampUtc))
         {
-            if (current is null || StartsNew(current, e))
+            if (current is null || StartsNew(current, e, merges))
             {
                 if (current is not null) sessions.Add(current.Build());
                 current = new Builder(e.TimestampUtc);
@@ -96,18 +101,22 @@ public static class RoamSessions
         return 0;
     }
 
-    private static bool StartsNew(Builder session, RoamEvidence e)
+    private static bool StartsNew(Builder session, RoamEvidence e, IReadOnlyList<DateTime> merges)
     {
         if (e.TimestampUtc - session.LastUtc >= Gap) return true;
         if (e.Kind == RoamEvidenceKind.Intel || e.Size <= 0 || session.LatestSize <= 0) return false;
         var ratio = (double)Math.Max(e.Size, session.LatestSize) / Math.Max(1, Math.Min(e.Size, session.LatestSize));
         if (ratio < SizeBreakRatio) return false;
+        // Crews merging into one fleet make it jump in size: that's the merge.
+        if (merges.Any(m => (e.TimestampUtc - m).Duration() <= MergeGrace)) return false;
         // zKill kills carry no names: the size alone has to show a different gang.
         if (e.Kind == RoamEvidenceKind.Zkill) return true;
         var known = session.SidePilots;
         if (known.Count < 3) return false;
+        // Part of a big fleet on a small kill (or a small gang joined by many) is still the same gang: compare against the
+        // smaller side, so 14 of a known 140 on one mail don't look like strangers.
         var shared = e.Pilots.Count(known.Contains);
-        return (double)shared / known.Count < OverlapBreak;
+        return (double)shared / Math.Max(1, Math.Min(known.Count, e.Pilots.Count)) < OverlapBreak;
     }
 
     private sealed class Builder(DateTime start)

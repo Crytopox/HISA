@@ -33,6 +33,18 @@ public sealed class DatabaseInitializationHostedService : IHostedService
         _logger.LogInformation("Initializing SQLite database...");
         await _databaseInitializer.InitializeAsync(cancellationToken);
         _logger.LogInformation("SQLite database initialized.");
+        try
+        {
+            if (await _databaseInitializer.MaintainAsync(cancellationToken) is { } note)
+            {
+                _logger.LogInformation("SQLite maintenance: {Note}.", note);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Busy or locked: the next start tries again. Nothing depends on it having run.
+            _logger.LogWarning(ex, "SQLite maintenance skipped.");
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

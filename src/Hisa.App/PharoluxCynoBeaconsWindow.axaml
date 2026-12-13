@@ -31,7 +31,7 @@
             <Button Grid.Column="2" Classes="primary" Content="Import" Click="OnImportClicked" />
           </Grid>
           <TextBox x:Name="ImportTextBox" Classes="multiline" TextWrapping="Wrap" Height="110"
-                   Watermark="One system per line, a comma-separated list, or a full Goon Wiki Cyno Arrays page.&#10;Example: 08-N7Q" />
+                   PlaceholderText="One system per line, a comma-separated list, or a full Goon Wiki Cyno Arrays page.&#10;Example: 08-N7Q" />
         </StackPanel>
       </Border>
 
@@ -39,9 +39,9 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="card-title" Text="Add or remove" />
           <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="8">
-            <TextBox x:Name="AddSystemBox" Watermark="System to add" />
+            <TextBox x:Name="AddSystemBox" PlaceholderText="System to add" />
             <Button Grid.Column="1" Content="Add" Click="OnAddClicked" />
-            <TextBox Grid.Column="2" x:Name="RemoveSystemBox" Watermark="System to remove" Margin="8,0,0,0" />
+            <TextBox Grid.Column="2" x:Name="RemoveSystemBox" PlaceholderText="System to remove" Margin="8,0,0,0" />
             <Button Grid.Column="3" Classes="danger" Content="Remove" Click="OnRemoveClicked" />
           </Grid>
         </StackPanel>

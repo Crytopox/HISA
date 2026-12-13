@@ -4,7 +4,7 @@
         Title="Preferences"
         Width="640" Height="540" MinWidth="500" MinHeight="420"
         Background="#0E1520" FontFamily="Inter"
-        SystemDecorations="None" CanResize="True"
+        WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
@@ -106,15 +106,15 @@
                   <StackPanel x:Name="AccountPanel" Spacing="8">
                     <TextBlock Classes="section" Text="Account" />
                     <TextBlock Text="Account address" Classes="hint" />
-                    <TextBox x:Name="JidBox" Watermark="name@example.org" />
+                    <TextBox x:Name="JidBox" PlaceholderText="name@example.org" />
                     <TextBlock Text="Password" Classes="hint" />
-                    <TextBox x:Name="PasswordBox" PasswordChar="●" Watermark="Leave blank to keep current" />
+                    <TextBox x:Name="PasswordBox" PasswordChar="●" PlaceholderText="Leave blank to keep current" />
                     <CheckBox x:Name="RememberBox" Content="Remember password" IsCheckedChanged="RememberChanged" />
                     <CheckBox x:Name="AutoConnectBox" Content="Connect when HISA starts" />
                     <TextBlock Text="Server host override" Classes="hint" />
-                    <TextBox x:Name="HostBox" Watermark="Discover from the account address" />
+                    <TextBox x:Name="HostBox" PlaceholderText="Discover from the account address" />
                     <TextBlock Text="Server port override" Classes="hint" />
-                    <TextBox x:Name="PortBox" Watermark="Optional" />
+                    <TextBox x:Name="PortBox" PlaceholderText="Optional" />
                     <TextBlock Text="TLS mode" Classes="hint" />
                     <ComboBox x:Name="TlsBox" HorizontalAlignment="Stretch" />
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">

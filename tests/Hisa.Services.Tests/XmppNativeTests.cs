@@ -750,7 +750,10 @@ public sealed class XmppNativeTests
 
 public sealed class XmppNativeTheoryAttribute : TheoryAttribute
 {
-    public XmppNativeTheoryAttribute()
+    public XmppNativeTheoryAttribute(
+        [System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null,
+        [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("HISA_TEST_XMPP_NATIVE") != "1")
             Skip = "Set HISA_TEST_XMPP_NATIVE=1 and supply the packaged library to run the transport tests.";

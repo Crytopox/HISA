@@ -1408,7 +1408,12 @@ public sealed partial class MapControl : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        _universeFrameRevision++;
+        var hoverOnly = IsHoverOnlyProperty(change.Property);
+        if (!hoverOnly && !IsPointerOrFocusProperty(change.Property))
+        {
+            _universeFrameRevision++;
+        }
+
         OnReportOverlayPropertyChanged(change.Property);
         if (AffectsIndicatorLabelSize(change.Property))
         {
@@ -1426,6 +1431,7 @@ public sealed partial class MapControl : Control
         // map scene; re-baking the static layer for them was pure waste.
         if (change.Property != SuspendAnimationsProperty &&
             change.Property != SelectedNodeIdProperty &&
+            !hoverOnly &&
             change.Property.OwnerType == typeof(MapControl))
         {
             _staticLayerDirty = true;
@@ -1460,6 +1466,21 @@ public sealed partial class MapControl : Control
             UpdateAnimationTimerState();
         }
     }
+
+    /// <summary>
+    /// Data read only by hover popups and report overlays, which are drawn above the cached scene every frame. A new
+    /// value repaints those (they're registered to affect render) but leaves the baked map alone.
+    /// </summary>
+    private static bool IsHoverOnlyProperty(AvaloniaProperty property) =>
+        property == IntelRecentReportsByNodeIdProperty || property == ZkillRecentReportsByNodeIdProperty;
+
+    /// <summary>Pointer and focus state change nothing in the universe scene layer (hover is drawn above it).</summary>
+    private static bool IsPointerOrFocusProperty(AvaloniaProperty property) =>
+        property == IsPointerOverProperty || property == IsFocusedProperty || property == IsKeyboardFocusWithinProperty;
+
+    /// <summary>How many times the map baked its static picture since start (diagnostics).</summary>
+    public long StaticLayerBakeCount => _staticLayerBakeCount;
+    private long _staticLayerBakeCount;
 
     private void UpdateAnimationTimerState()
     {
@@ -1619,6 +1640,22 @@ public sealed partial class MapControl : Control
         property == AnsiblexZonesByNodeIdProperty ||
         property == AnsiblexLinksProperty ||
         property == AnsiblexCapitalSystemIdProperty;
+
+    /// <summary>
+    /// Frees the baked bitmaps and label caches while the map can't be seen (window minimized or hidden
+    /// to tray). Nothing else changes: everything is rebuilt on the next frame, as after a resize.
+    /// </summary>
+    public void ReleaseHiddenResources()
+    {
+        _universeIdleBakeTimer.Stop();
+        _universeWheelSettleTimer.Stop();
+        DisposeStaticLayer();
+        DisposeUniverseFrameLayer();
+        _mapTextCache.Clear();
+        _nodeLabelCache.Clear();
+        _nodeSecondaryLabelCache.Clear();
+        _regionLabelCache.Clear();
+    }
 
     private void DisposeStaticLayer()
     {
@@ -2885,6 +2922,7 @@ public sealed partial class MapControl : Control
                 DrawStaticSceneWithoutAnimationPhase(ctx, bounds);
             }
 
+            _staticLayerBakeCount++;
             _staticLayerDirty = false;
             return true;
         }
@@ -3323,7 +3361,7 @@ public sealed partial class MapControl : Control
 
         if (ViewMode == MapViewMode.Universe && drawInteractive)
         {
-            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels && !UniverseWheelActive, labelBudget,
+            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels, labelBudget,
                 sovMarkerClearances, sovBadgeBounds, universeVisibleNodes);
         }
 
@@ -4311,8 +4349,10 @@ public sealed partial class MapControl : Control
 
     private const double UniverseRegionLabelMinZoom = 1.0;
 
+    // Kept while wheel-zooming (system labels too): hiding them made them blink on every zoom step. They still
+    // switch off when the zoom leaves their range.
     private bool ShouldShowUniverseRegionLabels() =>
-        ViewMode == MapViewMode.Universe && !UniverseWheelActive &&
+        ViewMode == MapViewMode.Universe &&
         _zoom >= UniverseRegionLabelMinZoom && _zoom < GetLabelZoomThreshold();
 
     private double GetUniverseRegionLabelZoomProgress()
@@ -4392,6 +4432,17 @@ public sealed partial class MapControl : Control
 
         if (props.IsLeftButtonPressed)
         {
+            // A visible universe region label sits above the systems under it, including on
+            // the second/third press of a multi-click, so it wins before the node shortcuts.
+            if (TryToggleRegionSelectionFromLabel(point))
+            {
+                SelectedNodeId = null;
+                ClearSearchHighlight();
+                InvalidateInteractive();
+                e.Handled = true;
+                return;
+            }
+
             // Triple-click: select system + highlight its region.
             if (e.ClickCount >= 3 &&
                 (ViewMode == MapViewMode.Universe || ViewMode == MapViewMode.Region) &&
@@ -4422,15 +4473,6 @@ public sealed partial class MapControl : Control
                     e.Handled = true;
                     return;
                 }
-            }
-
-            if (TryToggleRegionSelectionFromLabel(point))
-            {
-                SelectedNodeId = null;
-                ClearSearchHighlight();
-                InvalidateInteractive();
-                e.Handled = true;
-                return;
             }
 
             if (TrySelectNodeAt(point))

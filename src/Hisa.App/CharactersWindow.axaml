@@ -111,8 +111,7 @@
                           </Border>
                           <CheckBox Content="Enabled"
                                     IsChecked="{Binding IsEnabled}"
-                                    Checked="OnCharacterEnabledChanged"
-                                    Unchecked="OnCharacterEnabledChanged" />
+                                    IsCheckedChanged="OnCharacterEnabledChanged" />
                         </StackPanel>
                       </Grid>
                     </Border>
@@ -146,8 +145,7 @@
 
                         <CheckBox Grid.Column="2" Content="Enabled" VerticalAlignment="Center"
                                   IsChecked="{Binding IsEnabled}"
-                                  Checked="OnCharacterEnabledChanged"
-                                  Unchecked="OnCharacterEnabledChanged" />
+                                  IsCheckedChanged="OnCharacterEnabledChanged" />
                       </Grid>
                     </Border>
                   </DataTemplate>

@@ -80,6 +80,37 @@ public sealed class FleetRosterTests
     [Fact]
     public void NoKillmailsForTheGroup_HasNoRoster() =>
         Assert.Null(FleetRoster.Build([Attacker(1, 900, Now)], [1, 2], null, Now));
+
+    [Fact]
+    public void FriendlyFire_OnAnEnemyKillOfTheirOwn_IsNoKillOfTheirs()
+    {
+        var fleet = Mail(1, Now.AddMinutes(-40), [1, 2, 3, 4]).ToList();
+        // Another alliance kills pilot 4; pilot 2 lands a stray hit on the same mail.
+        var enemyKill = new[] { Attacker(2, 500, Now.AddMinutes(-30), ThirdParty), Attacker(2, 501, Now.AddMinutes(-30), ThirdParty),
+            Attacker(2, 2, Now.AddMinutes(-30)), Victim(2, 4, Now.AddMinutes(-30)) };
+
+        var roster = FleetRoster.Build([.. fleet, .. enemyKill], [1, 2], null, Now)!;
+
+        Assert.Equal(new long[] { 1 }, roster.KillmailIds);
+        Assert.Equal(new long[] { 2 }, roster.LossKillmailIds);
+        Assert.Equal(RosterStatus.Lost, roster.Members.Single(m => m.CharacterId == 4).Status);
+    }
+
+    [Fact]
+    public void KillsAndLosses_AreCountedOncePerKillmail()
+    {
+        // Two crews' pilots on the same mails (one merged fleet); pilot 4 dies, reships and dies again.
+        var fleet = Mail(1, Now.AddMinutes(-40), [1, 2, 3, 4]).Concat(Mail(2, Now.AddMinutes(-35), [1, 2, 3, 4, 5, 6])).ToList();
+        var deaths = new[] { Victim(3, 4, Now.AddMinutes(-30)), Victim(4, 4, Now.AddMinutes(-20)) };
+        var back = Mail(5, Now.AddMinutes(-25), [1, 4, 5]);
+
+        var roster = FleetRoster.Build([.. fleet, deaths[0], .. back, deaths[1], .. fleet], [1, 5], null, Now)!;
+
+        Assert.Equal(new long[] { 1, 2, 5 }, roster.KillmailIds.Order());
+        Assert.Equal(3, roster.KillmailCount);
+        Assert.Equal(new long[] { 3, 4 }, roster.LossKillmailIds.Order());
+        Assert.Equal(6, roster.Known);
+    }
 }
 
 public sealed class LiveEvidenceTests

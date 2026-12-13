@@ -3,7 +3,7 @@
         xmlns:local="clr-namespace:Hisa.App"
         x:Class="Hisa.App.XmppFeedOverlayWindow"
         Title="Notifications" Width="420" Height="560" MinWidth="300" MinHeight="220"
-        SystemDecorations="None" CanResize="True" ShowActivated="True"
+        WindowDecorations="None" CanResize="True" ShowActivated="True"
         ShowInTaskbar="False" Background="#101722">
   <Window.Styles>
     <Style Selector="Button.compact">
