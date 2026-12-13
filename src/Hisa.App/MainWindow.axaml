@@ -2022,11 +2022,28 @@
     <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
     <Border Grid.Row="1" Padding="6,3" Background="#121A26" BorderBrush="#263244" BorderThickness="0,1,0,0" IsVisible="{Binding IsBottomNavigationVisible}">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        <Button x:Name="UpdateReminderButton"
-                Classes="update-reminder"
-                Margin="0,0,8,0"
-                IsVisible="False"
-                Click="OnUpdateReminderClicked" />
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="UpdateReminderButton"
+                  Classes="update-reminder"
+                  Margin="0,0,8,0"
+                  IsVisible="False"
+                  Click="OnUpdateReminderClicked" />
+          <StackPanel x:Name="ServerStatusPanel"
+                      Orientation="Horizontal"
+                      Spacing="6"
+                      Margin="0,0,8,0"
+                      VerticalAlignment="Center"
+                      Background="Transparent"
+                      ToolTip.Tip="Tranquility status (ESI)">
+            <Ellipse x:Name="ServerStatusDot" Width="7" Height="7" Fill="#5C6878" VerticalAlignment="Center" />
+            <TextBlock x:Name="ServerStatusText" Text="Tranquility" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock x:Name="ServerPlayersSeparator" Text="·" Foreground="#4A5668" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
+            <TextBlock x:Name="ServerPlayersText" Foreground="#C9D4E3" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
+            <TextBlock Text="·" Foreground="#4A5668" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock x:Name="ServerUtcClockText" Text="--:--" Foreground="#C9D4E3" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Text="UTC" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
         <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" IsVisible="{Binding IsDebugBuild}" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
           <ToggleButton Classes="activity-strip"
