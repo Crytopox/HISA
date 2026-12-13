@@ -63,4 +63,26 @@ public sealed class RoamSessionsTests
         Assert.Null(RoamSessions.Current(sessions, Now));
         Assert.NotNull(RoamSessions.Previous(sessions, Now));
     }
+
+    [Fact]
+    public void PartOfABigFleetOnASmallKill_ContinuesTheRoam()
+    {
+        var fleet = Enumerable.Range(1, 140).Select(i => (long)i).ToList();
+        var sessions = RoamSessions.Split([Mail(40, fleet, 1), Mail(30, fleet.Take(14), 2), Mail(25, fleet.Skip(20).Take(95), 3)]);
+
+        Assert.Single(sessions);
+        Assert.Equal(3, sessions[0].Kills);
+    }
+
+    [Fact]
+    public void ASizeJumpAtAKnownMerge_ContinuesTheRoam()
+    {
+        var crew = Enumerable.Range(1, 8).Select(i => (long)i).ToList();
+        var merged = crew.Concat(Enumerable.Range(100, 40).Select(i => (long)i)).ToList();
+        // The crew's next mail has 40 more pilots, few of them known: without the merge it looks like another gang.
+        RoamEvidence[] evidence = [Mail(40, crew, 1), Mail(30, merged.Skip(6), 2)];
+
+        Assert.Equal(2, RoamSessions.Split(evidence).Count);
+        Assert.Single(RoamSessions.Split(evidence, [Now.AddMinutes(-29)]));
+    }
 }

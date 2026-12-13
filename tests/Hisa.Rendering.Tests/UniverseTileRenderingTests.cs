@@ -358,7 +358,8 @@ public sealed class UniverseTileRenderingTests
             Assert.Equal(anchor.X, map.WorldToScreen(worldAnchor).X, 8);
             Assert.Equal(anchor.Y, map.WorldToScreen(worldAnchor).Y, 8);
             Assert.True(map.UniverseWheelActive);
-            Assert.Equal(0, CountLabelPixels());
+            // Labels stay drawn while the wheel is active as long as the zoom stays inside their range.
+            Assert.True(CountLabelPixels() > 0);
             var marker = map.WorldToScreen(new Point(.55, .5));
             window.MouseDown(marker, MouseButton.Left);
             window.MouseUp(marker, MouseButton.Left);

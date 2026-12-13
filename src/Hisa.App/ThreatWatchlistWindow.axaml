@@ -25,8 +25,8 @@
 
     <Grid Grid.Row="1" ColumnDefinitions="Auto,2*,1.4*,Auto,Auto" ColumnSpacing="6">
       <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Kinds}" SelectedItem="{Binding NewKind}" MinWidth="100" FontSize="11" />
-      <TextBox Grid.Column="1" x:Name="NewNameBox" Watermark="{Binding NewNameWatermark}" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
-      <TextBox Grid.Column="2" Watermark="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
+      <TextBox Grid.Column="1" x:Name="NewNameBox" PlaceholderText="{Binding NewNameWatermark}" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
+      <TextBox Grid.Column="2" PlaceholderText="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
       <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding NewMode}" MinWidth="96" FontSize="11" />
       <Button Grid.Column="4" Classes="primary" Content="Add" MinHeight="24" Padding="12,2" Click="OnAddClicked" IsDefault="False" />
     </Grid>
@@ -47,8 +47,8 @@
                       </TextBlock>
                       <TextBlock Text="{Binding IdText}" Foreground="#6F84A1" FontSize="9" />
                     </StackPanel>
-                    <TextBox Grid.Column="2" Watermark="Label" Text="{Binding Label}" />
-                    <TextBox Grid.Column="3" Watermark="Note" Text="{Binding Note}" />
+                    <TextBox Grid.Column="2" PlaceholderText="Label" Text="{Binding Label}" />
+                    <TextBox Grid.Column="3" PlaceholderText="Note" Text="{Binding Note}" />
                     <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" MinHeight="24" Background="Transparent" BorderThickness="0" Foreground="#C98A8A"
                             Click="OnRemoveClicked" ToolTip.Tip="Remove" />
                   </Grid>

@@ -762,7 +762,7 @@ public sealed class ThreatTrackerGroupRow : INotifyPropertyChanged
     public bool HasLeaderLink => LeaderCharacterId is > 0;
     public string LeaderButtonText => _group?.Leader is { } leader ? $"zKill: {leader.Pilot.Name}" : "zKillboard";
     public string LeaderTooltip => _group?.Leader is { } leader
-        ? $"Open {leader.Pilot.Name} on zKillboard ({leader.Describe()})"
+        ? $"Open {leader.Pilot.Name} on zKillboard. Likely FC ({leader.Likelihood:P0}): {(leader.Reasons.Count > 0 ? string.Join("; ", leader.Reasons.Take(3)) : leader.Describe())}"
         : "Open on zKillboard";
     public string Name => _group?.Name ?? string.Empty;
     public int EstimatedSize => _group?.EstimatedSize ?? 0;

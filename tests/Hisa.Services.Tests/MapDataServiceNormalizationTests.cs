@@ -1,7 +1,6 @@
 using Hisa.Core.Models;
 using Hisa.Services;
 using Microsoft.Data.Sqlite;
-using Xunit.Abstractions;
 
 namespace Hisa.Services.Tests;
 

@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
+using Avalonia.VisualTree;
 using Hisa.Core.Models;
 
 namespace Hisa.App;
@@ -181,16 +182,39 @@ public sealed partial class XmppLinkText : SelectableTextBlock
     internal static void ClearSelectionOnOutsideClick(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not TopLevel window ||
-            window.FocusManager?.GetFocusedElement() is not XmppLinkText text ||
-            text.SelectionStart == text.SelectionEnd ||
             e.KeyModifiers.HasFlag(KeyModifiers.Shift) ||
             e.GetCurrentPoint(window).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
+            return;
+        var focused = window.FocusManager?.GetFocusedElement();
+        // A transcript's selection can span several message blocks: it decides as a whole.
+        if ((focused as XmppTranscript ?? (focused as Visual)?.FindAncestorOfType<XmppTranscript>()) is { } transcript)
+        {
+            transcript.ClearSelectionOnOutsideClick(e);
+            return;
+        }
+        if (focused is not XmppLinkText text || text.SelectionStart == text.SelectionEnd)
             return;
 
         var start = Math.Min(text.SelectionStart, text.SelectionEnd);
         var length = Math.Abs(text.SelectionEnd - text.SelectionStart);
         if (e.Source != text || !text.Hits(start, length, e.GetPosition(text)))
             text.ClearSelection();
+    }
+
+    /// <summary>Length of the laid-out text, which selection positions index into.</summary>
+    internal int ContentLength => _content.Length;
+
+    internal string Content => _content;
+
+    /// <summary>The text position under <paramref name="point"/> (in this control's coordinates).</summary>
+    internal int TextPositionAt(Point point) =>
+        Math.Clamp(TextLayout.HitTestPoint(TextPoint(point)).TextPosition, 0, _content.Length);
+
+    internal bool HitsSelection(Point point)
+    {
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        var length = Math.Abs(SelectionEnd - SelectionStart);
+        return length > 0 && Hits(start, length, point);
     }
 
     internal void EndSelection()
@@ -433,7 +457,8 @@ public sealed partial class XmppLinkText : SelectableTextBlock
         if (_textRuns is not null && SelectionStart == SelectionEnd) return base.CreateTextLayout(text);
 
         var typeface = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
-        var defaults = new GenericTextRunProperties(typeface, FontFeatures, FontSize, TextDecorations, Foreground);
+        var defaults = new GenericTextRunProperties(typeface, fontRenderingEmSize: FontSize,
+            textDecorations: TextDecorations, foregroundBrush: Foreground, fontFeatures: FontFeatures);
         var paragraph = new GenericTextParagraphProperties(FlowDirection, TextAlignment, true, false,
             defaults, TextWrapping, LineHeight, 0, LetterSpacing);
         return new TextLayout(new InlinesTextSource(runs, SelectedForegrounds(runs)), paragraph, TextTrimming,
@@ -459,9 +484,11 @@ public sealed partial class XmppLinkText : SelectableTextBlock
                 var style = characters.Properties;
                 // Padding and date-label placeholders must stay invisible when selected.
                 if (style.ForegroundBrush is not ISolidColorBrush { Color.A: 0 })
-                    spans.Add(new(first, last - first, new GenericTextRunProperties(style.Typeface, style.FontFeatures,
-                        style.FontRenderingEmSize, style.TextDecorations, brush, style.BackgroundBrush,
-                        style.BaselineAlignment, style.CultureInfo)));
+                    spans.Add(new(first, last - first, new GenericTextRunProperties(style.Typeface,
+                        fontRenderingEmSize: style.FontRenderingEmSize, textDecorations: style.TextDecorations,
+                        foregroundBrush: brush, backgroundBrush: style.BackgroundBrush,
+                        baselineAlignment: style.BaselineAlignment, cultureInfo: style.CultureInfo,
+                        fontFeatures: style.FontFeatures)));
             }
             if (offset >= end) break;
         }

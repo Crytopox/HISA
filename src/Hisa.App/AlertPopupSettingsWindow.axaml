@@ -26,11 +26,11 @@
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
               <StackPanel Spacing="3">
                 <TextBlock Classes="label" Text="Max cards on screen" />
-                <TextBox x:Name="PopupMaxCardsTextBox" Watermark="8" />
+                <TextBox x:Name="PopupMaxCardsTextBox" PlaceholderText="8" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="3">
                 <TextBlock Classes="label" Text="Auto-dismiss (seconds)" />
-                <TextBox x:Name="PopupAutoDismissTextBox" Watermark="18" />
+                <TextBox x:Name="PopupAutoDismissTextBox" PlaceholderText="18" />
               </StackPanel>
             </Grid>
           </StackPanel>
@@ -42,11 +42,11 @@
             <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="12">
               <StackPanel Spacing="3">
                 <TextBlock Classes="label" Text="Width (px)" />
-                <TextBox x:Name="PopupWidthTextBox" Watermark="250" />
+                <TextBox x:Name="PopupWidthTextBox" PlaceholderText="250" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="3">
                 <TextBlock Classes="label" Text="Height (px)" />
-                <TextBox x:Name="PopupHeightTextBox" Watermark="320" />
+                <TextBox x:Name="PopupHeightTextBox" PlaceholderText="320" />
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="3">
                 <Grid ColumnDefinitions="*,Auto">
@@ -70,11 +70,11 @@
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="3">
                 <TextBlock Classes="label" Text="Offset X (px)" />
-                <TextBox x:Name="PopupOffsetXTextBox" Watermark="12" />
+                <TextBox x:Name="PopupOffsetXTextBox" PlaceholderText="12" />
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="3">
                 <TextBlock Classes="label" Text="Offset Y (px)" />
-                <TextBox x:Name="PopupOffsetYTextBox" Watermark="56" />
+                <TextBox x:Name="PopupOffsetYTextBox" PlaceholderText="56" />
               </StackPanel>
             </Grid>
             <Border Classes="card-inset">

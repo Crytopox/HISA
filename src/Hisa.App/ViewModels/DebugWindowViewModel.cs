@@ -47,9 +47,9 @@ public sealed class DebugWindowViewModel : INotifyPropertyChanged
         EsiEntries = [];
 
         // Nothing is subscribed or ticking until the debug window is opened (see Activate).
-        _esiUiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _esiUiTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromSeconds(1) };
         _esiUiTimer.Tick += (_, _) => RaiseEsiRateProperties(includeGroup: true);
-        _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _flushTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromMilliseconds(250) };
         _flushTimer.Tick += (_, _) => FlushPending();
     }
 

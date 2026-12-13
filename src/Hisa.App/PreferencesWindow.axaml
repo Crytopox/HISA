@@ -204,7 +204,7 @@
                     <Grid ColumnDefinitions="Auto,200,*" ColumnSpacing="10" Margin="0,2,0,0">
                       <TextBlock Classes="label" Text="Minimum value (ISK)" VerticalAlignment="Center" />
                       <TextBox Grid.Column="1" x:Name="ZkillMinimumValueBox"
-                               Watermark="0"
+                               PlaceholderText="0"
                                Text="0"
                                TextAlignment="Right"
                                TextChanged="OnZkillMinimumValueChanged" />
@@ -222,7 +222,7 @@
                     <TextBlock Classes="hint" Text="Killmails where most attackers are in your alliance or its coalition show blue on the map, raise no alerts and are never tracked as threats." />
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                       <AutoCompleteBox x:Name="AllianceSearchBox"
-                                       Watermark="Search alliance name or ticker"
+                                       PlaceholderText="Search alliance name or ticker"
                                        FilterMode="None"
                                        MinimumPrefixLength="2"
                                        MinimumPopulateDelay="0:0:0.15"
@@ -263,7 +263,7 @@
                     <TextBlock Classes="card-title" Text="EVE logs folder" />
                     <TextBlock Classes="hint" Text="The logs root folder, which contains ChatLogs, GameLogs, FleetLogs and MarketLogs." />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <TextBox Text="{Binding LogsRootPath, Mode=TwoWay}" Watermark="C:\Users\username\Documents\EVE\logs" />
+                      <TextBox Text="{Binding LogsRootPath, Mode=TwoWay}" PlaceholderText="C:\Users\username\Documents\EVE\logs" />
                       <Button Grid.Column="1" Content="Browse…" Click="OnBrowseLogsRootPathClicked" />
                     </Grid>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

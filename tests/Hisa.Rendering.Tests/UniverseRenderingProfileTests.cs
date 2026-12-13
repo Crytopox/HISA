@@ -6,7 +6,6 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Hisa.Core.Models;
 using Hisa.Rendering.Controls;
-using Xunit.Abstractions;
 
 namespace Hisa.Rendering.Tests;
 

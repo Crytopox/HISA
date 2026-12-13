@@ -45,7 +45,7 @@
             <Border Classes="editor-card">
               <StackPanel Spacing="6">
                 <TextBlock Classes="editor-section-title" Text="Custom Layout Region" />
-                <TextBox Text="{Binding NewRegionName}" Watermark="New custom region name..." />
+                <TextBox Text="{Binding NewRegionName}" PlaceholderText="New custom region name..." />
                 <Button Classes="editor-compact" Content="Create Region" Click="OnCreateCustomRegionClicked" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
                   <Button Classes="editor-compact" Grid.Column="0" Content="Export Selected" Click="OnExportSelectedRegionClicked" />
