@@ -193,10 +193,11 @@ public sealed class ThreatReplayRegressionTests : IDisposable
         Assert.Null(optimus.GroupKey);
         Assert.Equal(1, optimus.ObservedGroupSize);
         Assert.Contains(tracker.GetUnits(), u => u.IsSolo && u.Name == "Optimus Mecca");
-        // His usual companions, Hanbo HAN and GAnnio, are out as a pair; he is listed as having split off since his loss.
+        // Hanbo HAN and GAnnio are out as a pair. He last flew with them five days earlier (12-05), past the two days
+        // groups look at, so he isn't one of theirs any more and isn't listed as having split off from them either.
         var pair = Assert.Single(tracker.GetGroups(), g => g.ActiveMembers.Any(m => m.Name == "Hanbo HAN"));
         Assert.Equal(new[] { "GAnnio", "Hanbo HAN" }, pair.ActiveMembers.Select(m => m.Name).Order());
-        Assert.StartsWith("died", pair.SplitOff["Optimus Mecca"]);
+        Assert.False(pair.SplitOff.ContainsKey("Optimus Mecca"));
         Assert.True(pair.ActiveSize <= 3, $"pair sized {pair.ActiveSize}");
     }
 

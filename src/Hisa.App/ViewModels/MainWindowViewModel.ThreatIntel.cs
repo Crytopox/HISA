@@ -24,7 +24,7 @@ public sealed partial class MainWindowViewModel
     private IReadOnlyDictionary<long, SystemThreatSummary> _intelThreatByNodeId = new Dictionary<long, SystemThreatSummary>();
     private bool _threatIntelEnabled = true;
     private bool _threatIntelDeepAnalysis = true;
-    private int _threatIntelRetentionDays = 30;
+    private int _threatIntelRetentionDays = Hisa.Data.Database.ThreatIntelStore.DefaultRetentionDays;
     private bool _showThreatBadges = true;
     private ThreatTrackerMode _threatTrackerMode = ThreatTrackerMode.Docked;
     private double _threatTrackerDockWidth = 320;
@@ -190,7 +190,7 @@ public sealed partial class MainWindowViewModel
     {
         ThreatIntelEnabled = await _settingsService.GetAsync<bool?>(ThreatIntelEnabledKey) ?? true;
         ThreatIntelDeepAnalysis = await _settingsService.GetAsync<bool?>(ThreatIntelDeepAnalysisKey) ?? true;
-        ThreatIntelRetentionDays = await _settingsService.GetAsync<int?>(ThreatIntelRetentionDaysKey) ?? 30;
+        ThreatIntelRetentionDays = await _settingsService.GetAsync<int?>(ThreatIntelRetentionDaysKey) ?? Hisa.Data.Database.ThreatIntelStore.DefaultRetentionDays;
         ShowThreatBadges = await _settingsService.GetAsync<bool?>(ShowThreatBadgesKey) ?? true;
         ThreatTrackerDockWidth = await _settingsService.GetAsync<double?>(ThreatTrackerDockWidthKey) ?? 320;
         var mode = await _settingsService.GetAsync<ThreatTrackerMode?>(ThreatTrackerModeKey) ?? ThreatTrackerMode.Docked;
