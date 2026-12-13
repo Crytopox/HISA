@@ -1408,7 +1408,12 @@ public sealed partial class MapControl : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        _universeFrameRevision++;
+        var hoverOnly = IsHoverOnlyProperty(change.Property);
+        if (!hoverOnly && !IsPointerOrFocusProperty(change.Property))
+        {
+            _universeFrameRevision++;
+        }
+
         OnReportOverlayPropertyChanged(change.Property);
         if (AffectsIndicatorLabelSize(change.Property))
         {
@@ -1426,6 +1431,7 @@ public sealed partial class MapControl : Control
         // map scene; re-baking the static layer for them was pure waste.
         if (change.Property != SuspendAnimationsProperty &&
             change.Property != SelectedNodeIdProperty &&
+            !hoverOnly &&
             change.Property.OwnerType == typeof(MapControl))
         {
             _staticLayerDirty = true;
@@ -1460,6 +1466,21 @@ public sealed partial class MapControl : Control
             UpdateAnimationTimerState();
         }
     }
+
+    /// <summary>
+    /// Data read only by hover popups and report overlays, which are drawn above the cached scene every frame. A new
+    /// value repaints those (they're registered to affect render) but leaves the baked map alone.
+    /// </summary>
+    private static bool IsHoverOnlyProperty(AvaloniaProperty property) =>
+        property == IntelRecentReportsByNodeIdProperty || property == ZkillRecentReportsByNodeIdProperty;
+
+    /// <summary>Pointer and focus state change nothing in the universe scene layer (hover is drawn above it).</summary>
+    private static bool IsPointerOrFocusProperty(AvaloniaProperty property) =>
+        property == IsPointerOverProperty || property == IsFocusedProperty || property == IsKeyboardFocusWithinProperty;
+
+    /// <summary>How many times the map baked its static picture since start (diagnostics).</summary>
+    public long StaticLayerBakeCount => _staticLayerBakeCount;
+    private long _staticLayerBakeCount;
 
     private void UpdateAnimationTimerState()
     {
@@ -2901,6 +2922,7 @@ public sealed partial class MapControl : Control
                 DrawStaticSceneWithoutAnimationPhase(ctx, bounds);
             }
 
+            _staticLayerBakeCount++;
             _staticLayerDirty = false;
             return true;
         }

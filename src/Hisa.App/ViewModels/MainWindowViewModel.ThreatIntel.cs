@@ -159,7 +159,11 @@ public sealed partial class MainWindowViewModel
         _hostileTracker = hostileTracker;
         _pilotProfileService = pilotProfileService;
         _threatWatchlist = watchlist;
-        _hostileTracker.Changed += (_, _) => QueueThreatTrackerRefresh();
+        _hostileTracker.Changed += (_, _) =>
+        {
+            Interlocked.Increment(ref _hostileTrackerVersion);
+            QueueThreatTrackerRefresh();
+        };
         _hostileTracker.SightingRecorded += (_, hostile) => OnThreatSightingRecorded(hostile);
         if (watchlist is not null) watchlist.Changed += (_, _) => QueueThreatTrackerRefresh();
         ThreatTracker.ShipNameResolver = typeId => _intelFeed.GetShipTypeName(typeId);
@@ -641,8 +645,8 @@ public sealed partial class MainWindowViewModel
             var mapNodeIds = ThreatMapNodeIds();
             var clearedAfter = ClearedIntelSystems();
             var window = TimeSpan.FromMinutes(Math.Max(1, IntelSystemExpiryMinutes));
-            var groups = (_hostileTracker.GetGroups() ?? []).ToDictionary(g => g.Key);
-            foreach (var hostile in _hostileTracker.GetActiveHostiles(window) ?? [])
+            var (activeHostiles, groups) = ThreatOverlayInputs(window);
+            foreach (var hostile in activeHostiles)
             {
                 if (hostile.Profile is not { } profile || profile.Score <= 0) continue;
                 var systemId = hostile.LastSighting.SystemId;
@@ -712,7 +716,8 @@ public sealed partial class MainWindowViewModel
             _intelHostileScoresWithThreatsForView = scoresForView;
         }
 
-        if (result.Count > 0 || _intelThreatByNodeId.Count > 0)
+        // Badges are baked into the map's static picture: only hand over a change.
+        if (!SameThreats(result, _intelThreatByNodeId))
         {
             _intelThreatByNodeId = result;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelThreatByNodeIdForView)));
@@ -725,6 +730,31 @@ public sealed partial class MainWindowViewModel
 
         static bool SameScores(IReadOnlyDictionary<long, int> a, IReadOnlyDictionary<long, int> b) =>
             ReferenceEquals(a, b) || a.Count == b.Count && a.All(kvp => b.TryGetValue(kvp.Key, out var v) && v == kvp.Value);
+    }
+
+    private int _hostileTrackerVersion;
+    private (int Version, TimeSpan Window, DateTime AtUtc, IReadOnlyList<TrackedHostile> Hostiles, Dictionary<long, HostileGroupView> Groups)? _threatOverlayInputs;
+    /// <summary>Scores and ages move on even without news: re-read at least this often.</summary>
+    private static readonly TimeSpan ThreatOverlayInputsLifetime = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The tracker's active hostiles (fully scored) and groups. Building them is the expensive part of the threat
+    /// overlay, so the last answer is reused until the tracker reports a change.
+    /// </summary>
+    private (IReadOnlyList<TrackedHostile> Hostiles, Dictionary<long, HostileGroupView> Groups) ThreatOverlayInputs(TimeSpan window)
+    {
+        var version = Volatile.Read(ref _hostileTrackerVersion);
+        var now = DateTime.UtcNow;
+        if (_threatOverlayInputs is { } cached && cached.Version == version && cached.Window == window
+            && now - cached.AtUtc < ThreatOverlayInputsLifetime)
+        {
+            return (cached.Hostiles, cached.Groups);
+        }
+
+        var groups = (_hostileTracker!.GetGroups() ?? []).ToDictionary(g => g.Key);
+        var hostiles = _hostileTracker.GetActiveHostiles(window) ?? [];
+        _threatOverlayInputs = (version, window, now, hostiles, groups);
+        return (hostiles, groups);
     }
 
     /// <summary>Systems of the open map, or null when no system map is open (region overview).</summary>

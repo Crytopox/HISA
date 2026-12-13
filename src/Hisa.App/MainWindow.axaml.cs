@@ -223,6 +223,7 @@ public partial class MainWindow : Window
         DataContext = vm;
         _boundVm = vm;
         _services = services;
+        StartRenderStatsLog();
         _updateService = updateService;
         _killmailAppService = killmailAppService;
         _lastKnownViewMode = vm.SelectedViewMode;

@@ -3902,7 +3902,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         var receivedAtUtc = DateTimeOffset.UtcNow;
         Dispatcher.UIThread.Post(() =>
         {
-            RebuildIntelPresenceForView();
+            var popupAdded = false;
             if (!report.IsHistorical &&
                 ShouldKeepIntelReportForCurrentSettings(report) &&
                 !_intelNotificationFilter.Suppresses(report) &&
@@ -3912,6 +3912,18 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                     _mapReportPopupRequests.Add(new MapReportPopupRequest(report.DedupeKey, system, receivedAtUtc, IsKillmail: isZkillReport || report.Killmail is not null));
                 if (_mapReportPopupRequests.Count > MaxIntelReportHistory)
                     _mapReportPopupRequests.RemoveRange(0, _mapReportPopupRequests.Count - MaxIntelReportHistory);
+                popupAdded = true;
+            }
+
+            // Kills anywhere in New Eden arrive here; one off the open map changes nothing drawn on it.
+            // Chat intel always counts: a pilot reported elsewhere can move off a system on the map.
+            if (!isZkillReport || IsReportOnOpenMap(report))
+            {
+                // The popup is announced after the rebuild, so it opens with its report already in the hover data.
+                QueueIntelPresenceRebuild(popupsChanged: popupAdded);
+            }
+            else if (popupAdded)
+            {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MapReportPopupRequests)));
             }
         });
@@ -4331,23 +4343,32 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private void OnIntelSnapshotUpdated(object? sender, IReadOnlyDictionary<long, IntelSystemSnapshot> snapshot)
     {
+        var mapNodeIds = Volatile.Read(ref _openMapNodeIds);
+        bool matters;
         lock (_intelSnapshotsBySystemId)
         {
-            _intelSnapshotsBySystemId.Clear();
             var nowUtc = DateTime.UtcNow;
+            var fresh = new Dictionary<long, IntelSystemSnapshot>(snapshot.Count);
             foreach (var kvp in snapshot)
             {
                 if (IsIntelSnapshotFresh(kvp.Value, nowUtc))
                 {
-                    _intelSnapshotsBySystemId[kvp.Key] = kvp.Value;
+                    fresh[kvp.Key] = kvp.Value;
                 }
+            }
+
+            matters = IntelSnapshotChangeMatters(_intelSnapshotsBySystemId, fresh, mapNodeIds);
+            _intelSnapshotsBySystemId.Clear();
+            foreach (var kvp in fresh)
+            {
+                _intelSnapshotsBySystemId[kvp.Key] = kvp.Value;
             }
         }
 
-        Dispatcher.UIThread.Post(() =>
+        if (matters)
         {
-            RebuildIntelPresenceForView();
-        });
+            Dispatcher.UIThread.Post(() => QueueIntelPresenceRebuild());
+        }
     }
 
     private void ScheduleActivityCardsRebuild()
@@ -4401,9 +4422,19 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Rebuilds the intel overlays now, from scratch (settings, map or history changed).</summary>
     private void RebuildIntelPresenceForView()
     {
+        _zkillHoverCardCache.Clear();
+        RebuildIntelPresenceCore();
+    }
+
+    private void RebuildIntelPresenceCore()
+    {
+        IntelPresenceRebuildCount++;
+        _intelPresenceExpiryTimer?.Stop();
         var graph = CurrentGraph;
+        UpdateOpenMapNodes(graph);
         if (graph is null || graph.Nodes.Count == 0 || SelectedViewMode == MapViewMode.UniverseRegions)
         {
             _intelIconKeysByNodeId = new Dictionary<long, IReadOnlyList<string>>();
@@ -4579,7 +4610,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 g => g.Key,
                 g => (IReadOnlyList<IntelMapHoverKillmail>)g
                     .OrderByDescending(x => x.Report.TimestampUtc)
-                    .Select(x =>
+                    .Select(x => CachedZkillHoverCard(x.Report, () =>
                     {
                         var victim = BuildZkillVictimCard(x.Report.Killmail, x.Report.ReportedShipNames, x.Report.ReportedShipTypeIds, x.Report.ShipClasses);
                         var allAttackers = BuildZkillAttackerCards(x.Report.Killmail);
@@ -4614,8 +4645,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                             IskLostLabel = $"ISK Lost: {FormatCompactIsk(x.Report.Killmail?.TotalValue ?? 0m)}",
                             IsFriendly = IsFriendlyKill(x.Report.Killmail)
                         };
-                    })
+                    }))
                     .ToList());
+        TrimZkillHoverCardCache(zkillByNode);
 
         // Snapshot state and hover history are updated independently. Do not render a ring
         // when its supporting report has already expired or was not loaded during startup.
@@ -4629,20 +4661,32 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             .Where(kvp => reportNodeIds.Contains(kvp.Key))
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
 
-        _intelIconKeysByNodeId = iconsByNode;
-        _intelRecentReportsByNodeId = intelByNode;
-        _zkillRecentReportsByNodeId = zkillByNode;
-        _intelHostileScoresByNodeId = hostileScoresByNode;
         // Systems whose only live intel is our own side's kills: ring drawn blue, not as a threat.
-        _friendlyIntelNodeIds = zkillByNode
+        var friendlyNodeIds = zkillByNode
             .Where(kvp => !intelByNode.ContainsKey(kvp.Key) && kvp.Value.Count > 0 && kvp.Value.All(k => k.IsFriendly))
             .Select(kvp => kvp.Key)
             .ToHashSet();
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FriendlyIntelNodeIdsForView)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelIconKeysByNodeIdForView)));
+        ScheduleIntelPresenceExpiry(snapshot.Values
+            .Where(system => system.LastUpdatedUtc >= snapshotCutoffUtc && validNodeIds.Contains(system.SolarSystemId))
+            .Select(system => system.LastUpdatedUtc + TimeSpan.FromMinutes(IntelSystemExpiryMinutes))
+            .Concat(history
+                .Where(r => r.Systems.Any(name => !string.IsNullOrWhiteSpace(name) && nodeByName.ContainsKey(name)))
+                .Select(r => r.TimestampUtc + TimeSpan.FromMinutes(IntelListExpiryMinutes))));
+
+        // Rings, icons and colours are baked into the map's static picture: only hand over what actually changed,
+        // so a rebuild that changes nothing doesn't make the map redraw. Hover data is cheap to replace.
+        var iconsChanged = !SameIconKeys(_intelIconKeysByNodeId, iconsByNode);
+        var friendlyChanged = !_friendlyIntelNodeIds.SetEquals(friendlyNodeIds);
+        _intelIconKeysByNodeId = iconsChanged ? iconsByNode : _intelIconKeysByNodeId;
+        _intelRecentReportsByNodeId = intelByNode;
+        _zkillRecentReportsByNodeId = zkillByNode;
+        _intelHostileScoresByNodeId = hostileScoresByNode;
+        _friendlyIntelNodeIds = friendlyChanged ? friendlyNodeIds : _friendlyIntelNodeIds;
+        if (friendlyChanged) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FriendlyIntelNodeIdsForView)));
+        if (iconsChanged) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelIconKeysByNodeIdForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelRecentReportsByNodeIdForView)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ZkillRecentReportsByNodeIdForView)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelHostileScoresByNodeIdForView)));
+        // Hostile scores go to the map through RebuildIntelThreatForView, which only publishes them when they change.
         RebuildIntelThreatForView();
     }
 
@@ -8373,6 +8417,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         _isMainWindowShown = shown;
         UpdateOverlayAgeTimer();
+        if (shown) RunDeferredIntelPresenceRebuild();
     }
 
     private bool AreOverlayAgesVisible =>
@@ -8550,7 +8595,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
             if (changed)
             {
-                RebuildIntelPresenceForView();
+                QueueIntelPresenceRebuild(hoverDetailsChanged: true);
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IntelCardsForView)));
                 _ = ResolveIntelCharacterIdsAsync();
             }
@@ -8712,7 +8757,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
                 if (changed)
                 {
-                    RebuildIntelPresenceForView();
+                    QueueIntelPresenceRebuild(hoverDetailsChanged: true);
                     RequestOverlayCardsUiRefresh(intelCardsChanged: true, zkillCardsChanged: true);
                 }
             });
