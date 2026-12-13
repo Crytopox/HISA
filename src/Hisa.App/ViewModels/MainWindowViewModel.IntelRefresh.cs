@@ -34,6 +34,13 @@ public partial class MainWindowViewModel
     /// <summary>Rebuilds the intel overlays shortly, folding everything else that asks in the meantime into one pass.</summary>
     private void QueueIntelPresenceRebuild(bool popupsChanged = false, bool hoverDetailsChanged = false)
     {
+        // DispatcherTimer.RunOnce binds to the calling thread's dispatcher (Avalonia 12), so hop to the UI thread first.
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => QueueIntelPresenceRebuild(popupsChanged, hoverDetailsChanged));
+            return;
+        }
+
         _intelPresencePopupsPending |= popupsChanged;
         _intelPresenceHoverDetailsChanged |= hoverDetailsChanged;
         if (_intelPresenceRebuildQueued) return;
@@ -160,7 +167,7 @@ public partial class MainWindowViewModel
         if (delay < MinIntelPresenceExpiryDelay) delay = MinIntelPresenceExpiryDelay;
         if (_intelPresenceExpiryTimer is null)
         {
-            _intelPresenceExpiryTimer = new DispatcherTimer(DispatcherPriority.Background);
+            _intelPresenceExpiryTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread);
             _intelPresenceExpiryTimer.Tick += (_, _) =>
             {
                 _intelPresenceExpiryTimer.Stop();

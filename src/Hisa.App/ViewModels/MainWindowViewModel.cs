@@ -682,14 +682,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         IntelHistory.PreferencesChanged += OnIntelHistoryPreferencesChanged;
         _intelFeed.SnapshotUpdated += OnIntelSnapshotUpdated;
         _miningSessionFeed.SnapshotUpdated += OnMiningSnapshotUpdated;
-        _intelOverlayAgeTimer = new DispatcherTimer { Interval = OverlayAgeChipRefreshInterval };
+        _intelOverlayAgeTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = OverlayAgeChipRefreshInterval };
         _intelOverlayAgeTimer.Tick += (_, _) => RefreshIntelOverlayCardAges();
-        _miningSiteReminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _miningSiteReminderTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromSeconds(20) };
         _miningSiteReminderTimer.Tick += async (_, _) => await CheckMiningSiteRemindersAsync();
         _miningSiteReminderTimer.Start();
-        _miningSiteAlertDispatchTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _miningSiteAlertDispatchTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromSeconds(3) };
         _miningSiteAlertDispatchTimer.Tick += async (_, _) => await DispatchNextMiningSiteAlertAsync();
-        _miningOverlayRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _miningOverlayRefreshTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromSeconds(5) };
         _miningOverlayRefreshTimer.Tick += async (_, _) =>
         {
             if (IsMiningOverlayVisible)
@@ -697,15 +697,15 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 await RefreshMiningOverlayAsync();
             }
         };
-        _miningOverlaySettingsSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _miningOverlaySettingsSaveTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromMilliseconds(350) };
         _miningOverlaySettingsSaveTimer.Tick += async (_, _) => await FlushMiningOverlaySettingsAsync();
-        _activityCardsRebuildDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _activityCardsRebuildDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromMilliseconds(300) };
         _activityCardsRebuildDebounceTimer.Tick += (_, _) =>
         {
             _activityCardsRebuildDebounceTimer.Stop();
             _ = RunScheduledActivityCardsRebuildAsync();
         };
-        _overlayCardUiRefreshDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        _overlayCardUiRefreshDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromMilliseconds(80) };
         _overlayCardUiRefreshDebounceTimer.Tick += (_, _) =>
         {
             _overlayCardUiRefreshDebounceTimer.Stop();

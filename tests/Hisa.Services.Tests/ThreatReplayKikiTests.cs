@@ -2,7 +2,6 @@ using System.Text;
 using Hisa.Core.Models;
 using Hisa.Core.ThreatIntel;
 using Hisa.Services.ThreatIntel;
-using Xunit.Abstractions;
 
 namespace Hisa.Services.Tests;
 

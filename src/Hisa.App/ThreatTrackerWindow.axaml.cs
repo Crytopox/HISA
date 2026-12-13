@@ -12,13 +12,25 @@ public partial class ThreatTrackerWindow : Window
     private bool _shutdown;
     private bool _restored;
     private bool _applyingPlacement;
+    private readonly BorderlessWindowResize _chrome;
 
     public ThreatTrackerWindow()
     {
         InitializeComponent();
+        _chrome = new BorderlessWindowResize(this);
+        foreach (var grip in new Control[]
+                 {
+                     ResizeNorth, ResizeSouth, ResizeWest, ResizeEast,
+                     ResizeNorthWest, ResizeNorthEast, ResizeSouthWest, ResizeSouthEast
+                 })
+        {
+            _chrome.AddGrip(grip);
+        }
+        _chrome.AddDragArea(Panel.Header);
         _saveTimer.Tick += async (_, _) => { _saveTimer.Stop(); await SavePlacementAsync(); };
         Closing += (_, e) =>
         {
+            _chrome.Cancel();
             if (_shutdown) return;
             e.Cancel = true;
             _main?.HideThreatTracker();

@@ -177,9 +177,9 @@ public partial class XmppWindow
         AddHandler(PointerPressedEvent, XmppLinkText.ClearSelectionOnOutsideClick, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnTabDragPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnTabDragPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        XmppWindowFrame.KeepFlat(this);
         Opened += async (_, _) =>
         {
-            XmppWindowFrame.HideSystemBorder(this);
             if (_ready) return;
             await RunAsync(async () =>
             {

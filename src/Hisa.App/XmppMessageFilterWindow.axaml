@@ -4,7 +4,7 @@
         Title="Message filter"
         Width="440" Height="420" MinWidth="380" MinHeight="360"
         Background="#0E1520" FontFamily="Inter"
-        SystemDecorations="None" CanResize="True"
+        WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
@@ -79,13 +79,13 @@
             <StackPanel Spacing="8">
               <TextBlock Classes="section" Text="Match" />
               <TextBlock Text="Sender nick or JID" Classes="hint" />
-              <TextBox x:Name="SenderBox" Watermark="DelveBot or bot@example.org" />
+              <TextBox x:Name="SenderBox" PlaceholderText="DelveBot or bot@example.org" />
               <TextBlock Text="Scope" Classes="hint" />
               <ComboBox x:Name="ScopeBox" SelectionChanged="ScopeChanged" />
               <TextBlock x:Name="KindLabel" Text="Conversation type" Classes="hint" />
               <ComboBox x:Name="KindBox" />
               <TextBlock x:Name="AddressLabel" Text="Conversation address" Classes="hint" />
-              <TextBox x:Name="AddressBox" Watermark="name@example.org or room@conference…" />
+              <TextBox x:Name="AddressBox" PlaceholderText="name@example.org or room@conference…" />
 
               <TextBlock Classes="section" Text="Action" Margin="0,8,0,0" />
               <ComboBox x:Name="ActionBox" />

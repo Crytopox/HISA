@@ -27,15 +27,15 @@
             <TextBlock Grid.Column="2" Classes="caption" Text="COLOR" />
 
             <TextBlock Grid.Row="1" Classes="value" Text="Low" VerticalAlignment="Center" />
-            <TextBox Grid.Row="1" Grid.Column="1" x:Name="LowMaximumTextBox" Watermark="5" />
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="LowMaximumTextBox" PlaceholderText="5" />
             <colorPicker:ColorPicker Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding LowPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
             <TextBlock Grid.Row="2" Classes="value" Text="Medium" VerticalAlignment="Center" />
-            <TextBox Grid.Row="2" Grid.Column="1" x:Name="MediumMaximumTextBox" Watermark="15" />
+            <TextBox Grid.Row="2" Grid.Column="1" x:Name="MediumMaximumTextBox" PlaceholderText="15" />
             <colorPicker:ColorPicker Grid.Row="2" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding MediumPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
             <TextBlock Grid.Row="3" Classes="value" Text="High" VerticalAlignment="Center" />
-            <TextBox Grid.Row="3" Grid.Column="1" x:Name="HighMaximumTextBox" Watermark="25" />
+            <TextBox Grid.Row="3" Grid.Column="1" x:Name="HighMaximumTextBox" PlaceholderText="25" />
             <colorPicker:ColorPicker Grid.Row="3" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding HighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
             <TextBlock Grid.Row="4" Classes="value" Text="Above high" VerticalAlignment="Center" />

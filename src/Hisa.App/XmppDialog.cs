@@ -42,7 +42,7 @@ internal sealed class XmppDialog : Window
         MaxHeight = 740;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        SystemDecorations = SystemDecorations.None;
+        WindowDecorations = WindowDecorations.None;
         // Opaque window: no OS transparency, so the compositor does not blend the dialog every frame.
         Background = WindowBg;
         FontFamily = new FontFamily("Inter");
@@ -145,7 +145,7 @@ internal sealed class XmppDialog : Window
 
     public TextBox Text(string label, string? value, string? watermark = null, bool secret = false)
     {
-        var field = new TextBox { Text = value, Watermark = watermark, FontSize = 12, MinHeight = 28 };
+        var field = new TextBox { Text = value, PlaceholderText = watermark, FontSize = 12, MinHeight = 28 };
         if (secret) field.PasswordChar = '●';
         AddLabeled(label, field);
         return field;

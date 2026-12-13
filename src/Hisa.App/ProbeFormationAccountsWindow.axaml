@@ -51,7 +51,7 @@
    </Grid>
    <Grid IsVisible="{Binding IsAccounts}" RowDefinitions="Auto,*" RowSpacing="8">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-     <TextBox Text="{Binding Search}" Watermark="Search characters, accounts or profiles…" />
+     <TextBox Text="{Binding Search}" PlaceholderText="Search characters, accounts or profiles…" />
      <Button Grid.Column="1" Content="Discovery ▾" Classes="quiet"><Button.Flyout><MenuFlyout><MenuItem Header="Refresh accounts" Click="OnRefresh" /><MenuItem Header="Settings locations…" Click="OnLocations" /></MenuFlyout></Button.Flyout></Button>
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
@@ -93,7 +93,7 @@
         </StackPanel></ScrollViewer></TabItem>
         <TabItem Header="File"><ScrollViewer><StackPanel Spacing="12" Margin="0,12,0,0">
          <TextBlock Text="Destination file" Classes="muted" /><SelectableTextBlock Text="{Binding TargetPath}" TextWrapping="Wrap" FontSize="12" /><TextBlock Text="{Binding TargetModified}" Classes="muted" />
-         <Separator /><TextBlock Text="Local alias" Classes="muted" /><TextBox Text="{Binding Alias}" Watermark="Optional name for this profile" /><Button Content="Save alias" Click="OnSaveAlias" HorizontalAlignment="Left" />
+         <Separator /><TextBlock Text="Local alias" Classes="muted" /><TextBox Text="{Binding Alias}" PlaceholderText="Optional name for this profile" /><Button Content="Save alias" Click="OnSaveAlias" HorizontalAlignment="Left" />
          <Separator /><Button Content="Backups and restore…" Click="OnBackups" HorizontalAlignment="Left" />
         </StackPanel></ScrollViewer></TabItem>
        </TabControl>
@@ -141,7 +141,7 @@
                 </Grid>
                </DataTemplate></ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBox Text="{Binding NewName}" Watermark="New formation name" IsVisible="{Binding NeedsName}" />
+              <TextBox Text="{Binding NewName}" PlaceholderText="New formation name" IsVisible="{Binding NeedsName}" />
               <TextBlock Text="{Binding Outcome}" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Outcome}" />
              </StackPanel>
             </Grid>

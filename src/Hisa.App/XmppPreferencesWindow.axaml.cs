@@ -545,7 +545,7 @@ internal static class XmppAvatarImage
                 Math.Max(1, (int)Math.Round(height * scale)));
             using var scaled = source.CreateScaledBitmap(target);
             using var stream = new MemoryStream();
-            scaled.Save(stream);
+            scaled.Save(stream, PngBitmapEncoderOptions.Default);
             if (stream.Length <= XmppProfileParsing.MaxAvatarBytes)
                 return (stream.ToArray(), "image/png");
         }

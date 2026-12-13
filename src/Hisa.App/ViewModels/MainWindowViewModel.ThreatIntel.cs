@@ -202,7 +202,7 @@ public sealed partial class MainWindowViewModel
         ThreatTrackerMode = mode;
         ThreatTracker.LoadPreferences(await _settingsService.GetAsync<ThreatTrackerPreferences>(ThreatTrackerPreferencesKey) ?? new());
 
-        _threatTrackerTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _threatTrackerTimer ??= new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromSeconds(30) };
         _threatTrackerTimer.Tick -= OnThreatTrackerTimerTick;
         _threatTrackerTimer.Tick += OnThreatTrackerTimerTick;
         _threatTrackerTimer.Start();

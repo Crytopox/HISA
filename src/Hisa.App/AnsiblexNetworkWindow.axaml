@@ -25,7 +25,7 @@
           <StackPanel Spacing="8">
             <TextBlock Classes="card-title" Text="Capital and ship class" />
             <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
-              <TextBox x:Name="CapitalSystemBox" Watermark="Capital system" />
+              <TextBox x:Name="CapitalSystemBox" PlaceholderText="Capital system" />
               <Button Grid.Column="1" Content="Set capital" Click="OnSetCapitalClicked" />
               <ComboBox Grid.Column="2" x:Name="ShipClassCombo" HorizontalAlignment="Stretch"
                         PlaceholderText="Ship class" SelectionChanged="OnShipClassChanged" />
@@ -45,9 +45,9 @@
           <StackPanel Spacing="8">
             <TextBlock Classes="card-title" Text="Add or remove a link" />
             <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
-              <TextBox x:Name="ManualFromSystemBox" Watermark="From system" />
+              <TextBox x:Name="ManualFromSystemBox" PlaceholderText="From system" />
               <TextBlock Grid.Column="1" Text="⇄" Foreground="#71D3D8" FontSize="14" VerticalAlignment="Center" />
-              <TextBox Grid.Column="2" x:Name="ManualToSystemBox" Watermark="To system" />
+              <TextBox Grid.Column="2" x:Name="ManualToSystemBox" PlaceholderText="To system" />
             </Grid>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
               <Button Content="Add / update link" Click="OnAddManualClicked" />
@@ -71,7 +71,7 @@
             <Button Grid.Column="2" Classes="primary" Content="Import" Click="OnImportClicked" />
           </Grid>
           <TextBox x:Name="ImportTextBox" Classes="multiline" TextWrapping="Wrap" Height="100"
-                   Watermark="Paste a full Goonwiki page or table, a Dotlan link (system::system,system::system), SYSTEM &lt;-&gt; SYSTEM, SYSTEM -&gt; SYSTEM or SYSTEM,SYSTEM" />
+                   PlaceholderText="Paste a full Goonwiki page or table, a Dotlan link (system::system,system::system), SYSTEM &lt;-&gt; SYSTEM, SYSTEM -&gt; SYSTEM or SYSTEM,SYSTEM" />
         </StackPanel>
       </Border>
 

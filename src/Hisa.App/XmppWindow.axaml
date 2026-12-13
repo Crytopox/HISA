@@ -3,8 +3,8 @@
         xmlns:local="clr-namespace:Hisa.App"
         x:Class="Hisa.App.XmppWindow" Title="HISA · Jabber" Width="960" Height="620"
         MinWidth="490" MinHeight="380" Background="#0E1520" FontFamily="Inter"
-        SystemDecorations="Full" CanResize="True" ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="0"
+        WindowDecorations="Full" CanResize="True" ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="0" WindowDrawnDecorations.TitleBarDecorations="None"
         Icon="avares://HISA/Assets/HISA-Logo.ico">
   <Window.Resources>
     <SolidColorBrush x:Key="XmppWindowBg">#0E1520</SolidColorBrush>
@@ -315,7 +315,7 @@
               </Button.Flyout>
             </Button>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="3">
-              <TextBox x:Name="FilterBox" Watermark="Filter…" FontSize="12" TextChanged="FilterChanged" MinHeight="26" />
+              <TextBox x:Name="FilterBox" PlaceholderText="Filter…" FontSize="12" TextChanged="FilterChanged" MinHeight="26" />
               <Button x:Name="AddMenuButton" Grid.Column="1" Classes="icon" ToolTip.Tip="Add"
                       AutomationProperties.Name="Add conversation">
                 <PathIcon Data="{StaticResource IconPlus}" Width="12" Height="12"
@@ -656,7 +656,7 @@
                 <Border x:Name="ComposeArea" Grid.Row="2" Margin="0,4,0,0" Classes="composer">
                   <Grid>
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBox x:Name="Compose" Classes="composer-input" Watermark="Write a message" AcceptsReturn="True" AcceptsTab="True"
+                      <TextBox x:Name="Compose" Classes="composer-input" PlaceholderText="Write a message" AcceptsReturn="True" AcceptsTab="True"
                                TextChanged="ComposeTextChanged"
                                TextWrapping="Wrap" MaxHeight="100" FontSize="13" />
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom"
@@ -742,7 +742,7 @@
                   <Border x:Name="SplitComposeArea" Grid.Row="4" Classes="composer">
                   <Grid>
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBox x:Name="SplitCompose" Classes="composer-input" Watermark="Write a message" AcceptsReturn="True"
+                      <TextBox x:Name="SplitCompose" Classes="composer-input" PlaceholderText="Write a message" AcceptsReturn="True"
                                TextWrapping="Wrap" MaxHeight="100" FontSize="13" />
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom"
                                   Margin="0,3,3,3">
