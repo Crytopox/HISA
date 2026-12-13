@@ -42,12 +42,17 @@ public static class FleetRoster
         var roster = new Dictionary<long, Entry>();
         var known = new HashSet<long>(memberIds);
         int lastTotal = 0, lastKnown = 0, mails = 0;
+        var killIds = new List<long>();
+        var lossIds = new List<long>();
         DateTime? lastMail = null;
 
         foreach (var mail in participants.GroupBy(p => p.KillmailId).OrderBy(g => g.Min(p => p.TimestampUtc)))
         {
             var time = mail.Min(p => p.TimestampUtc);
-            var attackers = mail.Where(p => !p.IsVictim).ToList();
+            // Friendly fire: the victim's own side on the mail by accident is no kill of theirs.
+            var victims = mail.Where(p => p.IsVictim).ToList();
+            var attackers = mail.Where(p => !p.IsVictim && !victims.Any(v =>
+                FriendlyFire.SameSide(p.AllianceId, p.CorporationId, v.AllianceId, v.CorporationId))).ToList();
 
             // The fleet's side of the mail: the allied bloc holding the most known members. Third parties are ignored.
             var bloc = attackers.GroupBy(AllyKey)
@@ -58,6 +63,7 @@ public static class FleetRoster
             if (bloc.Pilots is { Count: > 0 })
             {
                 mails++;
+                killIds.Add(mail.Key);
                 lastMail = time;
                 lastTotal = bloc.Pilots.Count;
                 lastKnown = bloc.Pilots.Count(p => roster.ContainsKey(p.CharacterId) || known.Contains(p.CharacterId));
@@ -72,6 +78,7 @@ public static class FleetRoster
 
             foreach (var victim in mail.Where(p => p.IsVictim && known.Contains(p.CharacterId)))
             {
+                if (!lossIds.Contains(mail.Key)) lossIds.Add(mail.Key);
                 var entry = Get(roster, victim, time);
                 if (entry.DiedAt is null || time > entry.DiedAt)
                 {
@@ -106,7 +113,9 @@ public static class FleetRoster
             LastMailTotal = lastTotal,
             LastMailKnown = lastKnown,
             LastMailUtc = lastMail,
-            KillmailCount = mails
+            KillmailCount = mails,
+            KillmailIds = killIds,
+            LossKillmailIds = lossIds
         };
     }
 

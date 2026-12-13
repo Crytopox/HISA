@@ -60,11 +60,15 @@ public static class GroupPresence
     /// <param name="members">The group's tracked members, each with their recent sightings (any order).</param>
     /// <param name="distance">Jumps between two systems, or null when further than the given limit.</param>
     /// <param name="losses">Known losses per character from outside the tracker (zKill), latest first or any order.</param>
+    /// <param name="fleetSharedReports">Reports (intel keys, "km:" killmail keys) that carried another pilot of the member's
+    /// fleet (see <see cref="FleetLinker"/>), from every attacker on the mail and not only the few recorded as sightings:
+    /// one of these also counts as being seen with the others again.</param>
     public static GroupPresenceResult Evaluate(
         IReadOnlyList<TrackedHostile> members,
         Func<long, long, int, int?> distance,
         DateTime nowUtc,
-        IReadOnlyDictionary<long, DateTime>? losses = null)
+        IReadOnlyDictionary<long, DateTime>? losses = null,
+        IReadOnlySet<string>? fleetSharedReports = null)
     {
         if (members.Count < 2) return GroupPresenceResult.Empty;
         var since = nowUtc - Window;
@@ -80,6 +84,7 @@ public static class GroupPresence
             .Where(g => g.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 2)
             .Select(g => g.Key)
             .ToHashSet();
+        if (fleetSharedReports is not null) sharedKeys.UnionWith(fleetSharedReports);
 
         var away = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<(TrackedHostile Member, HostileSighting Latest)>();
