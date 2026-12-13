@@ -243,15 +243,9 @@ public partial class XmppWindow
         }, DispatcherPriority.Loaded);
     }
 
-    private void ObserveTranscriptSelection(XmppLinkText text)
+    private void ObserveTranscriptSelection(XmppTranscript text)
     {
-        text.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == SelectableTextBlock.SelectionStartProperty ||
-                change.Property == SelectableTextBlock.SelectionEndProperty)
-                QueuePendingTranscriptRenders();
-        };
-        text.PointerCaptureLost += (_, _) => QueuePendingTranscriptRenders();
+        text.SelectionChanged += (_, _) => QueuePendingTranscriptRenders();
         text.AddHandler(PointerReleasedEvent, (_, _) => QueuePendingTranscriptRenders(),
             RoutingStrategies.Bubble, handledEventsToo: true);
     }
@@ -574,7 +568,8 @@ public partial class XmppWindow
 
     private void TranscriptAction(object? sender, RoutedEventArgs e)
     {
-        if (sender is not XmppLinkText { ActivatedAction: { } action }) return;
+        // Raised by the message block that was clicked, inside the transcript.
+        if ((e.Source as XmppLinkText ?? sender as XmppLinkText) is not { ActivatedAction: { } action }) return;
         if (action.StartsWith("collapse:", StringComparison.Ordinal))
         {
             _expandedFilterKeys.Add(action["collapse:".Length..]);

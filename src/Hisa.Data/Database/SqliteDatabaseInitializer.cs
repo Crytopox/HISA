@@ -9,6 +9,9 @@ namespace Hisa.Data.Database;
 public interface IDatabaseInitializer
 {
     Task InitializeAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Startup housekeeping (old rows, file size). Best effort; returns a short note of what it did, or null.</summary>
+    Task<string?> MaintainAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }
 
 public interface ISdeDatabase
@@ -95,6 +98,9 @@ public sealed class SqliteDatabaseInitializer : IDatabaseInitializer
 
         await SyncImportedBaseLayoutsAsync(connection, cancellationToken);
     }
+
+    public Task<string?> MaintainAsync(CancellationToken cancellationToken = default) =>
+        DatabaseMaintenance.RunAsync(_connectionString, DateTime.UtcNow, cancellationToken);
 
     private static string? ResolveImportedLayoutSourcePath()
     {

@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
@@ -8,7 +10,24 @@ namespace Hisa.Data.Database;
 /// <summary>Hostile sightings, co-sightings, pilot profiles and immutable ESI killmails, in hisa.db.</summary>
 public sealed class ThreatIntelStore(string connectionString) : IHostileSightingStore, IDisposable
 {
-    private const string Schema = """
+    /// <summary>How long threat intel is kept unless the user picks otherwise: only what was seen recently matters.</summary>
+    public const int DefaultRetentionDays = 2;
+    /// <summary>The WAL is cut back to this after a checkpoint, so one burst of writes can't leave a huge file behind.</summary>
+    internal const long JournalSizeLimitBytes = 32L * 1024 * 1024;
+
+    private const string CoSightingTable = """
+        CREATE TABLE IF NOT EXISTS HostileCoSighting (
+            CharacterA INTEGER NOT NULL,
+            CharacterB INTEGER NOT NULL,
+            Stamp INTEGER NOT NULL,
+            Source INTEGER NOT NULL,
+            PRIMARY KEY (CharacterA, CharacterB, Stamp)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS IX_HostileCoSighting_B ON HostileCoSighting(CharacterB, Stamp);
+        CREATE INDEX IF NOT EXISTS IX_HostileCoSighting_Stamp ON HostileCoSighting(Stamp);
+        """;
+
+    private const string Schema = CoSightingTable + """
         CREATE TABLE IF NOT EXISTS HostileSighting (
             Id INTEGER PRIMARY KEY AUTOINCREMENT,
             CharacterId INTEGER NULL,
@@ -30,15 +49,6 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         CREATE INDEX IF NOT EXISTS IX_HostileSighting_Character ON HostileSighting(CharacterId, Stamp);
         CREATE INDEX IF NOT EXISTS IX_HostileSighting_System ON HostileSighting(SystemId, Stamp);
         CREATE INDEX IF NOT EXISTS IX_HostileSighting_Stamp ON HostileSighting(Stamp);
-        CREATE TABLE IF NOT EXISTS HostileCoSighting (
-            CharacterA INTEGER NOT NULL,
-            CharacterB INTEGER NOT NULL,
-            Stamp INTEGER NOT NULL,
-            Source INTEGER NOT NULL,
-            PRIMARY KEY (CharacterA, CharacterB, Stamp)
-        );
-        CREATE INDEX IF NOT EXISTS IX_HostileCoSighting_B ON HostileCoSighting(CharacterB, Stamp);
-        CREATE INDEX IF NOT EXISTS IX_HostileCoSighting_Stamp ON HostileCoSighting(Stamp);
         CREATE TABLE IF NOT EXISTS PilotProfileCache (
             CharacterId INTEGER PRIMARY KEY,
             Value TEXT NOT NULL,
@@ -221,21 +231,94 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         await _writeGate.WaitAsync(cancellationToken);
         try
         {
-            var stamp = ToStamp(olderThanUtc);
             await using var db = await OpenAsync(cancellationToken);
-            await using var command = Create(db, null, """
-                DELETE FROM HostileSighting WHERE Stamp < $stamp;
-                DELETE FROM HostileCoSighting WHERE Stamp < $stamp;
-                DELETE FROM KillmailCache WHERE Stamp < $stamp;
-                DELETE FROM KillmailParticipant WHERE Stamp < $stamp;
-                DELETE FROM PilotProfileCache WHERE FetchedStamp < $stamp;
-                """, ("$stamp", stamp));
-            return await command.ExecuteNonQueryAsync(cancellationToken);
+            var removed = await DeleteOlderThanAsync(db, ToStamp(olderThanUtc), cancellationToken);
+            await ReclaimSpaceAsync(db, cancellationToken);
+            return removed;
         }
         finally
         {
             _writeGate.Release();
         }
+    }
+
+    private static async Task<int> DeleteOlderThanAsync(SqliteConnection db, long stamp, CancellationToken cancellationToken)
+    {
+        await using var command = Create(db, null, """
+            DELETE FROM HostileSighting WHERE Stamp < $stamp;
+            DELETE FROM HostileCoSighting WHERE Stamp < $stamp;
+            DELETE FROM KillmailCache WHERE Stamp < $stamp;
+            DELETE FROM KillmailParticipant WHERE Stamp < $stamp;
+            DELETE FROM PilotProfileCache WHERE FetchedStamp < $stamp;
+            """, ("$stamp", stamp));
+        return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Hands freed pages back to the file system (when the database uses incremental auto-vacuum) and cuts the WAL
+    /// back down. Best effort: a busy reader just means it happens next time.
+    /// </summary>
+    internal static async Task ReclaimSpaceAsync(SqliteConnection db, CancellationToken cancellationToken)
+    {
+        foreach (var pragma in new[] { "PRAGMA incremental_vacuum;", "PRAGMA wal_checkpoint(TRUNCATE);" })
+        {
+            try
+            {
+                await using var command = db.CreateCommand();
+                command.CommandText = pragma;
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken)) { }
+            }
+            catch (SqliteException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// One-time and startup clean-up, run before anything else opens the database: drops rows past the retention
+    /// window and rebuilds the co-sighting table without its hidden rowid (keeping only rows still inside the window,
+    /// which is much faster than deleting millions of old ones).
+    /// </summary>
+    internal static async Task CompactAsync(SqliteConnection db, DateTime olderThanUtc, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(db, "HostileCoSighting", cancellationToken)) return;
+        var stamp = ToStamp(olderThanUtc);
+        await using (var sql = db.CreateCommand())
+        {
+            sql.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'HostileCoSighting'";
+            var definition = await sql.ExecuteScalarAsync(cancellationToken) as string ?? string.Empty;
+            if (!definition.Contains("WITHOUT ROWID", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var transaction = (SqliteTransaction)await db.BeginTransactionAsync(cancellationToken);
+                await using var rebuild = Create(db, transaction, """
+                    DROP TABLE IF EXISTS HostileCoSighting_Old;
+                    ALTER TABLE HostileCoSighting RENAME TO HostileCoSighting_Old;
+                    DROP INDEX IF EXISTS IX_HostileCoSighting_B;
+                    DROP INDEX IF EXISTS IX_HostileCoSighting_Stamp;
+                    """ + CoSightingTable + """
+                    INSERT OR IGNORE INTO HostileCoSighting (CharacterA, CharacterB, Stamp, Source)
+                        SELECT CharacterA, CharacterB, Stamp, Source FROM HostileCoSighting_Old WHERE Stamp >= $stamp;
+                    DROP TABLE HostileCoSighting_Old;
+                    """, ("$stamp", stamp));
+                await rebuild.ExecuteNonQueryAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+
+        if (await TableExistsAsync(db, "KillmailParticipant", cancellationToken)
+            && await TableExistsAsync(db, "KillmailCache", cancellationToken)
+            && await TableExistsAsync(db, "PilotProfileCache", cancellationToken)
+            && await TableExistsAsync(db, "HostileSighting", cancellationToken))
+        {
+            await DeleteOlderThanAsync(db, stamp, cancellationToken);
+        }
+    }
+
+    private static async Task<bool> TableExistsAsync(SqliteConnection db, string table, CancellationToken cancellationToken)
+    {
+        await using var command = Create(db, null, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $name", ("$name", table));
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) > 0;
     }
 
     public async Task AddParticipantsAsync(IReadOnlyList<KillmailParticipant> participants, CancellationToken cancellationToken = default)
@@ -315,13 +398,46 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
     {
         await using var db = await OpenAsync(cancellationToken);
         await using var command = Create(db, null, "SELECT Value FROM KillmailCache WHERE KillmailId = $id", ("$id", killmailId));
-        return await command.ExecuteScalarAsync(cancellationToken) as string;
+        return await command.ExecuteScalarAsync(cancellationToken) switch
+        {
+            byte[] compressed => Decompress(compressed),
+            string json => json, // stored before compression; ages out with the retention window
+            _ => null
+        };
     }
 
+    /// <summary>Killmails are stored Brotli-compressed: the raw ESI JSON is several times bigger and read rarely.</summary>
     public Task SaveKillmailJsonAsync(long killmailId, string hash, string json, CancellationToken cancellationToken = default) =>
         ExecuteWriteAsync("""
             INSERT OR REPLACE INTO KillmailCache (KillmailId, Hash, Value, Stamp) VALUES ($id, $hash, $value, $stamp)
-            """, cancellationToken, ("$id", killmailId), ("$hash", hash), ("$value", json), ("$stamp", ToStamp(DateTime.UtcNow)));
+            """, cancellationToken, ("$id", killmailId), ("$hash", hash), ("$value", Compress(json)), ("$stamp", ToStamp(DateTime.UtcNow)));
+
+    internal static byte[] Compress(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        using var output = new MemoryStream(bytes.Length / 3 + 64);
+        using (var brotli = new BrotliStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            brotli.Write(bytes);
+        }
+
+        return output.ToArray();
+    }
+
+    internal static string? Decompress(byte[] data)
+    {
+        try
+        {
+            using var input = new MemoryStream(data);
+            using var brotli = new BrotliStream(input, CompressionMode.Decompress);
+            using var reader = new StreamReader(brotli, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
 
     public async Task<int?> GetTypeGroupAsync(int typeId, CancellationToken cancellationToken = default)
     {
@@ -388,7 +504,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         var db = new SqliteConnection(connectionString);
         await db.OpenAsync(cancellationToken);
         await using var pragma = db.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout = 5000;";
+        pragma.CommandText = $"PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = {JournalSizeLimitBytes};";
         await pragma.ExecuteNonQueryAsync(cancellationToken);
         return db;
     }

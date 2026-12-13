@@ -19,7 +19,13 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     internal static readonly TimeSpan DeepLifetime = TimeSpan.FromHours(24);
     private const int DeepKillCount = 40;
     private const int DeepLossCount = 20;
-    private static readonly TimeSpan CompanionWindow = TimeSpan.FromDays(30);
+    /// <summary>Killboard companions are only recorded from this recent: groups are about who flies together now.</summary>
+    internal static readonly TimeSpan CompanionWindow = TimeSpan.FromDays(Hisa.Data.Database.ThreatIntelStore.DefaultRetentionDays);
+    /// <summary>At most this many companions per profiled pilot (their most frequent), as for live killmails.</summary>
+    internal const int MaxCompanionsPerPilot = 100;
+    /// <summary>Profiles not refreshed for this long leave memory (SQLite still has them until retention drops them).</summary>
+    internal static readonly TimeSpan MemoryLifetime = TimeSpan.FromDays(2);
+    private static readonly TimeSpan TrimInterval = TimeSpan.FromHours(1);
     internal static readonly TimeSpan RecentActivityThrottle = TimeSpan.FromMinutes(15);
     internal static readonly TimeSpan RecentActivityWindow = TimeSpan.FromHours(3);
     private const int RecentActivityKills = 3;
@@ -42,6 +48,7 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
     private readonly HashSet<long> _recentQueued = [];
     private readonly Dictionary<long, DateTime> _recentRequestedUtc = [];
     private long _sequence;
+    private DateTime _nextTrimUtc = DateTime.MinValue;
 
     public PilotProfileService(
         IHostileSightingStore store,
@@ -128,7 +135,13 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            await _queueSignal.WaitAsync(stoppingToken);
+            if (!await _queueSignal.WaitAsync(TrimInterval, stoppingToken))
+            {
+                TrimMemory(DateTime.UtcNow);
+                continue;
+            }
+
+            TrimMemory(DateTime.UtcNow);
             (long Id, string Name) next;
             var recentCheck = false;
             lock (_queueGate)
@@ -163,6 +176,27 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
             }
         }
     }
+
+    /// <summary>Drops profiles nobody has asked about for a while, and stale recent-activity throttles.</summary>
+    internal void TrimMemory(DateTime now, bool force = false)
+    {
+        if (!force && now < _nextTrimUtc) return;
+        _nextTrimUtc = now + TrimInterval;
+        foreach (var (id, profile) in _profiles)
+        {
+            if (now - profile.StatsFetchedUtc > MemoryLifetime) _profiles.TryRemove(id, out _);
+        }
+
+        lock (_queueGate)
+        {
+            foreach (var id in _recentRequestedUtc.Where(p => now - p.Value >= RecentActivityThrottle).Select(p => p.Key).ToList())
+            {
+                _recentRequestedUtc.Remove(id);
+            }
+        }
+    }
+
+    internal int CachedProfileCount => _profiles.Count;
 
     internal async Task ProcessAsync(long characterId, string name, CancellationToken cancellationToken)
     {
@@ -317,9 +351,16 @@ public sealed class PilotProfileService : BackgroundService, IPilotProfileServic
 
     private async Task RecordCompanionsAsync(long characterId, IReadOnlyList<KillmailSummary> summaries, DateTime now, CancellationToken cancellationToken)
     {
+        // One row per other attacker per kill adds up fast (a blob kill alone is hundreds), so only recent kills count
+        // and only the pilot's most frequent companions are kept.
         var coSightings = summaries
             .Where(s => !s.IsLoss && now - s.TimeUtc < CompanionWindow)
-            .SelectMany(s => s.OtherAttackerCharacterIds.Select(other => new HostileCoSighting(characterId, other, s.TimeUtc, HostileSightingSource.Killmail)))
+            .SelectMany(s => s.OtherAttackerCharacterIds.Where(other => other != characterId)
+                .Select(other => new HostileCoSighting(characterId, other, s.TimeUtc, HostileSightingSource.Killmail)))
+            .GroupBy(c => c.CharacterB)
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(c => c.TimestampUtc))
+            .Take(MaxCompanionsPerPilot)
+            .SelectMany(g => g)
             .ToList();
         if (coSightings.Count > 0)
         {

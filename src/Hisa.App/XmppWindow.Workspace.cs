@@ -2344,7 +2344,8 @@ public partial class XmppWindow
 
     private void MessageSenderActivated(object? sender, RoutedEventArgs args)
     {
-        if (sender is not XmppLinkText text) return;
+        // Raised by the message block that was double-clicked, inside the transcript.
+        if ((args.Source as XmppLinkText ?? sender as XmppLinkText) is not { } text) return;
         var jid = text.ActivatedSenderJid;
         if (string.IsNullOrWhiteSpace(jid)) return;
         OpenDirectChat(jid);

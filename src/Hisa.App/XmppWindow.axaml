@@ -461,7 +461,7 @@
                               PointerPressed="FocusTopPane"
                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                   <Panel>
-                    <local:XmppLinkText x:Name="TranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch" Background="Transparent"
+                    <local:XmppTranscript x:Name="TranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch" Background="Transparent"
                                         Padding="10,0,0,0"
                                         Foreground="{StaticResource XmppTextPrimary}"
                                         LinkActivated="OnLinkActivated"
@@ -732,7 +732,7 @@
                   <ScrollViewer x:Name="SplitTranscriptScroll" Grid.Row="3" Background="Transparent"
                                 PointerPressed="FocusBottomPane"
                                 HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <local:XmppLinkText x:Name="SplitTranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch" Background="Transparent"
+                    <local:XmppTranscript x:Name="SplitTranscriptText" TextWrapping="Wrap" HorizontalAlignment="Stretch" Background="Transparent"
                                         Padding="10,0,0,0"
                                         Foreground="{StaticResource XmppTextPrimary}"
                                         LinkActivated="OnLinkActivated"

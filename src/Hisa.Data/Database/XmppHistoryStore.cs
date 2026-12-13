@@ -640,7 +640,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                     try
                     {
                         using var wal = db.CreateCommand();
-                        wal.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
+                        wal.CommandText = $"PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = {ThreatIntelStore.JournalSizeLimitBytes};";
                         await wal.ExecuteNonQueryAsync(token);
                     }
                     catch (SqliteException) { }

@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
+using Avalonia.VisualTree;
 using Hisa.Core.Models;
 
 namespace Hisa.App;
@@ -181,16 +182,39 @@ public sealed partial class XmppLinkText : SelectableTextBlock
     internal static void ClearSelectionOnOutsideClick(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not TopLevel window ||
-            window.FocusManager?.GetFocusedElement() is not XmppLinkText text ||
-            text.SelectionStart == text.SelectionEnd ||
             e.KeyModifiers.HasFlag(KeyModifiers.Shift) ||
             e.GetCurrentPoint(window).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
+            return;
+        var focused = window.FocusManager?.GetFocusedElement();
+        // A transcript's selection can span several message blocks: it decides as a whole.
+        if ((focused as XmppTranscript ?? (focused as Visual)?.FindAncestorOfType<XmppTranscript>()) is { } transcript)
+        {
+            transcript.ClearSelectionOnOutsideClick(e);
+            return;
+        }
+        if (focused is not XmppLinkText text || text.SelectionStart == text.SelectionEnd)
             return;
 
         var start = Math.Min(text.SelectionStart, text.SelectionEnd);
         var length = Math.Abs(text.SelectionEnd - text.SelectionStart);
         if (e.Source != text || !text.Hits(start, length, e.GetPosition(text)))
             text.ClearSelection();
+    }
+
+    /// <summary>Length of the laid-out text, which selection positions index into.</summary>
+    internal int ContentLength => _content.Length;
+
+    internal string Content => _content;
+
+    /// <summary>The text position under <paramref name="point"/> (in this control's coordinates).</summary>
+    internal int TextPositionAt(Point point) =>
+        Math.Clamp(TextLayout.HitTestPoint(TextPoint(point)).TextPosition, 0, _content.Length);
+
+    internal bool HitsSelection(Point point)
+    {
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        var length = Math.Abs(SelectionEnd - SelectionStart);
+        return length > 0 && Hits(start, length, point);
     }
 
     internal void EndSelection()

@@ -17,9 +17,9 @@ namespace Hisa.Services.ThreatIntel;
 public sealed class HostileTrackerService : BackgroundService, IHostileTracker
 {
     public const string RetentionDaysSettingsKey = "ThreatIntel.RetentionDays";
-    public const int DefaultRetentionDays = 30;
+    public const int DefaultRetentionDays = ThreatIntelStore.DefaultRetentionDays;
     private static readonly TimeSpan MemoryWindow = TimeSpan.FromHours(24);
-    private static readonly TimeSpan PruneInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan PruneInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan ChangedThrottle = TimeSpan.FromMilliseconds(400);
     private const int RecentSightingsPerPilot = 25;
 
@@ -55,12 +55,21 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
     private Dictionary<string, HashSet<long>> _idsByReportKey = [];
     private readonly HashSet<string> _blackOpsKillmailKeys = [];
     private readonly IStandingsService? _standings;
-    // Everyone on accepted killmails (last 14 days), for fleet rosters and live behaviour evidence.
+    // Everyone on accepted killmails (last 2 days), for fleet rosters and live behaviour evidence.
     private readonly Dictionary<long, List<KillmailParticipant>> _participantsByKillmail = [];
     private readonly Dictionary<long, HashSet<long>> _killmailsByCharacter = [];
+    // The same killmails by time, so expiring them only touches the expired ones.
+    private readonly PriorityQueue<long, DateTime> _killmailExpiry = new();
     private HashSet<long> _rosterMemberIds = [];
     private IReadOnlyList<HostileGroupView> _units = [];
-    private static readonly TimeSpan ParticipantWindow = TimeSpan.FromDays(ThreatClassifier.EvidenceDays);
+    /// <summary>
+    /// How far back killmail participants (who flew together, seen live) are kept in memory. Older behaviour comes from
+    /// each pilot's killboard profile instead.
+    /// </summary>
+    internal static readonly TimeSpan ParticipantWindow = TimeSpan.FromDays(2);
+    /// <summary>Co-sightings older than this don't feed groups: groups are about who flies together now.</summary>
+    internal static readonly TimeSpan GroupEvidenceWindow = TimeSpan.FromDays(2);
+    private const int WarmParticipantLimit = 20_000;
     private static readonly TimeSpan RosterWindow = TimeSpan.FromHours(24);
     private FleetLinkState _fleetState = FleetLinkState.Empty;
     // Each unit's leader pick from the last pass (kept unless a clearly better one turns up) and this pass's.
@@ -409,6 +418,17 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         }
     }
 
+    /// <summary>
+    /// Intel report keys carry the whole chat line, and every pilot in the report stores one (plus its index entry).
+    /// Long keys become a short hash; it only has to tell reports apart.
+    /// </summary>
+    internal static string CompactReportKey(string key)
+    {
+        if (key.Length <= 48) return key;
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
+        return "intel#" + Convert.ToHexString(hash, 0, 12);
+    }
+
     internal (List<HostileSighting>, List<HostileCoSighting>) BuildIntelSightings(IntelChatReport report)
     {
         var sightings = new List<HostileSighting>();
@@ -433,7 +453,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
                 SystemName = systemName,
                 TimestampUtc = report.TimestampUtc,
                 Source = HostileSightingSource.Intel,
-                ReportKey = report.DedupeKey,
+                ReportKey = CompactReportKey(report.DedupeKey),
                 ShipTypeId = shipByPilot.TryGetValue(name, out var ship) ? ship : null,
                 ReportedCount = Math.Max(1, report.ReportedHostileCount)
             });
@@ -986,16 +1006,28 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         // Caller holds _gate.
         foreach (var p in participants)
         {
-            if (!_participantsByKillmail.TryGetValue(p.KillmailId, out var list)) _participantsByKillmail[p.KillmailId] = list = [];
+            if (!_participantsByKillmail.TryGetValue(p.KillmailId, out var list))
+            {
+                _participantsByKillmail[p.KillmailId] = list = [];
+                _killmailExpiry.Enqueue(p.KillmailId, p.TimestampUtc);
+            }
+
             if (list.Any(x => x.CharacterId == p.CharacterId)) continue;
             list.Add(p);
             (_killmailsByCharacter.TryGetValue(p.CharacterId, out var set) ? set : _killmailsByCharacter[p.CharacterId] = []).Add(p.KillmailId);
         }
 
+        ExpireParticipants(now);
+    }
+
+    /// <summary>Drops killmails older than the participant window, oldest first. Caller holds _gate.</summary>
+    private void ExpireParticipants(DateTime now)
+    {
         var cutoff = now - ParticipantWindow;
-        foreach (var (id, list) in _participantsByKillmail.Where(kv => kv.Value.Count > 0 && kv.Value[0].TimestampUtc < cutoff).ToList())
+        while (_killmailExpiry.TryPeek(out var id, out var at) && at < cutoff)
         {
-            _participantsByKillmail.Remove(id);
+            _killmailExpiry.Dequeue();
+            if (!_participantsByKillmail.Remove(id, out var list)) continue;
             foreach (var p in list)
             {
                 if (_killmailsByCharacter.TryGetValue(p.CharacterId, out var set) && set.Remove(id) && set.Count == 0)
@@ -1003,6 +1035,40 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             }
         }
     }
+
+    /// <summary>
+    /// Forgets names of pilots nothing refers to any more (not tracked, on no kept killmail, in no group). Run with
+    /// the periodic prune. Caller holds _gate.
+    /// </summary>
+    private void TrimNames()
+    {
+        var keep = new HashSet<long>(_killmailsByCharacter.Keys);
+        foreach (var list in _recentByName.Values)
+        {
+            foreach (var s in list)
+            {
+                if (s.CharacterId is { } id) keep.Add(id);
+            }
+        }
+
+        keep.UnionWith(Volatile.Read(ref _groupKeyByCharacterId).Keys);
+        keep.UnionWith(Volatile.Read(ref _rosterMemberIds));
+        foreach (var id in _nameById.Keys.Where(id => !keep.Contains(id)).ToList()) _nameById.Remove(id);
+    }
+
+    /// <summary>Expires old killmails and pilots from memory and forgets names nothing refers to.</summary>
+    internal void Housekeep()
+    {
+        lock (_gate)
+        {
+            ExpireParticipants(UtcNow);
+            TrimMemory(UtcNow);
+            TrimNames();
+        }
+    }
+
+    internal int KnownNameCount { get { lock (_gate) return _nameById.Count; } }
+    internal int KillmailsInMemory { get { lock (_gate) return _participantsByKillmail.Count; } }
 
     /// <summary>All participants of every accepted killmail this pilot was on. Caller holds _gate.</summary>
     private List<KillmailParticipant> ParticipationsOf(long characterId) =>
@@ -1046,7 +1112,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
             }
         }
 
-        var participants = await _store.GetParticipantsSinceAsync(UtcNow - ParticipantWindow, 100_000, cancellationToken);
+        var participants = await _store.GetParticipantsSinceAsync(UtcNow - ParticipantWindow, WarmParticipantLimit, cancellationToken);
         lock (_gate) AddParticipants(participants, UtcNow);
 
         foreach (var (name, id) in recent.Where(s => s.CharacterId is not null)
@@ -1063,6 +1129,7 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var retention = await GetRetentionAsync(cancellationToken);
         var removed = await _store.PruneAsync(UtcNow - retention, cancellationToken);
         if (removed > 0) _logger.LogInformation("Pruned {Count} threat intel rows older than {Days} days.", removed, retention.TotalDays);
+        Housekeep();
     }
 
     private async Task<TimeSpan> GetRetentionAsync(CancellationToken cancellationToken)
@@ -1133,7 +1200,8 @@ public sealed class HostileTrackerService : BackgroundService, IHostileTracker
         var members = byId.Values.Select(h => new GroupMember(h.CharacterId!.Value, h.Name,
             h.Profile?.CorporationId ?? 0, h.Profile?.AllianceId)).ToList();
         var retention = await GetRetentionAsync(cancellationToken);
-        var coSightings = await _store.GetCoSightingsAmongAsync(byId.Keys.ToList(), now - retention, cancellationToken);
+        var groupWindow = retention < GroupEvidenceWindow ? retention : GroupEvidenceWindow;
+        var coSightings = await _store.GetCoSightingsAmongAsync(byId.Keys.ToList(), now - groupWindow, cancellationToken);
         var inferred = GroupInference.Infer(members, coSightings, now);
 
         List<KillmailParticipant> recentParticipants;
