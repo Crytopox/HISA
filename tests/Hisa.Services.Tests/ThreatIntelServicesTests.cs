@@ -400,6 +400,40 @@ public sealed class HostileTrackerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task FriendlyFire_OnAKillOfTheirOwnSide_IsNotRecordedAsFightingWithTheKillers()
+    {
+        var tracker = TrackerWith(new FakeWatchlist(
+            new ThreatWatchEntry { Name = "Killer", CharacterId = 500, Label = "x" },
+            new ThreatWatchEntry { Name = "Stray", CharacterId = 700, Label = "x" },
+            new ThreatWatchEntry { Name = "Brush", CharacterId = 800, Label = "x" }));
+        var report = KillmailWith(20,
+            new IntelKillmailAttacker { CharacterId = 500, Name = "Killer", AllianceId = 2, CorporationId = 20, DamageDone = 5000, FinalBlow = true },
+            new IntelKillmailAttacker { CharacterId = 501, Name = "Wing", AllianceId = 2, CorporationId = 20, DamageDone = 4000 },
+            // The victim's alliance mate, hit by accident.
+            new IntelKillmailAttacker { CharacterId = 700, Name = "Stray", AllianceId = 3, CorporationId = 30, DamageDone = 900 },
+            // A lone pilot of a third alliance with a sliver of the damage.
+            new IntelKillmailAttacker { CharacterId = 800, Name = "Brush", AllianceId = 4, CorporationId = 40, DamageDone = 20 });
+        report = new IntelChatReport
+        {
+            DedupeKey = report.DedupeKey, TimestampUtc = report.TimestampUtc, ChannelName = report.ChannelName, ReporterName = report.ReporterName,
+            MessageText = report.MessageText, SourceFilePath = report.SourceFilePath, Systems = report.Systems, ShipClasses = [],
+            ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = [], ReportedHostileNames = [],
+            Killmail = new IntelKillmailDetails
+            {
+                KillmailId = 20, VictimCharacterId = 900, VictimAllianceId = 3, VictimCorporationId = 31, Attackers = report.Killmail!.Attackers
+            }
+        };
+
+        var (sightings, coSightings, participants) = tracker.BuildKillmailSightings(report);
+
+        Assert.Contains(sightings, s => s.Name == "Killer");
+        Assert.DoesNotContain(sightings, s => s.Name is "Stray" or "Brush");
+        Assert.DoesNotContain(coSightings, c => c.CharacterA is 700 or 800 || c.CharacterB is 700 or 800);
+        Assert.DoesNotContain(participants, p => p.CharacterId is 700 or 800);
+        Assert.Contains(participants, p => p.CharacterId == 900 && p.IsVictim);
+    }
+
+    [Fact]
     public async Task Killmail_WithWatchlistedAttacker_IsRecordedEvenWhenUntracked()
     {
         var tracker = TrackerWith(new FakeWatchlist(new ThreatWatchEntry { Name = "Big FC", CharacterId = 500, Label = "FC" }));
