@@ -19,7 +19,7 @@
           <TextBlock Classes="card-title" Text="Fleet boost channels" />
           <TextBlock Grid.Row="1" Classes="hint" Text="One channel per line. Pick a channel in the tracker, then click Start tracking." />
           <TextBox Grid.Row="2" x:Name="ChannelsText" Classes="multiline" Margin="0,4,0,0"
-                   Watermark="Fleet Boosts&#10;Alliance Fleet" />
+                   PlaceholderText="Fleet Boosts&#10;Alliance Fleet" />
         </Grid>
       </Border>
 

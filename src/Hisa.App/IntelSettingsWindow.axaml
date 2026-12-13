@@ -70,7 +70,7 @@
               <TextBlock Classes="card-title" Text="Included channels" />
               <TextBlock Classes="hint" Text="Only these channels are read, one per line. Leave empty to read every intel channel." />
               <TextBox Classes="multiline" Text="{Binding IntelIncludeChannelsText, Mode=TwoWay}" Height="110"
-                       Watermark="fareast.imperium&#10;delve.imperium" />
+                       PlaceholderText="fareast.imperium&#10;delve.imperium" />
             </StackPanel>
           </Border>
 
@@ -79,7 +79,7 @@
               <TextBlock Classes="card-title" Text="Notification exclusions" />
               <TextBlock Classes="hint" Text="One word or phrase per line, whole-word and case-insensitive. Matching messages raise no popups, sounds or map popups, but stay in history and map state." />
               <TextBox Classes="multiline" Text="{Binding IntelNotificationExclusionsText, Mode=TwoWay}" Height="90"
-                       Watermark="clear&#10;clr&#10;status" />
+                       PlaceholderText="clear&#10;clr&#10;status" />
             </StackPanel>
           </Border>
 

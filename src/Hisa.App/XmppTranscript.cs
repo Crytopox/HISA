@@ -358,7 +358,7 @@ public sealed class XmppTranscript : StackPanel
 
     private void OnTranscriptKeyDown(object? sender, KeyEventArgs e)
     {
-        var keymap = TopLevel.GetTopLevel(this)?.PlatformSettings?.HotkeyConfiguration;
+        var keymap = this.GetPlatformSettings()?.HotkeyConfiguration;
         var selected = Children.OfType<XmppLinkText>().Count(HasBlockSelection);
         if (keymap?.Copy.Any(gesture => gesture.Matches(e)) == true && selected > 1)
         {
@@ -372,7 +372,7 @@ public sealed class XmppTranscript : StackPanel
         }
     }
 
-    private void OnTranscriptLostFocus(object? sender, RoutedEventArgs e)
+    private void OnTranscriptLostFocus(object? sender, FocusChangedEventArgs e)
     {
         // A block clears its own selection when it loses focus; a selection spanning several blocks
         // must go too once focus has left the transcript. Checked after the focus change settles, so

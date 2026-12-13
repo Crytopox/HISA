@@ -4,7 +4,7 @@
         x:Class="Hisa.App.IntelHistoryWindow"
         x:DataType="vm:IntelHistoryViewModel"
         Title="Intel History" Width="380" Height="520" MinWidth="280" MinHeight="160"
-        SystemDecorations="None" CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False"
+        WindowDecorations="None" CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False"
         ShowInTaskbar="False" Background="#101722">
   <Window.Styles>
     <Style Selector="Button.compact">

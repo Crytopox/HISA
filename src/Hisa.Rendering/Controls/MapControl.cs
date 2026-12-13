@@ -3361,7 +3361,7 @@ public sealed partial class MapControl : Control
 
         if (ViewMode == MapViewMode.Universe && drawInteractive)
         {
-            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels && !UniverseWheelActive, labelBudget,
+            DrawUniverseSystemLabels(context, bounds, shouldShowInlineLabels, labelBudget,
                 sovMarkerClearances, sovBadgeBounds, universeVisibleNodes);
         }
 
@@ -4349,8 +4349,10 @@ public sealed partial class MapControl : Control
 
     private const double UniverseRegionLabelMinZoom = 1.0;
 
+    // Kept while wheel-zooming (system labels too): hiding them made them blink on every zoom step. They still
+    // switch off when the zoom leaves their range.
     private bool ShouldShowUniverseRegionLabels() =>
-        ViewMode == MapViewMode.Universe && !UniverseWheelActive &&
+        ViewMode == MapViewMode.Universe &&
         _zoom >= UniverseRegionLabelMinZoom && _zoom < GetLabelZoomThreshold();
 
     private double GetUniverseRegionLabelZoomProgress()
@@ -4430,6 +4432,17 @@ public sealed partial class MapControl : Control
 
         if (props.IsLeftButtonPressed)
         {
+            // A visible universe region label sits above the systems under it, including on
+            // the second/third press of a multi-click, so it wins before the node shortcuts.
+            if (TryToggleRegionSelectionFromLabel(point))
+            {
+                SelectedNodeId = null;
+                ClearSearchHighlight();
+                InvalidateInteractive();
+                e.Handled = true;
+                return;
+            }
+
             // Triple-click: select system + highlight its region.
             if (e.ClickCount >= 3 &&
                 (ViewMode == MapViewMode.Universe || ViewMode == MapViewMode.Region) &&
@@ -4460,15 +4473,6 @@ public sealed partial class MapControl : Control
                     e.Handled = true;
                     return;
                 }
-            }
-
-            if (TryToggleRegionSelectionFromLabel(point))
-            {
-                SelectedNodeId = null;
-                ClearSearchHighlight();
-                InvalidateInteractive();
-                e.Handled = true;
-                return;
             }
 
             if (TrySelectNodeAt(point))

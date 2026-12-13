@@ -4,7 +4,7 @@
         Title="Alert rule"
         Width="480" Height="620" MinWidth="420" MinHeight="460"
         Background="#0E1520" FontFamily="Inter"
-        SystemDecorations="None" CanResize="True"
+        WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
@@ -86,13 +86,13 @@
                 <TextBlock x:Name="KindLabel" Text="Conversation type" Classes="hint" />
                 <ComboBox x:Name="KindBox" />
                 <TextBlock x:Name="AddressLabel" Text="Conversation address" Classes="hint" />
-                <TextBox x:Name="AddressBox" Watermark="name@example.org or room@conference…" />
+                <TextBox x:Name="AddressBox" PlaceholderText="name@example.org or room@conference…" />
                 <TextBlock Text="Sender filter (optional nick or JID)" Classes="hint" />
-                <TextBox x:Name="SenderBox" Watermark="Any sender" />
+                <TextBox x:Name="SenderBox" PlaceholderText="Any sender" />
                 <TextBlock Text="Body match" Classes="hint" />
                 <ComboBox x:Name="MatchBox" SelectionChanged="MatchChanged" />
                 <TextBlock x:Name="TextLabel" Text="Text to match" Classes="hint" />
-                <TextBox x:Name="TextBox" Watermark="Text or regular expression" />
+                <TextBox x:Name="TextBox" PlaceholderText="Text or regular expression" />
               </StackPanel>
 
               <TextBlock Classes="section" Text="Actions" Margin="0,8,0,0" />
@@ -102,9 +102,9 @@
                         IsCheckedChanged="FeedChanged" />
               <StackPanel x:Name="FeedFields" Spacing="8">
                 <TextBlock Text="Feed title" Classes="hint" />
-                <TextBox x:Name="FeedTitleBox" Watermark="Alert" />
+                <TextBox x:Name="FeedTitleBox" PlaceholderText="Alert" />
                 <TextBlock Text="Feed subtitle (optional)" Classes="hint" />
-                <TextBox x:Name="FeedSubtitleBox" Watermark="sender: body" />
+                <TextBox x:Name="FeedSubtitleBox" PlaceholderText="sender: body" />
                 <TextBlock Classes="hint"
                            Text="Placeholders: {sender}, {body}, {conversation}. The original message is always shown under the title." />
               </StackPanel>
@@ -114,7 +114,7 @@
               <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" />
               <Button Classes="compact" Content="Preview sound" HorizontalAlignment="Left" Click="PreviewSound" />
               <TextBlock Text="Cooldown seconds (0 = none)" Classes="hint" />
-              <TextBox x:Name="CooldownBox" Watermark="0" />
+              <TextBox x:Name="CooldownBox" PlaceholderText="0" />
 
               <TextBlock x:Name="StatusText" Classes="hint" Foreground="{StaticResource Feedback}"
                          Margin="0,4,0,0" TextWrapping="Wrap" />
