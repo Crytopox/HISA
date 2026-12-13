@@ -2021,7 +2021,7 @@
 
     <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
     <Border Grid.Row="1" Padding="6,3" Background="#121A26" BorderBrush="#263244" BorderThickness="0,1,0,0" IsVisible="{Binding IsBottomNavigationVisible}">
-      <Grid ColumnDefinitions="Auto,*,Auto">
+      <vm:NavbarGrid x:Name="NavbarRow" ColumnDefinitions="Auto,*,Auto">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="UpdateReminderButton"
                   Classes="update-reminder"
@@ -2036,8 +2036,12 @@
                       Background="Transparent"
                       ToolTip.Tip="Tranquility status (ESI)">
             <Ellipse x:Name="ServerStatusDot" Width="7" Height="7" Fill="#5C6878" VerticalAlignment="Center" />
-            <TextBlock x:Name="ServerStatusText" Text="Tranquility" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" />
-            <TextBlock x:Name="ServerPlayersSeparator" Text="·" Foreground="#4A5668" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
+            <!-- The status word (and the dot after it) goes when the bar is too narrow; the tooltip still says it. -->
+            <StackPanel Orientation="Horizontal" Spacing="6"
+                        IsVisible="{Binding !IsCompact, RelativeSource={RelativeSource AncestorType=vm:NavbarGrid}}">
+              <TextBlock x:Name="ServerStatusText" Text="Tranquility" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock x:Name="ServerPlayersSeparator" Text="·" Foreground="#4A5668" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
+            </StackPanel>
             <TextBlock x:Name="ServerPlayersText" Foreground="#C9D4E3" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
             <TextBlock Text="·" Foreground="#4A5668" FontSize="11" VerticalAlignment="Center" />
             <TextBlock x:Name="ServerUtcClockText" Text="--:--" Foreground="#C9D4E3" FontSize="11" VerticalAlignment="Center" />
@@ -2111,7 +2115,7 @@
                   Height="22"
                   MinHeight="22" />
         </StackPanel>
-      </Grid>
+      </vm:NavbarGrid>
     </Border>
     <Button Grid.Row="0" Classes="chrome-handle" Content="&#x25B2; Show" Click="OnToggleBottomNavigationClicked"
             IsVisible="{Binding IsBottomNavigationHandleVisible}"

@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:Hisa.App"
+        xmlns:cards="clr-namespace:Hisa.App.ViewModels"
         mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="124"
         x:Class="Hisa.App.MiningOverlayWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -26,37 +27,40 @@
               Opacity="{Binding MiningOverlayFrameOpacity}" IsHitTestVisible="False" />
       <StackPanel Margin="11" Spacing="6" Opacity="{Binding MiningOverlayTextOpacity}"
                   IsVisible="{Binding HasOverlayAggregateMiningStats}">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Text="{Binding OverlayAggregateMiningStatsCard.CharacterName}"
-                     Foreground="#F3F7FF"
-                     FontWeight="SemiBold"
-                     FontSize="13" />
-          <TextBlock Grid.Column="1"
-                     Text="{Binding OverlayAggregateMiningStatsCard.PrimaryOreName}"
-                     Foreground="#9DC9AA"
-                     FontSize="10"
-                     VerticalAlignment="Center"
-                     HorizontalAlignment="Right" />
-        </Grid>
+        <!-- Each card is the data context of its rows: with no mining data the card is null and the rows don't bind. -->
+        <StackPanel Spacing="6" DataContext="{Binding OverlayAggregateMiningStatsCard}" x:DataType="cards:MiningStatsCard">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="{Binding CharacterName}"
+                       Foreground="#F3F7FF"
+                       FontWeight="SemiBold"
+                       FontSize="13" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding PrimaryOreName}"
+                       Foreground="#9DC9AA"
+                       FontSize="10"
+                       VerticalAlignment="Center"
+                       HorizontalAlignment="Right" />
+          </Grid>
 
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Text="{Binding OverlayAggregateMiningStatsCard.TotalMiningRateSummary}" Foreground="#DCE8F8" FontSize="11" />
-          <TextBlock Grid.Column="1" Text="{Binding OverlayAggregateMiningStatsCard.EfficiencyPercentSummary}" Foreground="#CFE3FF" FontSize="11" HorizontalAlignment="Right" />
-        </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="{Binding TotalMiningRateSummary}" Foreground="#DCE8F8" FontSize="11" />
+            <TextBlock Grid.Column="1" Text="{Binding EfficiencyPercentSummary}" Foreground="#CFE3FF" FontSize="11" HorizontalAlignment="Right" />
+          </Grid>
 
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Text="{Binding OverlayAggregateMiningStatsCard.MiningRateSummary}" Foreground="#7CD1A0" FontSize="11" />
-          <TextBlock Grid.Column="1" Text="{Binding OverlayAggregateMiningStatsCard.IskRateSummary}" Foreground="#CFF5C6" FontSize="11" HorizontalAlignment="Right" />
-        </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="{Binding MiningRateSummary}" Foreground="#7CD1A0" FontSize="11" />
+            <TextBlock Grid.Column="1" Text="{Binding IskRateSummary}" Foreground="#CFF5C6" FontSize="11" HorizontalAlignment="Right" />
+          </Grid>
 
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Text="{Binding OverlayAggregateMiningStatsCard.WasteRateSummary}" Foreground="#F3C0C0" FontSize="11" />
-          <TextBlock Grid.Column="1" Text="{Binding OverlayAggregateMiningStatsCard.WasteIskRateSummary}" Foreground="#F3C0C0" FontSize="11" HorizontalAlignment="Right" />
-        </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="{Binding WasteRateSummary}" Foreground="#F3C0C0" FontSize="11" />
+            <TextBlock Grid.Column="1" Text="{Binding WasteIskRateSummary}" Foreground="#F3C0C0" FontSize="11" HorizontalAlignment="Right" />
+          </Grid>
+        </StackPanel>
 
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Text="{Binding AggregateMiningStatsCard.TotalMinedSummary}" Foreground="#B6CADF" FontSize="11" />
-          <TextBlock Grid.Column="1" Text="{Binding AggregateMiningStatsCard.TotalEstimatedIskSummary}" Foreground="#B6CADF" FontSize="11" HorizontalAlignment="Right" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" DataContext="{Binding AggregateMiningStatsCard}" x:DataType="cards:MiningStatsCard">
+          <TextBlock Text="{Binding TotalMinedSummary}" Foreground="#B6CADF" FontSize="11" />
+          <TextBlock Grid.Column="1" Text="{Binding TotalEstimatedIskSummary}" Foreground="#B6CADF" FontSize="11" HorizontalAlignment="Right" />
         </Grid>
       </StackPanel>
       <StackPanel Margin="11" Spacing="6" Opacity="{Binding MiningOverlayTextOpacity}"

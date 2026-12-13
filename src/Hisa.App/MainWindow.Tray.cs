@@ -35,15 +35,18 @@ public partial class MainWindow
             Add("Quit", () => desktop.Shutdown());
 
             var icon = new TrayIcon { Icon = Icon, ToolTipText = "HISA", Menu = menu };
+            // Avalonia 12 creates the platform tray icon (and its menu exporter) only once the icon is attached to the
+            // app, so attach first; no exporter then means this platform has no tray.
+            TrayIcon.SetIcons(app, new TrayIcons { icon });
             if (icon.NativeMenuExporter is null)
             {
+                TrayIcon.SetIcons(app, null);
                 icon.Dispose();
                 return;
             }
 
             icon.Clicked += (_, _) => Dispatcher.UIThread.Post(RestoreFromTray);
             _trayIcon = icon;
-            TrayIcon.SetIcons(app, new TrayIcons { icon });
         }
 
         if (!OperatingSystem.IsLinux())
