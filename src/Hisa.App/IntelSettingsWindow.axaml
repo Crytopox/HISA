@@ -8,7 +8,7 @@
         x:DataType="vm:MainWindowViewModel"
         Classes="settings"
         Title="Intel Settings"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="520" Height="680"
         MinWidth="460" MinHeight="420"
         WindowStartupLocation="CenterScreen">

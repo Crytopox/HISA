@@ -3,7 +3,7 @@
         x:Class="Hisa.App.AboutWindow"
         Classes="settings"
         Title="About HISA"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="680"
         Height="680"
         MinWidth="540"
@@ -25,7 +25,7 @@
                   BorderThickness="1"
                   CornerRadius="8">
             <Image x:Name="LogoImage"
-                   Margin="8"
+                   Margin="6"
                    Stretch="Uniform" />
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="7">

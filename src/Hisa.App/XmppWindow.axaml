@@ -5,7 +5,7 @@
         MinWidth="490" MinHeight="380" Background="#0E1520" FontFamily="Inter"
         WindowDecorations="Full" CanResize="True" ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="0" WindowDrawnDecorations.TitleBarDecorations="None"
-        Icon="avares://HISA/Assets/HISA-Logo.ico">
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico">
   <Window.Resources>
     <SolidColorBrush x:Key="XmppWindowBg">#0E1520</SolidColorBrush>
     <SolidColorBrush x:Key="XmppSidebarBg">#141C28</SolidColorBrush>

@@ -6,7 +6,7 @@
         x:DataType="local:HostileColorsSettingsWindow"
         Classes="settings"
         Title="Hostile Colors"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="520"
         MinWidth="460"
         SizeToContent="Height"

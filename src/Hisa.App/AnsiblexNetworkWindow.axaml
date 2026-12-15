@@ -8,7 +8,7 @@
         x:DataType="app:MainWindowViewModel"
         Classes="settings"
         Title="Ansiblex Network"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="1000" Height="780"
         MinWidth="840" MinHeight="600"
         WindowStartupLocation="CenterScreen">

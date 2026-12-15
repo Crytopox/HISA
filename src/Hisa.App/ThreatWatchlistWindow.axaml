@@ -4,7 +4,7 @@
         x:Class="Hisa.App.ThreatWatchlistWindow"
         x:DataType="vm:ThreatWatchlistEditor"
         Title="Threat watchlist" Width="560" Height="520" MinWidth="420" MinHeight="300"
-        Classes="settings" Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Classes="settings" Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         WindowStartupLocation="CenterOwner">
   <Window.Styles>
     <Style Selector="TextBox">

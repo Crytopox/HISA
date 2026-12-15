@@ -8,7 +8,7 @@
         x:DataType="vm:MainWindowViewModel"
         Classes="settings"
         Title="Characters"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="720" Height="640"
         MinWidth="580" MinHeight="420"
         WindowStartupLocation="CenterScreen">

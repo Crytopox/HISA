@@ -2274,6 +2274,36 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public bool HasNoSystemMarkOverlayData => _systemMarkCardsForView.Count == 0;
     public Task InitialLoadTask => _initialLoadTask;
 
+    private readonly List<(double Fraction, string Status)> _initialLoadStages = [];
+
+    /// <summary>
+    /// Startup stages of <see cref="InitialLoadTask"/> reached so far (fraction 0..1 and a short label for the splash screen).
+    /// Much of the load can finish while the view model is being constructed, before anyone can subscribe, so the stages are kept.
+    /// </summary>
+    public IReadOnlyList<(double Fraction, string Status)> InitialLoadStages
+    {
+        get
+        {
+            lock (_initialLoadStages)
+            {
+                return _initialLoadStages.ToArray();
+            }
+        }
+    }
+
+    /// <summary>Raised on each startup stage of <see cref="InitialLoadTask"/> reached after subscribing.</summary>
+    public event Action<double, string>? InitialLoadProgressChanged;
+
+    private void ReportInitialLoad(double fraction, string status)
+    {
+        lock (_initialLoadStages)
+        {
+            _initialLoadStages.Add((fraction, status));
+        }
+
+        InitialLoadProgressChanged?.Invoke(fraction, status);
+    }
+
     public bool IsHubWormholesOverlayOpen
     {
         get => _isHubWormholesOverlayOpen;
@@ -3039,12 +3069,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private async Task LoadAsync()
     {
+        ReportInitialLoad(0.05, "Loading standings…");
         await LoadStandingsAsync();
+        ReportInitialLoad(0.15, "Loading map data…");
         _allRegions = (await _mapDataService.GetRegionsAsync()).ToList();
         await LoadFavoriteRegionTokensAsync();
         ApplyRegionFilter();
+        ReportInitialLoad(0.25, "Indexing known space…");
         await LoadKnownSpaceSystemCacheAsync();
 
+        ReportInitialLoad(0.40, "Restoring settings…");
         var legacyCoordinateMode = await _settingsService.GetAsync<MapCoordinateMode?>(CoordinateModeKey) ?? MapCoordinateMode.SdePlanarXY;
         _savedUniverseCoordinateMode = await _settingsService.GetAsync<MapCoordinateMode?>(CoordinateModeUniverseKey) ?? legacyCoordinateMode;
         _savedRegionCoordinateMode = await _settingsService.GetAsync<MapCoordinateMode?>(CoordinateModeRegionKey) ?? legacyCoordinateMode;
@@ -3131,7 +3165,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         ZkillMinimumTotalValue = await _settingsService.GetAsync<decimal?>(ZkillMinimumTotalValueKey) ?? 0m;
         var initialIncludeChannels = await _settingsService.GetAsync<List<string>>(IntelIncludeChannelsKey) ?? [];
         IntelIncludeChannelsText = string.Join(Environment.NewLine, initialIncludeChannels);
+        ReportInitialLoad(0.50, "Loading intel history…");
         await InitializeIntelHistoryAsync();
+        ReportInitialLoad(0.58, "Starting threat tracker…");
         await InitializeThreatTrackerAsync();
         EnableLinkAnimations = await _settingsService.GetAsync<bool?>(EnableLinkAnimationsKey) ?? true;
         AnsiblexLinkOpacityPercent = await _settingsService.GetAsync<int?>(AnsiblexLinkOpacityPercentKey) ?? 70;
@@ -3159,6 +3195,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         InfoBoxShowNpcKills = await _settingsService.GetAsync<bool?>(InfoBoxShowNpcKillsKey) ?? true;
         InfoBoxShowJumpRangeLy = await _settingsService.GetAsync<bool?>(InfoBoxShowJumpRangeLyKey) ?? true;
         InfoBoxShowAnsiblexZone = await _settingsService.GetAsync<bool?>(InfoBoxShowAnsiblexZoneKey) ?? true;
+        ReportInitialLoad(0.66, "Loading sovereignty & structures…");
         await _sovUpgradeStateService.InitializeAsync();
         await _miningSiteTrackerService.InitializeAsync();
         await _ansiblexNetworkStateService.InitializeAsync();
@@ -3203,6 +3240,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             ?? Regions.FirstOrDefault(r => !r.IsHeader);
 
         _isInitializing = false;
+        ReportInitialLoad(0.78, "Syncing characters & intel…");
         var savedTrackingPreferences = await _settingsService.GetAsync<List<CharacterTrackingPreference>>(TrackingCharacterPreferencesKey) ?? [];
         _followedCharacterId = await _settingsService.GetAsync<int?>(FollowCharacterIdKey);
         _characterTrackingPreferencesById.Clear();
@@ -3241,10 +3279,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
         }
         RebuildMiningStatsCards();
+        ReportInitialLoad(0.85, "Building jump graph…");
         _systemJumpGraph = await _mapDataService.GetSystemJumpGraphAsync();
+        ReportInitialLoad(0.92, "Rendering map…");
         await ReloadGraphAsync();
         RebuildCharacterPresenceForView();
         RebuildIntelPresenceForView();
+        ReportInitialLoad(1.0, "Map ready");
     }
 
     public bool InfoBoxShowSystemJumps
