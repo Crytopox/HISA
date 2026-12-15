@@ -2,13 +2,13 @@
 
 **Haakario Interstellar Survey Authority**
 
-### EVE Online Intel, Maps & Alerts
+### EVE Online Intel, Maps, Alerts & XMPP Client
 
 **A fast, lightweight, open-source intelligence and mapping companion for EVE Online.**
 
 New Eden is a big place. Keeping track of what's happening around you shouldn't mean juggling a dozen windows or sacrificing your system's performance.
 
-**HISA** brings interactive maps, local intel reports, system activity, character tracking, wormhole connections, jump networks, alerts, and mining tools together in one clean, responsive desktop app.
+**HISA** brings interactive maps, local intel reports, system activity, character tracking, wormhole connections, jump networks, alerts, and mining tools together in one clean, responsive desktop app. It also ships with an optional **built-in Jabber/XMPP client**, so fleet pings and alliance chat can live right next to your map instead of in yet another program.
 
 Whether you're watching for hostiles, planning a route, checking what's happening nearby, or managing mining operations, HISA puts useful information where you need it - without getting in your way.
 
@@ -51,9 +51,12 @@ HISA is actively used and developed. Bug reports, weird edge cases, and suggesti
 - Character names, counts, and markers displayed on the map
 
 ### Jabber/XMPP Client
-- Full standalone XMPP Client.
-- Receive and send messages from chats and rooms. 
-- Create custom alerts and rules for received messages.
+- Built-in Jabber client for direct chats, rooms, and fleet pings
+- Alert rules with popups, sounds, and highlights
+- Fleet ping cards in a Notifications feed, plus a floating overlay
+- Local message history and clickable systems and links
+
+See [Jabber/XMPP Client](#jabberxmpp-client-1) below for the full rundown.
 
 ### Fleet Boost Tracker
 - Click **Start tracking** to count new pilot declarations across Shield, Armour, Info, and Skirmish; **Reset tracking** starts a fresh session for that channel.
@@ -91,69 +94,55 @@ Track SOV prospecting array sites and mark them as **Cleared** or **Missing**.
 
 Pair the tracker with **Alert Settings** and the **Mining site ready** event type.
 
+## Jabber/XMPP Client
+
+HISA includes a full Jabber client, so you don't need Pidgin or a separate app
+running just to catch pings. Open it from the main window, sign in with your
+Jabber account, and it can reconnect for you every time HISA starts.
+
+**Chat**
+- Direct messages and rooms in tabs, with an optional split view to watch two at once
+- Contacts, presence (Online, Away, Do not disturb, and so on)
+- Room topics, a people sidebar, and slash commands such as `/join`, `/me`,
+  `/nick`, `/topic`, `/invite`, `/kick`, and `/ban` (type `/help` for the list)
+- Clickable links: system names can be shown on the map, and Mumble links open directly
+
+**Fleet pings and Notifications**
+- Fleet and broadcast pings are turned into tidy, colour-coded cards showing the
+  FC, formup, doctrine, comms, and PAP type at a glance
+- Everything lands in a Notifications tab, which you can also pop out as a
+  floating, always-on-top overlay
+
+**Alerts and filters**
+- Alert rules match on room or contact, sender, and text (plain or regex), then
+  show a popup, play a sound, highlight the message, or add it to Notifications,
+  with an optional cooldown so a busy channel doesn't spam you
+- Soft pings for direct messages and mentions, each with its own sound and volume
+- Message filters hide or collapse noisy senders (bots, for example) without
+  deleting anything
+
+**History and preferences**
+- Messages are saved locally, so you can scroll back through earlier
+  conversations after a restart. Pick how many days to keep, or clear it anytime
+- Adjust fonts, spacing, timestamps, 12/24-hour clock, and how rooms behave
+- Your password is stored in the system keychain (Windows Credential Manager,
+  macOS Keychain, or the Secret Service on Linux), never in plain text
+
 ## Probe Formation Designer
 
-Open **Tools > Probe Formation Designer** to build a local library of scanning
-formations. The probe table shows every probe's XYZ coordinates and scan radius.
-Edit cells directly; Enter or leaving a cell applies the value, and Escape cancels.
-Coordinates use kilometers or AU, while scan radii use AU.
+Found under **Tools > Probe Formation Designer**, this is a place to build and
+tweak probe formations outside the game, then push them straight into your EVE
+settings.
 
-Click a probe in the table or 3D view to select it. Ctrl-click toggles selection;
-Shift-click adds probes in the view or selects a range in the table. Drag empty
-viewport space to select a group. Drag a selected probe to move the group in the
-view plane, or use its colored XYZ handles for constrained movement. Escape
-cancels a drag. Right-drag orbits, middle-drag pans, and the wheel zooms.
-Enable **Snap to nearest integer** to snap mouse movement to whole values in the
-current coordinate units (km or AU). The primary probe snaps while selected probes
-keep their relative spacing; axis handles snap only the axis being moved.
-**Center centroid at origin** moves the whole formation without changing its shape.
-**Set all probes to 0** places every probe at the origin. Both actions preserve scan
-radii and support undo.
+- Lay out probes in a 3D view or by typing exact coordinates, and move, rotate, etc.
+- Preview roughly where probes will land around your ship before you try it in game
+- Keep a library of formations in HISA and share them as JSON
+- **Send to EVE…** walks you through picking formations and accounts, shows
+  exactly what will change, and writes them in.
+  A backup is made before every write, and you can restore it from the same window.
 
-Enable **Show estimated EVE placement** to see where each probe is expected to land
-relative to the ship after EVE recenters the formation. Use **Balance with
-counterweight** to preview the distance for an added or repositioned probe while
-keeping the other probe offsets fixed. **Six-axis perch** creates a new formation
-with six probes at the chosen distance from the ship. To compare the estimate in
-EVE, stop the ship, select the formation, use **Center on My Location**, and
-**Analyze**. Compare the probes in space once they arrive.
-
-The Move, Rotate, Scale, and Radius tabs apply to the selected probes, with
-undo/redo. Rotation and scaling default to the selection center. **Save library**
-persists your presets in HISA; JSON import/export shares them independently of EVE.
-
-Select **Send to EVE…** for the guided **Formations → Accounts → Review → Results**
-workflow. The current formation starts selected. Choose exact profile/account
-files on the Accounts step, then resolve name conflicts inline during Review.
-**Replace matching formations across all selected files** sets Replace for unique
-name matches. Where several formations share a name, select the exact ID in
-Review. Expand a destination to see its file path and proposed changes.
-Account cards show linked character names and compact profile checkboxes. Use
-**Inspect** for the Characters, Formations, and File detail tabs; full destination
-paths, aliases, and backups are in File. Search is always available, with server
-and profile filters and discovery tools available separately.
-Close all EVE clients before applying. Results show each file's outcome and
-backup location. Retrying failed targets creates a fresh review. Replacements
-update the reviewed formation IDs. Other formations and unrelated settings are
-preserved. Every write creates a verified backup in `.hisa-probe-backups` beside
-the account file; the account panel can restore these backups, including when
-the current settings file is corrupted. Restore replaces the complete settings
-file and first backs up its current contents.
-
-Windows settings and common Steam/Proton locations are discovered automatically.
-Use **Locations…** for custom Steam libraries, Wine prefixes, settings profiles,
-or an individual `core_user_*.dat` account file. Accounts are grouped by server
-and account ID, with each destination profile/file selected separately.
-
-Sibling `core_char_<id>.dat` filenames identify local characters. Public ESI
-lookups resolve Tranquility names; CCP's image service supplies portraits, with
-cached names and placeholders available offline. Other servers keep their own
-identity namespace and never silently receive Tranquility names. No ESI login
-is required. **Link characters…** lets you confirm and remember character labels
-for an account group, including entering an ID manually. These are local labels,
-not automatic ownership detection, and linking never selects destination files.
-Character settings files are never edited. Unsupported or malformed binary
-settings data blocks writes.
+Windows settings and common Steam/Proton locations are found automatically, and
+you can add custom paths with **Locations…**. No ESI login is needed.
 
 Implementation references and codec licenses are listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
