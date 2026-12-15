@@ -3,7 +3,7 @@
         x:Class="Hisa.App.FleetBoostSettingsWindow"
         Classes="settings"
         Title="Boost Tracker"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="460" Height="420"
         MinWidth="400" MinHeight="340"
         WindowStartupLocation="CenterScreen">

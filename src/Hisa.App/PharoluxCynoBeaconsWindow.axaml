@@ -7,7 +7,7 @@
         x:Class="Hisa.App.PharoluxCynoBeaconsWindow"
         Classes="settings"
         Title="Pharolux Cyno Beacons"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="640" Height="700"
         MinWidth="540" MinHeight="520"
         WindowStartupLocation="CenterScreen">

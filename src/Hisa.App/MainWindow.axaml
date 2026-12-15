@@ -9,7 +9,7 @@
         x:Class="Hisa.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="HISA - Haakario Interstellar Survey Authority"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Background="#0D131D">
   <Window.Resources>
     <converters:MapCoordinateModeDisplayConverter x:Key="MapCoordinateModeDisplayConverter" />

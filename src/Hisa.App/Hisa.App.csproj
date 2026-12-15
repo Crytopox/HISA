@@ -57,7 +57,7 @@
     <Product>HISA</Product>
     <Title>HISA</Title>
     <Version>1.13.0</Version>
-    <ApplicationIcon>Assets\HISA-Logo.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Brand\HISA-app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AvaloniaDisableTelemetry>true</AvaloniaDisableTelemetry>
     <!-- Desktop tool with small heaps: no background GC thread, lower idle working set. -->
@@ -73,7 +73,8 @@
 
   <ItemGroup>
     <!-- Sounds are played from the copied files (AlertSoundPlayer), so they are not embedded in HISA.dll. -->
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\Sounds\**" />
+    <!-- The brand masters (4096px art, original icon set, web favicon) are source art only; the app uses HISA-app.ico, HISA-emblem-256.png and the splash. -->
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Sounds\**;Assets\Brand\HISA-logo-*-4096.png;Assets\Brand\HISA-icon-*.png;Assets\Brand\HISA-Logo.ico;Assets\Brand\favicon.ico" />
     <Content Include="Assets\Sounds\**\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

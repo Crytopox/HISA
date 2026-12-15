@@ -16,13 +16,13 @@ public partial class AboutWindow : Window
     private static readonly HttpClient PortraitHttpClient = new();
     private readonly GitHubUpdateService _updateService;
     private bool _authorPortraitLoaded;
-    // The 1 MB source logo is drawn at 96 DIP (and 72 DIP as the portrait fallback): decode it once,
+    // The brand emblem is drawn at 96 DIP (and 72 DIP as the portrait fallback): decode it once,
     // at 2x the larger size, and share it between both images and every About window.
     private static readonly Lazy<Bitmap?> Logo = new(() =>
     {
         try
         {
-            using var stream = AssetLoader.Open(new Uri("avares://HISA/Assets/HISA-Logo.png"));
+            using var stream = AssetLoader.Open(new Uri("avares://HISA/Assets/Brand/HISA-emblem-256.png"));
             return Bitmap.DecodeToWidth(stream, 192, BitmapInterpolationMode.HighQuality);
         }
         catch

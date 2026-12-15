@@ -7,7 +7,7 @@
         x:Class="Hisa.App.SovUpgradesWindow"
         Classes="settings"
         Title="SOV Upgrades"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="960" Height="760"
         MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen">

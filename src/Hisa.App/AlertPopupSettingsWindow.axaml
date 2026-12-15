@@ -6,7 +6,7 @@
         x:Class="Hisa.App.AlertPopupSettingsWindow"
         Classes="settings"
         Title="Alert Popups"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         Width="540"
         MinWidth="480"
         SizeToContent="Height"
