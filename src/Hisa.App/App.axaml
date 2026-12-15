@@ -7,5 +7,6 @@
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
     <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
     <StyleInclude Source="avares://HISA/Styles/SettingsTheme.axaml" />
+    <StyleInclude Source="avares://HISA/Styles/ScrollBars.axaml" />
   </Application.Styles>
 </Application>
