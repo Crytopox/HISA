@@ -41,7 +41,7 @@ public sealed partial class MapControl
 
     private FormattedText CreateSovHolderText(SovereigntyHolder holder, double fontSize)
     {
-        var color = MapTypography.ReadableColor(ParsedColors.ColorOr(holder.ColorHex, "#98A6B8"));
+        var color = Appearance.Readable(ParsedColors.ColorOr(holder.ColorHex, "#98A6B8"));
         var text = string.IsNullOrWhiteSpace(holder.Label) ? holder.GroupName : holder.Label;
         return CreateMapText(text, fontSize, GetCachedBrush(color), FontWeight.Medium);
     }
@@ -127,7 +127,7 @@ public sealed partial class MapControl
     {
         var key = cluster.Name + "|" + cluster.ColorHex;
         if (_territoryLabelCache.TryGetValue(key, out var text)) return text;
-        var color = BlendColors(ParsedColors.ColorOr(cluster.ColorHex, "#98A6B8"), Colors.White, 0.45);
+        var color = Appearance.Readable(ParsedColors.ColorOr(cluster.ColorHex, "#98A6B8"));
         text = CreateMapText(cluster.Name, 15, new Avalonia.Media.Immutable.ImmutableSolidColorBrush(color), FontWeight.SemiBold);
         _territoryLabelCache[key] = text;
         return text;
@@ -158,7 +158,7 @@ public sealed partial class MapControl
 
             using var _ = context.PushOpacity(opacity);
             var accent = ParsedColors.ColorOr(cluster.ColorHex, "#98A6B8");
-            context.FillRectangle(ParsedColors.Brush("#CC101822"), rect, 4);
+            context.FillRectangle(NodeLabelBackgroundBrush, rect, 4);
             context.DrawRectangle(_penCache.Get(accent, 1.1), rect, 4);
             var origin = new Point(rect.Center.X - ((label.Width * scale) / 2.0), rect.Center.Y - ((label.Height * scale) / 2.0));
             using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(origin.X, origin.Y)))

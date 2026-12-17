@@ -58,7 +58,7 @@
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="app:PharoluxCynoBeaconListRow">
-                <TextBlock Text="{Binding SystemName}" Foreground="#D8E5F8" Width="96" />
+                <TextBlock Text="{Binding SystemName}" Foreground="{DynamicResource Text.Primary}" Width="96" />
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>

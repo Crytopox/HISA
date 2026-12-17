@@ -339,6 +339,21 @@ public sealed class IntelHistoryTests
     }
 
     [AvaloniaFact]
+    public void LiveKillmailResolvesLocationOutsideTheOpenMap()
+    {
+        using var fixture = new MainFixture();
+        var vm = fixture.Vm;
+        vm.LimitZkillmailsToCurrentRegion = false;
+        fixture.Feed.Publish(Report("external-kill", DateTime.UtcNow, channel: "zKillboard", system: "Jita"));
+        Dispatcher.UIThread.RunJobs();
+
+        var card = Assert.Single(vm.ZkillmailCardsForView);
+        Assert.Equal(30000142, card.SolarSystemId);
+        Assert.Equal("Kimotoro", card.ConstellationName);
+        Assert.Equal("The Forge", card.RegionName);
+    }
+
+    [AvaloniaFact]
     public async Task OverlayPlacementAndSizeRoundTripAndHiddenWindowCanReopen()
     {
         using var fixture = new MainFixture();
@@ -404,10 +419,10 @@ public sealed class IntelHistoryTests
         Report = Report(key, time, channel, text), Systems = []
     };
 
-    private static IntelChatReport Report(string key, DateTime time, string channel = "Intel", string text = "status?", IReadOnlyList<IntelAlertType>? alerts = null, bool clear = false) => new()
+    private static IntelChatReport Report(string key, DateTime time, string channel = "Intel", string text = "status?", IReadOnlyList<IntelAlertType>? alerts = null, bool clear = false, string system = "E-JCUS") => new()
     {
         DedupeKey = key, TimestampUtc = time, ChannelName = channel, ReporterName = "Scout",
-        MessageText = text, SourceFilePath = "Intel.txt", Systems = ["E-JCUS"], ShipClasses = [],
+        MessageText = text, SourceFilePath = "Intel.txt", Systems = [system], ShipClasses = [],
         ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = alerts ?? [], ReportedHostileNames = [], IsClear = clear
     };
 
@@ -417,8 +432,8 @@ public sealed class IntelHistoryTests
         SystemName = "E-JCUS", ConstellationName = "", RegionName = "", ChannelName = report.ChannelName,
         ReporterName = report.ReporterName, AgeSummary = "", MessageText = report.MessageText,
         Hostiles = [new() { Name = "A pilot" }], ShipsSummary = [new() { ShipName = "Sabre", Count = 3 }],
-        ShipClassSummary = "Destroyer", HostileCount = 3, ShipBadgeBackgroundHex = "#000000",
-        ShipBadgeBorderHex = "#000000", HostileBadgeBackgroundHex = "#000000", HostileBadgeBorderHex = "#000000", AccentHex = "#FFB347"
+        ShipClassSummary = "Destroyer", HostileCount = 3,
+        ShipBadgeBorderHex = "#000000", HostileBadgeBorderHex = "#000000"
     };
 
     [AvaloniaFact]
@@ -503,6 +518,17 @@ public sealed class IntelHistoryTests
         protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
         {
             "GetRegionsAsync" => new TaskCompletionSource<IReadOnlyList<RegionOption>>().Task,
+            "SearchAsync" when Equals(args?[0], "Jita") => Task.FromResult<IReadOnlyList<MapSearchCandidate>>(
+                [new() { Kind = MapSearchKind.SolarSystem, Name = "Jita", SolarSystemId = 30000142 }]),
+            "GetSystemMetadataByIdsAsync" => Task.FromResult<IReadOnlyDictionary<long, MapSystemMetadata>>(
+                new Dictionary<long, MapSystemMetadata>
+                {
+                    [30000142] = new()
+                    {
+                        SolarSystemId = 30000142, SolarSystemName = "Jita",
+                        ConstellationName = "Kimotoro", RegionName = "The Forge"
+                    }
+                }),
             "get_CurrentLinks" => Array.Empty<AnsiblexLinkEntry>(),
             "get_Current" when method.ReturnType == typeof(SovCampaignSnapshot) => SovCampaignSnapshot.Empty,
             "get_Current" when method.ReturnType == typeof(IncursionSnapshot) => IncursionSnapshot.Empty,

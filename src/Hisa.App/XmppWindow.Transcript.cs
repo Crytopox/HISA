@@ -31,8 +31,7 @@ public partial class XmppWindow
         bool feedView, XmppMessage? previous, bool unreadDivider, int index)
     {
         var prefs = _client.DisplayPreferences;
-        var fontFamily = new FontFamily(string.IsNullOrWhiteSpace(prefs.FontFamily) ? "Inter" : prefs.FontFamily);
-        var fontSize = Math.Clamp(prefs.MessageFontSize, 11, 18);
+        var (fontFamily, fontSize) = ThemeResources.JabberTypography(prefs);
         var highlightRules = _client.Rules.Where(rule => rule.Enabled && rule.Highlight).ToArray();
         var rows = new List<XmppMessageRow>();
         foreach (var entry in entries)
@@ -619,7 +618,7 @@ public partial class XmppWindow
         IReadOnlyList<XmppMessageRow> rows, FontFamily fontFamily, double? padding)
     {
         var runs = new List<XmppTranscriptRun>();
-        var timestamp = Brush.Parse("#9BABC2");
+        var timestamp = ThemeResources.Brush("Text.Muted");
         var pad = XmppDisplayPreferences.NormalizeMessageBlockPadding(padding);
         var spacer = pad > 0 ? SpacerFontSize(fontFamily, pad) : 0;
         foreach (var row in rows)

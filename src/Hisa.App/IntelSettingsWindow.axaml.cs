@@ -6,9 +6,9 @@ namespace Hisa.App;
 
 public partial class IntelSettingsWindow : Window
 {
-    private static readonly IBrush DefaultFeedbackBrush = Brush.Parse("#8A96A8");
-    private static readonly IBrush SuccessFeedbackBrush = Brush.Parse("#7CD1A0");
-    private static readonly IBrush ErrorFeedbackBrush = Brush.Parse("#F3C0C0");
+    private static readonly IBrush DefaultFeedbackBrush = ThemeResources.Brush("Text.Muted");
+    private static readonly IBrush SuccessFeedbackBrush = ThemeResources.Brush("Status.Success");
+    private static readonly IBrush ErrorFeedbackBrush = ThemeResources.Brush("Status.Error");
     private int _saveFeedbackVersion;
 
     public IntelSettingsWindow()

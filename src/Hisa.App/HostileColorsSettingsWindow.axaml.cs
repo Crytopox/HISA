@@ -36,6 +36,7 @@ public partial class HostileColorsSettingsWindow : Window, INotifyPropertyChange
 
     private void Load(HostileColorSettings settings)
     {
+        FollowThemeBox.IsChecked = settings.FollowTheme;
         LowMaximumTextBox.Text = settings.LowMaxHostiles.ToString();
         MediumMaximumTextBox.Text = settings.MediumMaxHostiles.ToString();
         HighMaximumTextBox.Text = settings.HighMaxHostiles.ToString();
@@ -63,7 +64,7 @@ public partial class HostileColorsSettingsWindow : Window, INotifyPropertyChange
         Close();
     }
 
-    private void OnRestoreDefaultsClicked(object? sender, RoutedEventArgs e) => Load(new HostileColorSettings());
+    private void OnRestoreDefaultsClicked(object? sender, RoutedEventArgs e) => Load(new HostileColorSettings { FollowTheme = true });
 
     private void OnCloseClicked(object? sender, RoutedEventArgs e) => Close();
 
@@ -81,6 +82,7 @@ public partial class HostileColorsSettingsWindow : Window, INotifyPropertyChange
 
         settings = new HostileColorSettings
         {
+            FollowTheme = FollowThemeBox.IsChecked == true,
             LowMaxHostiles = low,
             MediumMaxHostiles = medium,
             HighMaxHostiles = high,

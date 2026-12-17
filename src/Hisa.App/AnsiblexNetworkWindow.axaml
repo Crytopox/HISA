@@ -46,7 +46,7 @@
             <TextBlock Classes="card-title" Text="Add or remove a link" />
             <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
               <TextBox x:Name="ManualFromSystemBox" PlaceholderText="From system" />
-              <TextBlock Grid.Column="1" Text="⇄" Foreground="#71D3D8" FontSize="14" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="⇄" Foreground="{DynamicResource Text.Secondary}" FontSize="14" VerticalAlignment="Center" />
               <TextBox Grid.Column="2" x:Name="ManualToSystemBox" PlaceholderText="To system" />
             </Grid>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
@@ -96,13 +96,13 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="app:AnsiblexLinkListRow">
                 <Grid ColumnDefinitions="1.2*,*,40,1.2*,*,100,100">
-                  <TextBlock Grid.Column="0" Text="{Binding FromSystemName}" Foreground="#D8E5F8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="1" Text="{Binding FromZoneText}" Foreground="#AFC0D6" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="2" Text="⇄" Foreground="#71D3D8" />
-                  <TextBlock Grid.Column="3" Text="{Binding ToSystemName}" Foreground="#D8E5F8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="4" Text="{Binding ToZoneText}" Foreground="#AFC0D6" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="5" Text="{Binding TowardToText}" Foreground="#F5C06A" />
-                  <TextBlock Grid.Column="6" Text="{Binding TowardFromText}" Foreground="#F5C06A" />
+                  <TextBlock Grid.Column="0" Text="{Binding FromSystemName}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding FromZoneText}" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="⇄" Foreground="{DynamicResource Text.Secondary}" />
+                  <TextBlock Grid.Column="3" Text="{Binding ToSystemName}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="4" Text="{Binding ToZoneText}" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="5" Text="{Binding TowardToText}" Foreground="{DynamicResource Status.Warning}" />
+                  <TextBlock Grid.Column="6" Text="{Binding TowardFromText}" Foreground="{DynamicResource Status.Warning}" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>

@@ -9,12 +9,12 @@ namespace Hisa.App;
 
 internal sealed class XmppDialog : Window
 {
-    private static readonly IBrush WindowBg = Brush.Parse("#0E1520");
-    private static readonly IBrush PanelBg = Brush.Parse("#101823");
-    private static readonly IBrush TextPrimary = Brush.Parse("#E8EEF7");
-    private static readonly IBrush TextSecondary = Brush.Parse("#9AA8BC");
-    private static readonly IBrush ChromeBrush = Brush.Parse("#304057");
-    private static readonly IBrush Feedback = Brush.Parse("#E4BD7E");
+    private static readonly IBrush WindowBg = ThemeResources.Brush("Jabber.Window");
+    private static readonly IBrush PanelBg = ThemeResources.Brush("Jabber.Panel");
+    private static readonly IBrush TextPrimary = ThemeResources.Brush("Text.Primary");
+    private static readonly IBrush TextSecondary = ThemeResources.Brush("Text.Muted");
+    private static readonly IBrush ChromeBrush = ThemeResources.Brush("Border.Default");
+    private static readonly IBrush Feedback = ThemeResources.Brush("Status.Warning");
 
     private readonly StackPanel _actions = new()
     {
@@ -66,7 +66,7 @@ internal sealed class XmppDialog : Window
                 new Setter(Button.MinHeightProperty, 22d),
                 new Setter(Button.BackgroundProperty, Brushes.Transparent),
                 new Setter(Button.BorderThicknessProperty, new Thickness(0)),
-                new Setter(Button.ForegroundProperty, Brush.Parse("#B9CCE3")),
+                new Setter(Button.ForegroundProperty, ThemeResources.Brush("Text.Secondary")),
                 new Setter(Button.FontSizeProperty, 14d),
                 new Setter(Button.HorizontalContentAlignmentProperty, HorizontalAlignment.Center),
                 new Setter(Button.VerticalContentAlignmentProperty, VerticalAlignment.Center)

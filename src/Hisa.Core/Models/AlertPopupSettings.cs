@@ -8,7 +8,7 @@ public enum AlertPopupAnchor
     BottomLeft = 3
 }
 
-public sealed class AlertPopupSettings
+public sealed record AlertPopupSettings
 {
     public bool Enabled { get; init; } = true;
     public int MaxCards { get; init; } = 8;
@@ -19,4 +19,9 @@ public sealed class AlertPopupSettings
     public AlertPopupAnchor Anchor { get; init; } = AlertPopupAnchor.TopRight;
     public int OffsetX { get; init; } = 12;
     public int OffsetY { get; init; } = 56;
+    public AlertPopupMonitorPlacement? MonitorPlacement { get; init; }
 }
+
+public sealed record AlertPopupMonitorPlacement(
+    string? DisplayName, int WorkAreaX, int WorkAreaY, int WorkAreaWidth, int WorkAreaHeight,
+    double OffsetX, double OffsetY);

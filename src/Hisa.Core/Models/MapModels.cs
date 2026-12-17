@@ -45,6 +45,7 @@ public enum MapNodeColorMode
 
 public sealed class HostileColorSettings
 {
+    public bool FollowTheme { get; init; }
     public int LowMaxHostiles { get; init; } = 5;
     public int MediumMaxHostiles { get; init; } = 15;
     public int HighMaxHostiles { get; init; } = 25;

@@ -3,37 +3,27 @@
         x:Class="Hisa.App.XmppPreferencesWindow"
         Title="Preferences"
         Width="640" Height="540" MinWidth="500" MinHeight="420"
-        Background="#0E1520" FontFamily="Inter"
+        Background="{DynamicResource Jabber.Window}" FontFamily="{DynamicResource Typography.Family}"
         WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
-    <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
-    <SolidColorBrush x:Key="PanelBg">#101823</SolidColorBrush>
-    <SolidColorBrush x:Key="SidebarBg">#141C28</SolidColorBrush>
-    <SolidColorBrush x:Key="TextPrimary">#E8EEF7</SolidColorBrush>
-    <SolidColorBrush x:Key="TextSecondary">#9AA8BC</SolidColorBrush>
-    <SolidColorBrush x:Key="Accent">#5EB8E8</SolidColorBrush>
-    <SolidColorBrush x:Key="Border">#304057</SolidColorBrush>
-    <SolidColorBrush x:Key="Feedback">#E4BD7E</SolidColorBrush>
-    <SolidColorBrush x:Key="NavIdle">#141C28</SolidColorBrush>
-    <SolidColorBrush x:Key="NavActive">#253F58</SolidColorBrush>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Padding" Value="10,7" />
-      <Setter Property="Background" Value="{StaticResource NavIdle}" />
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+      <Setter Property="Background" Value="{DynamicResource Jabber.Sidebar}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
     </Style>
     <Style Selector="Button.nav.active">
-      <Setter Property="Background" Value="{StaticResource NavActive}" />
+      <Setter Property="Background" Value="{DynamicResource Jabber.ActiveTab}" />
     </Style>
     <Style Selector="Button.compact">
       <Setter Property="Padding" Value="8,3" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
     <Style Selector="Button.window">
       <Setter Property="Padding" Value="8,0" />
@@ -41,45 +31,45 @@
       <Setter Property="MinHeight" Value="22" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#B9CCE3" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.window:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#1C2A3C" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="Button.window.close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#B33A3A" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
     <Style Selector="TextBlock.hint">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBox">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
       <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
   </Window.Styles>
 
-  <Border Background="{StaticResource WinBg}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="0"
+  <Border Background="{DynamicResource Jabber.Window}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="0"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4">
       <Grid ColumnDefinitions="*,Auto" Background="Transparent" Cursor="SizeAll"
             PointerPressed="OnTitleBarPressed" Margin="4,2,2,6">
         <TextBlock Text="Preferences" FontSize="13" FontWeight="SemiBold"
-                   Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"
+                   Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" Margin="6,0,0,0"
                    IsHitTestVisible="False" />
         <Button Grid.Column="1" Classes="window close" Content="×" Click="OnClose" FontSize="15"
                 Cursor="Arrow" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -87,7 +77,7 @@
       </Grid>
 
       <Grid Grid.Row="1" ColumnDefinitions="140,*" ColumnSpacing="4" Margin="2,0">
-        <Border Background="{StaticResource SidebarBg}" CornerRadius="4" Padding="4">
+        <Border Background="{DynamicResource Jabber.Sidebar}" CornerRadius="4" Padding="4">
           <StackPanel Spacing="2">
             <Button x:Name="AccountNav" Classes="nav active" Content="Account" Click="ShowAccountSection" />
             <Button x:Name="DisplayNav" Classes="nav" Content="Display" Click="ShowDisplaySection" />
@@ -98,7 +88,7 @@
           </StackPanel>
         </Border>
 
-        <Border Grid.Column="1" Background="{StaticResource PanelBg}" CornerRadius="4" Padding="10">
+        <Border Grid.Column="1" Background="{DynamicResource Jabber.Panel}" CornerRadius="4" Padding="10">
           <Grid RowDefinitions="*,Auto">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <Border Padding="0,0,14,0">
@@ -123,7 +113,7 @@
                     </StackPanel>
                     <TextBlock Classes="section" Text="Avatar" Margin="0,8,0,6" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                      <Border Width="56" Height="56" CornerRadius="4" Background="#0C121C" BorderBrush="#243247" BorderThickness="1"
+                      <Border Width="56" Height="56" CornerRadius="4" Background="{DynamicResource Surface.Application}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1"
                               ClipToBounds="True">
                         <Image x:Name="AvatarPreview" Stretch="UniformToFill" />
                       </Border>
@@ -139,10 +129,13 @@
 
                   <StackPanel x:Name="DisplayPanel" Spacing="8" IsVisible="False">
                     <TextBlock Classes="section" Text="Display" />
-                    <TextBlock Text="Message font" Classes="hint" />
-                    <ComboBox x:Name="FontBox" HorizontalAlignment="Stretch" />
+                    <CheckBox x:Name="FollowThemeBox" Content="Follow theme typography" />
+                    <TextBlock Text="Themed message sample · 12:04" IsVisible="{Binding #FollowThemeBox.IsChecked}"
+                               FontFamily="{DynamicResource Jabber.Family}" FontSize="{DynamicResource Jabber.Size}" />
+                    <TextBlock Text="Personal message font" Classes="hint" />
+                    <ComboBox x:Name="FontBox" IsEnabled="{Binding !#FollowThemeBox.IsChecked}" HorizontalAlignment="Stretch" />
                     <TextBlock Text="Message font size (11–18)" Classes="hint" />
-                    <TextBox x:Name="FontSizeBox" />
+                    <TextBox x:Name="FontSizeBox" IsEnabled="{Binding !#FollowThemeBox.IsChecked}" />
                     <TextBlock Text="Message row padding (0–12 per side)" Classes="hint" />
                     <TextBox x:Name="MessagePaddingBox" />
                     <CheckBox x:Name="ClockBox" Content="Use 12-hour clock (AM/PM)" />
@@ -217,7 +210,7 @@
                 </Panel>
               </Border>
             </ScrollViewer>
-            <TextBlock x:Name="StatusText" Grid.Row="1" Classes="hint" Foreground="{StaticResource Feedback}"
+            <TextBlock x:Name="StatusText" Grid.Row="1" Classes="hint" Foreground="{DynamicResource Status.Warning}"
                        Margin="0,8,0,0" TextWrapping="Wrap" />
           </Grid>
         </Border>

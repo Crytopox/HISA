@@ -25,43 +25,43 @@ public partial class XmppWindow
     private const int MinRecentMessages = 30;
     private const string RoomsGroupKey = "rooms";
     private const string ContactsGroupKey = "contacts";
-    private static readonly IBrush Primary = Brush.Parse("#E8EEF7");
-    private static readonly IBrush Secondary = Brush.Parse("#9AA8BC");
-    private static readonly IBrush Active = Brush.Parse("#5EB8E8");
-    private static readonly IBrush SelectedTab = Brush.Parse("#253F58");
-    private static readonly IBrush InactiveTab = Brush.Parse("#151E2B");
-    private static readonly IBrush Mention = Brush.Parse("#1A3550");
-    private static readonly IBrush FleetPing = Brush.Parse("#3A3228");
-    private static readonly IBrush PeacetimeFleetPing = Brush.Parse("#243248");
-    private static readonly IBrush DelveHelpPing = Brush.Parse("#3A2428");
-    private static readonly IBrush AlertHighlight = Brush.Parse("#6B5430");
-    private static readonly IBrush MentionBar = Brush.Parse("#5EB8E8");
-    private static readonly IBrush FleetBar = Brush.Parse("#E0A05A");
-    private static readonly IBrush PeacetimeFleetBar = Brush.Parse("#6BA3C8");
-    private static readonly IBrush DelveHelpBar = Brush.Parse("#E06060");
-    private static readonly IBrush AlertHighlightBar = Brush.Parse("#E0C06A");
-    private static readonly IBrush OnlineDot = Brush.Parse("#3DCF8E");
-    private static readonly IBrush AwayDot = Brush.Parse("#E0B35A");
-    private static readonly IBrush DndDot = Brush.Parse("#E07070");
-    private static readonly IBrush RequestDot = Brush.Parse("#E0B35A");
-    private static readonly IBrush OfflineDot = Brush.Parse("#6B7789");
-    private static readonly IBrush JoinedDot = Brush.Parse("#5EB8E8");
-    private static readonly IBrush JoiningDot = Brush.Parse("#E0B35A");
-    private static readonly IBrush NotJoinedDot = Brush.Parse("#6B7789");
-    private static readonly IBrush HeadingColor = Brush.Parse("#A9B9CE");
-    private static readonly IBrush UnreadFg = Brush.Parse("#F5D0D0");
-    private static readonly IBrush UnreadBg = Brush.Parse("#8B2E2E");
-    private static readonly IBrush UnreadCaption = Brush.Parse("#E88A8A");
-    private static readonly IBrush TabCaption = Brush.Parse("#E8EEF7");
-    private static readonly IBrush AltRow = Brush.Parse("#1A2A3C");
-    private static readonly IBrush OwnerIcon = Brush.Parse("#E0B35A");
-    private static readonly IBrush AdminIcon = Brush.Parse("#5B9BD5");
-    private static readonly IBrush ParticipantIcon = Brush.Parse("#7A8FA8");
+    private static readonly IBrush Primary = ThemeResources.Brush("Text.Primary");
+    private static readonly IBrush Secondary = ThemeResources.Brush("Text.Muted");
+    private static readonly IBrush Active = ThemeResources.Brush("Accent.Primary");
+    private static readonly IBrush SelectedTab = ThemeResources.Brush("Jabber.ActiveTab");
+    private static readonly IBrush InactiveTab = ThemeResources.Brush("Jabber.InactiveTab");
+    private static readonly IBrush Mention = ThemeResources.Brush("Status.InfoSurface");
+    private static readonly IBrush FleetPing = ThemeResources.Brush("Status.WarningSurface");
+    private static readonly IBrush PeacetimeFleetPing = ThemeResources.Brush("Status.InfoSurface");
+    private static readonly IBrush DelveHelpPing = ThemeResources.Brush("Status.ErrorSurface");
+    private static readonly IBrush AlertHighlight = ThemeResources.Brush("Status.WarningSurface");
+    private static readonly IBrush MentionBar = ThemeResources.Brush("Jabber.Mention");
+    private static readonly IBrush FleetBar = ThemeResources.Brush("Jabber.Fleet");
+    private static readonly IBrush PeacetimeFleetBar = ThemeResources.Brush("Jabber.Peacetime");
+    private static readonly IBrush DelveHelpBar = ThemeResources.Brush("Jabber.Help");
+    private static readonly IBrush AlertHighlightBar = ThemeResources.Brush("Jabber.Highlight");
+    private static readonly IBrush OnlineDot = ThemeResources.Brush("Jabber.Online");
+    private static readonly IBrush AwayDot = ThemeResources.Brush("Jabber.Away");
+    private static readonly IBrush DndDot = ThemeResources.Brush("Jabber.Busy");
+    private static readonly IBrush RequestDot = ThemeResources.Brush("Jabber.Away");
+    private static readonly IBrush OfflineDot = ThemeResources.Brush("Jabber.Offline");
+    private static readonly IBrush JoinedDot = ThemeResources.Brush("Accent.Primary");
+    private static readonly IBrush JoiningDot = ThemeResources.Brush("Jabber.Away");
+    private static readonly IBrush NotJoinedDot = ThemeResources.Brush("Jabber.Offline");
+    private static readonly IBrush HeadingColor = ThemeResources.Brush("Text.Secondary");
+    private static readonly IBrush UnreadFg = ThemeResources.Brush("Button.DangerText");
+    private static readonly IBrush UnreadBg = ThemeResources.Brush("Button.Danger");
+    private static readonly IBrush UnreadCaption = ThemeResources.Brush("Status.Error");
+    private static readonly IBrush TabCaption = ThemeResources.Brush("Text.Primary");
+    private static readonly IBrush AltRow = ThemeResources.Brush("Surface.Secondary");
+    private static readonly IBrush OwnerIcon = ThemeResources.Brush("Jabber.Away");
+    private static readonly IBrush AdminIcon = ThemeResources.Brush("Status.Info");
+    private static readonly IBrush ParticipantIcon = ThemeResources.Brush("Text.Muted");
     private static readonly IBrush[] SenderPalette =
     [
-        Brush.Parse("#7EC8E8"), Brush.Parse("#8FDBB0"), Brush.Parse("#E0B35A"),
-        Brush.Parse("#D4A0E8"), Brush.Parse("#F0A0A0"), Brush.Parse("#A0C4E8"),
-        Brush.Parse("#C5D67A"), Brush.Parse("#E8A87C")
+        ThemeResources.Brush("Text.Secondary"), ThemeResources.Brush("Status.Success"), ThemeResources.Brush("Jabber.Away"),
+        ThemeResources.Brush("Status.Critical"), ThemeResources.Brush("Status.Error"), ThemeResources.Brush("Text.Secondary"),
+        ThemeResources.Brush("Status.Success"), ThemeResources.Brush("Status.Warning")
     ];
     private static readonly StreamGeometry ChevronRight = StreamGeometry.Parse("M9,6 L15,12 L9,18");
     private static readonly StreamGeometry ChevronDown = StreamGeometry.Parse("M6,9 L12,15 L18,9");
@@ -2228,12 +2228,24 @@ public partial class XmppWindow
         else ContactCardStatus.IsVisible = false;
     }
 
+    internal void RefreshTheme(bool typographyChanged)
+    {
+        if (!_ready || _closed) return;
+        if (typographyChanged && _client.DisplayPreferences.FollowTheme)
+        {
+            var anchor = CaptureAnchor();
+            ApplyDisplayFonts();
+            RenderTranscript(_active, anchor, _active.Follow);
+            if (_splitTab is { } split) RenderSplit(split);
+        }
+        TranscriptText.InvalidateVisual();
+        SplitTranscriptText.InvalidateVisual();
+    }
+
     private void ApplyDisplayFonts()
     {
         var prefs = _client.DisplayPreferences;
-        var family = string.IsNullOrWhiteSpace(prefs.FontFamily) ? "Inter" : prefs.FontFamily;
-        var size = Math.Clamp(prefs.MessageFontSize, 11, 18);
-        var font = new FontFamily(family);
+        var (font, size) = ThemeResources.JabberTypography(prefs);
         TranscriptText.FontFamily = font;
         TranscriptText.LayoutFontSize = size;
         TranscriptText.FontSize = XmppLinkText.TranscriptBaseFontSize;
@@ -2316,7 +2328,7 @@ public partial class XmppWindow
         if (show is XmppPresenceShow.Offline && online) show = XmppPresenceShow.Online;
         OwnStatusDot.Background = PresenceBrush(show);
         OwnStatusLabel.Text = online ? PresenceLabel(show) : "Offline";
-        OwnStatusLabel.Foreground = online ? Brush.Parse("#E8EEF7") : Brush.Parse("#6B7789");
+        OwnStatusLabel.Foreground = online ? ThemeResources.Brush("Text.Primary") : ThemeResources.Brush("Jabber.Offline");
     }
 
     private async void SetOwnStatusOnline(object? sender, RoutedEventArgs args) =>

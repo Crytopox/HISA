@@ -394,7 +394,9 @@ public sealed class ThreatTrackerPreferences
 public sealed class ThreatTrackerTag
 {
     public required string Text { get; init; }
-    public required IBrush Background { get; init; }
+    public required string ColorRole { get; init; }
+    public IBrush Background => ThemeResources.Brush(ColorRole == "Text.Secondary" ? "Surface.Secondary" : ColorRole + "Surface");
+    public IBrush Foreground => ThemeResources.Brush(ColorRole);
 }
 
 /// <summary>One label/value pair in the profile grid.</summary>
@@ -413,10 +415,7 @@ public sealed class ThreatTrackerSighting
 public sealed class ThreatTrackerRow : INotifyPropertyChanged
 {
     // Immutable brushes carry no thread affinity, so rows can be built off the UI thread (and in tests).
-    private static readonly IBrush DangerTagBrush = new ImmutableSolidColorBrush(Color.Parse("#5A2430"));
-    private static readonly IBrush GangTagBrush = new ImmutableSolidColorBrush(Color.Parse("#2A3B5C"));
-    private static readonly IBrush MildTagBrush = new ImmutableSolidColorBrush(Color.Parse("#2B3A33"));
-    private static readonly IBrush NeutralTagBrush = new ImmutableSolidColorBrush(Color.Parse("#2E3440"));
+    internal const string DangerTagRole = "Status.Error";
 
     private readonly ThreatTrackerViewModel _owner;
     private TrackedHostile? _hostile;
@@ -439,7 +438,7 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public PilotThreatProfile? Profile => _hostile?.Profile;
     public int Score => Profile?.Score ?? 0;
     public string ScoreText => Profile is null ? "…" : Score.ToString(CultureInfo.InvariantCulture);
-    public IBrush ScoreBrush => new ImmutableSolidColorBrush(ToAvalonia(Profile is null ? ThreatLevel.Unknown : Profile.Level));
+    public IBrush ScoreBrush => ToAvalonia(Profile is null ? ThreatLevel.Unknown : Profile.Level);
     public string LevelText => Profile is null ? (CharacterId is null ? "Unconfirmed" : "Profiling…") : Profile.Level.ToString();
     public string ConfidenceText => Profile is null ? string.Empty
         : $"{(Profile.DeepAnalysisComplete ? "Deep" : "Quick")} · {Profile.Confidence:P0} confidence";
@@ -483,8 +482,8 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
 
     /// <summary>"KM · final blow" when the pilot is only known from killmails, explaining why they are listed.</summary>
 
-    private static readonly IBrush TrendUpBrush = new ImmutableSolidColorBrush(Color.Parse("#F2622E"));
-    private static readonly IBrush TrendDownBrush = new ImmutableSolidColorBrush(Color.Parse("#5FB88A"));
+    private static readonly IBrush TrendUpBrush = ThemeResources.Brush("Threat.High");
+    private static readonly IBrush TrendDownBrush = ThemeResources.Brush("Threat.Low");
     internal static readonly TimeSpan TrendDisplayTime = TimeSpan.FromMinutes(10);
     internal const int TrendThreshold = 8;
     private int? _previousScore;
@@ -600,21 +599,21 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         var tags = Profile is null
             ? new List<ThreatTrackerTag>()
             : ThreatClassifier.Visible(Profile.Archetypes).Take(4)
-                .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), Background = TagBrush(a) })
+                .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), ColorRole = TagRole(a) })
                 .ToList();
         if (hostile.InCapital)
         {
-            tags.Insert(0, new ThreatTrackerTag { Text = "In capital", Background = DangerTagBrush });
+            tags.Insert(0, new ThreatTrackerTag { Text = "In capital", ColorRole = DangerTagRole });
         }
 
         if (hostile.CynoSuspect is { } suspect)
         {
-            tags.Insert(0, new ThreatTrackerTag { Text = $"Cyno for {suspect.LinkedTo}?", Background = DangerTagBrush });
+            tags.Insert(0, new ThreatTrackerTag { Text = $"Cyno for {suspect.LinkedTo}?", ColorRole = DangerTagRole });
         }
 
         if (hostile.Camp is { } camp)
         {
-            tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", Background = DangerTagBrush });
+            tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", ColorRole = DangerTagRole });
         }
 
         Tags = tags;
@@ -659,17 +658,17 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         }
     }
 
-    internal static Color ToAvalonia(ThreatLevel level) => level switch
+    internal static IBrush ToAvalonia(ThreatLevel level) => level switch
     {
-        ThreatLevel.Critical => Color.Parse("#E0245E"),
-        ThreatLevel.High => Color.Parse("#F2622E"),
-        ThreatLevel.Medium => Color.Parse("#E8C547"),
-        ThreatLevel.Low => Color.Parse("#5FB88A"),
-        _ => Color.Parse("#566175")
+        ThreatLevel.Critical => ThemeResources.Brush("Threat.Critical"),
+        ThreatLevel.High => ThemeResources.Brush("Threat.High"),
+        ThreatLevel.Medium => ThemeResources.Brush("Threat.Medium"),
+        ThreatLevel.Low => ThemeResources.Brush("Threat.Low"),
+        _ => ThemeResources.Brush("Status.Unknown")
     };
 
-    private static readonly IBrush ActivityBarBrush = new ImmutableSolidColorBrush(Color.Parse("#3F6799"));
-    private static readonly IBrush ActivityNowBrush = new ImmutableSolidColorBrush(Color.Parse("#E8C547"));
+    private static readonly IBrush ActivityBarBrush = ThemeResources.Brush("Status.Info");
+    private static readonly IBrush ActivityNowBrush = ThemeResources.Brush("Threat.Medium");
 
     internal static IReadOnlyList<ThreatActivityBar> BuildActivityBars(IReadOnlyList<int>? hours, int currentHour)
     {
@@ -712,18 +711,16 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
         return facts;
     }
 
-    internal static IBrush TagBrushFor(ThreatArchetype archetype) => TagBrush(archetype);
-    internal static IBrush DangerTag => DangerTagBrush;
     internal static string FormatAge(TimeSpan age) => ReportAge(age);
 
-    private static IBrush TagBrush(ThreatArchetype archetype) => archetype switch
+    internal static string TagRole(ThreatArchetype archetype) => archetype switch
     {
         ThreatArchetype.HotDropper or ThreatArchetype.BlackOps or ThreatArchetype.Capital or ThreatArchetype.CynoAlt
-            or ThreatArchetype.Hunter or ThreatArchetype.MiningHunter => DangerTagBrush,
+            or ThreatArchetype.Hunter or ThreatArchetype.MiningHunter => DangerTagRole,
         ThreatArchetype.Solo or ThreatArchetype.SmallGang or ThreatArchetype.NanoGang or ThreatArchetype.MediumGang
-            or ThreatArchetype.LargeFleet or ThreatArchetype.Ganker => GangTagBrush,
-        ThreatArchetype.Explorer or ThreatArchetype.Pve => MildTagBrush,
-        _ => NeutralTagBrush
+            or ThreatArchetype.LargeFleet or ThreatArchetype.Ganker => "Status.Info",
+        ThreatArchetype.Explorer or ThreatArchetype.Pve => "Status.Success",
+        _ => "Text.Secondary"
     };
 
     private static string ReportAge(TimeSpan age) => age.TotalMinutes < 1 ? "now"
@@ -804,7 +801,7 @@ public sealed class ThreatTrackerEntry : INotifyPropertyChanged
     public string Name => _group?.Name ?? string.Empty;
     public int Score => _group?.MaxScore ?? 0;
     public string ScoreText => _group is null || _group.Level == ThreatLevel.Unknown ? "…" : Score.ToString(CultureInfo.InvariantCulture);
-    public IBrush ScoreBrush => new ImmutableSolidColorBrush(ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown));
+    public IBrush ScoreBrush => ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown);
     public string SizeText => _group is null || _group.IsSolo ? string.Empty
         : _group.Roster is { Lost: > 0 } r ? $"· {r.Lost} lost" : string.Empty;
     public IReadOnlyList<string> MemberTagNotes => _group?.MemberTagNotes ?? [];
@@ -947,11 +944,11 @@ public sealed class ThreatTrackerEntry : INotifyPropertyChanged
             : string.Join(", ", group.Doctrine.Take(8).Select(d => $"{ShipName(d.ShipTypeId)} ×{d.Count}"))
               + (group.Doctrine.Count > 8 ? $" +{group.Doctrine.Count - 8} more types" : string.Empty);
         var tags = ThreatClassifier.Visible(group.Archetypes).Take(4)
-            .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), Background = ThreatTrackerRow.TagBrushFor(a) })
+            .Select(a => new ThreatTrackerTag { Text = ThreatClassifier.Describe(a), ColorRole = ThreatTrackerRow.TagRole(a) })
             .ToList();
         if (group.CapitalsNow > 0)
-            tags.Insert(0, new ThreatTrackerTag { Text = group.CapitalsNow == 1 ? "In capital" : $"{group.CapitalsNow} capitals", Background = ThreatTrackerRow.DangerTag });
-        if (group.Camp is { } camp) tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", Background = ThreatTrackerRow.DangerTag });
+            tags.Insert(0, new ThreatTrackerTag { Text = group.CapitalsNow == 1 ? "In capital" : $"{group.CapitalsNow} capitals", ColorRole = ThreatTrackerRow.DangerTagRole });
+        if (group.Camp is { } camp) tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", ColorRole = ThreatTrackerRow.DangerTagRole });
         Tags = tags;
 
         if (group.PreviousRoam is { } previous)

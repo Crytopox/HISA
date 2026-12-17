@@ -9,19 +9,19 @@
         MinWidth="540"
         MinHeight="460"
         WindowStartupLocation="CenterOwner"
-        Background="#0D131D">
+        Background="{DynamicResource Surface.Application}">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="16" Spacing="14">
       <Border Padding="16"
-              Background="#121A26"
-              BorderBrush="#263244"
+              Background="{DynamicResource Surface.Primary}"
+              BorderBrush="{DynamicResource Border.Default}"
               BorderThickness="1"
               CornerRadius="8">
         <Grid ColumnDefinitions="112,*" ColumnSpacing="16">
           <Border Width="112"
                   Height="112"
-                  Background="#101826"
-                  BorderBrush="#2B3C55"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Border.Default}"
                   BorderThickness="1"
                   CornerRadius="8">
             <Image x:Name="LogoImage"
@@ -32,26 +32,26 @@
             <TextBlock Text="HISA"
                        FontSize="26"
                        FontWeight="Bold"
-                       Foreground="#EAF3FF" />
+                       Foreground="{DynamicResource Text.Primary}" />
             <TextBlock Text="Haakario Interstellar Survey Authority"
                        FontSize="15"
-                       Foreground="#A9BDD7" />
+                       Foreground="{DynamicResource Text.Secondary}" />
             <TextBlock Text="A fast, lightweight intel map for New Eden."
-                       Foreground="#8A96A8" />
+                       Foreground="{DynamicResource Text.Muted}" />
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
               <Border Padding="9,4"
-                      Background="#18352F"
-                      BorderBrush="#3D796E"
+                      Background="{DynamicResource Status.SuccessSurface}"
+                      BorderBrush="{DynamicResource Status.Success}"
                       BorderThickness="1"
                       CornerRadius="12">
                 <TextBlock x:Name="VersionTextBlock"
-                           Foreground="#9FE3D6"
+                           Foreground="{DynamicResource Status.Success}"
                            FontSize="12"
                            FontWeight="SemiBold" />
               </Border>
               <TextBlock x:Name="UpdateStatusTextBlock"
                          VerticalAlignment="Center"
-                         Foreground="#A9BDD7"
+                         Foreground="{DynamicResource Text.Secondary}"
                          FontSize="12" />
               <Button x:Name="OpenReleasesButton"
                       Content="Open Releases"
@@ -65,23 +65,23 @@
       </Border>
 
       <TextBlock Text="HISA is an open-source EVE Online intel map built to keep useful information visible without getting in your way. Track local intel, activity, characters, wormholes, incursions, storms, jump ranges, and more from one lightweight desktop app."
-                 Foreground="#C7D6EA"
+                 Foreground="{DynamicResource Text.Secondary}"
                  TextWrapping="Wrap" />
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
         <Border Grid.Column="0"
                 Padding="12"
-                Background="#121A26"
-                BorderBrush="#263244"
+                Background="{DynamicResource Surface.Primary}"
+                BorderBrush="{DynamicResource Border.Default}"
                 BorderThickness="1"
                 CornerRadius="6">
           <StackPanel Spacing="9">
             <TextBlock Text="Project"
                        FontSize="15"
                        FontWeight="SemiBold"
-                       Foreground="#D8E5F8" />
+                       Foreground="{DynamicResource Text.Primary}" />
             <TextBlock Text="Source code, releases, and an alternative place to report issues."
-                       Foreground="#8A96A8"
+                       Foreground="{DynamicResource Text.Muted}"
                        TextWrapping="Wrap" />
             <Button Content="Open GitHub Repository"
                     HorizontalAlignment="Stretch"
@@ -92,17 +92,17 @@
 
         <Border Grid.Column="1"
                 Padding="12"
-                Background="#121A26"
-                BorderBrush="#263244"
+                Background="{DynamicResource Surface.Primary}"
+                BorderBrush="{DynamicResource Border.Default}"
                 BorderThickness="1"
                 CornerRadius="6">
           <StackPanel Spacing="9">
             <TextBlock Text="Community"
                        FontSize="15"
                        FontWeight="SemiBold"
-                       Foreground="#D8E5F8" />
+                       Foreground="{DynamicResource Text.Primary}" />
             <TextBlock Text="Get updates, share feedback, or report bugs."
-                       Foreground="#8A96A8"
+                       Foreground="{DynamicResource Text.Muted}"
                        TextWrapping="Wrap" />
             <Button Content="Join the Discord Server"
                     HorizontalAlignment="Stretch"
@@ -113,15 +113,15 @@
       </Grid>
 
       <Border Padding="12"
-              Background="#121A26"
-              BorderBrush="#263244"
+              Background="{DynamicResource Surface.Primary}"
+              BorderBrush="{DynamicResource Border.Default}"
               BorderThickness="1"
               CornerRadius="6">
         <Grid ColumnDefinitions="72,*" ColumnSpacing="12">
           <Border Width="72"
                   Height="72"
-                  Background="#101826"
-                  BorderBrush="#2B3C55"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Border.Default}"
                   BorderThickness="1"
                   CornerRadius="6">
             <Image x:Name="AuthorPortraitImage"
@@ -129,26 +129,26 @@
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
             <TextBlock Text="Built and maintained by"
-                       Foreground="#8A96A8" />
+                       Foreground="{DynamicResource Text.Muted}" />
             <TextBlock Text="Crytopox Haakario"
                        FontSize="15"
                        FontWeight="SemiBold"
-                       Foreground="#D8E5F8" />
+                       Foreground="{DynamicResource Text.Primary}" />
           </StackPanel>
         </Grid>
       </Border>
 
       <Border Padding="12"
-              Background="#101826"
-              BorderBrush="#243247"
+              Background="{DynamicResource Surface.Secondary}"
+              BorderBrush="{DynamicResource Border.Default}"
               BorderThickness="1"
               CornerRadius="6">
         <StackPanel Spacing="5">
           <TextBlock Text="Fan Project"
                      FontWeight="SemiBold"
-                     Foreground="#C9D9EE" />
+                     Foreground="{DynamicResource Text.Secondary}" />
           <TextBlock Text="HISA is not affiliated with Fenris Creations (formerly CCP Games). EVE Online and related logos are the property of Fenris Creations."
-                     Foreground="#8A96A8"
+                     Foreground="{DynamicResource Text.Muted}"
                      TextWrapping="Wrap" />
         </StackPanel>
       </Border>

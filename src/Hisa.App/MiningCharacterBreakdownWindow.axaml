@@ -7,12 +7,12 @@
         Title="Mining Character Breakdown"
         Width="920" Height="680"
         MinWidth="840" MinHeight="420"
-        Background="#0D131D">
+        Background="{DynamicResource Surface.Application}">
   <Grid Margin="12" RowDefinitions="Auto,*" RowSpacing="10">
-    <Border Padding="14,12" CornerRadius="10" Background="#131D2B" BorderBrush="#32425C" BorderThickness="1">
+    <Border Padding="14,12" CornerRadius="10" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1">
       <StackPanel Spacing="2">
-        <TextBlock Text="Character Breakdown" FontSize="20" FontWeight="SemiBold" Foreground="#F3F7FF" />
-        <TextBlock Text="{Binding MiningWindowStatus}" Foreground="#A4B7CE" TextWrapping="Wrap" />
+        <TextBlock Text="Character Breakdown" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+        <TextBlock Text="{Binding MiningWindowStatus}" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
 
@@ -38,9 +38,9 @@
     </ListBox>
 
     <Border Grid.Row="1" IsVisible="{Binding HasNoMiningStats}" VerticalAlignment="Top" Padding="14"
-            CornerRadius="10" Background="#101826" BorderBrush="#243247" BorderThickness="1">
+            CornerRadius="10" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1">
       <TextBlock Text="No mining stats are available for the selected range yet."
-                 Foreground="#A4B7CE" TextWrapping="Wrap" />
+                 Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
     </Border>
   </Grid>
 </Window>

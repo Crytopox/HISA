@@ -50,11 +50,11 @@ public sealed partial class MapControl : Control
     private static readonly JsonSerializerOptions VoronoiJsonOptions = new() { WriteIndented = false };
 
     private static readonly Point NodeLabelOffset = new(14, 8);
-    private const double NodeLabelFontSize = MapTypography.LabelSize;
-    private const double RegionNodeLabelFontSize = MapTypography.LabelSize;
-    private const double EditorNodeLabelFontSize = MapTypography.LabelSize;
-    private const double IndicatorRegionFontSize = MapTypography.SecondarySize;
-    private const double EditorRegionConstellationFontSize = MapTypography.SecondarySize;
+    private double NodeLabelFontSize => Appearance.LabelSize;
+    private double RegionNodeLabelFontSize => Appearance.LabelSize;
+    private double EditorNodeLabelFontSize => Appearance.LabelSize;
+    private double IndicatorRegionFontSize => Appearance.SecondarySize;
+    private double EditorRegionConstellationFontSize => Appearance.SecondarySize;
     private const double RegionMinNodeScale = 0.55;
     private const double RegionFullNodeSizeZoom = 2.4;
     private const double UniverseTileSize = 512.0;
@@ -68,96 +68,66 @@ public sealed partial class MapControl : Control
     private const double SovIconSlotStride = IconSize + IndicatorIconSlotGap;
     private const int PlanetIconsPerRow = 5;
     private const double IndicatorPlanetIconRowStride = IndicatorIconSize + 2.0;
-    private const double IndicatorCountFontSize = MapTypography.SecondarySize;
-    private const double IndicatorJumpRangeFontSize = MapTypography.SecondarySize;
+    private double IndicatorCountFontSize => Appearance.SecondarySize;
+    private double IndicatorJumpRangeFontSize => Appearance.SecondarySize;
     private const double IndicatorJumpRangeIconSize = 12.0;
     private const string A0BlueSmallName = "Sun A0 (Blue Small)";
     private const int A0BlueSmallTypeId = 3801;
 
-    private static readonly IBrush BackgroundBrush = new ImmutableSolidColorBrush(Color.Parse("#0D131D"));
+    private IBrush BackgroundBrush => Appearance.BackgroundBrush;
 
-    private static readonly Pen LinksPen = new(new ImmutableSolidColorBrush(Color.Parse("#304762")), 1);
-    private static readonly Pen SameConstellationPen = new(new ImmutableSolidColorBrush(Color.Parse("#4D6FA2")), 1.1);
-    private static readonly Pen SameRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#3E8A7E")), 1.1);
-    private static readonly Pen CrossRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#8E5C8A")), 1.1);
+    private Pen LinksPen => Appearance.LinksPen;
+    private Pen SameConstellationPen => Appearance.SameConstellationPen;
+    private Pen SameRegionPen => Appearance.SameRegionPen;
+    private Pen CrossRegionPen => Appearance.CrossRegionPen;
 
-    private static readonly Pen HighlightedDefaultPen = new(new ImmutableSolidColorBrush(Color.Parse("#8CB3DD")), 2.2);
-    private static readonly Pen HighlightedSameConstellationPen = new(new ImmutableSolidColorBrush(Color.Parse("#7FA7E3")), 2.2);
-    private static readonly Pen HighlightedSameRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#63C2B2")), 2.2);
-    private static readonly Pen HighlightedCrossRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#C28ABB")), 2.2);
-    private static readonly Color SelectionAccent = Color.Parse("#E8B75E");
-    private static readonly Pen HighlightedConstellationPen = new(new ImmutableSolidColorBrush(SelectionAccent), 2.4);
+    private Pen HighlightedDefaultPen => Appearance.HighlightedDefaultPen;
+    private Pen HighlightedSameConstellationPen => Appearance.HighlightedSameConstellationPen;
+    private Pen HighlightedSameRegionPen => Appearance.HighlightedSameRegionPen;
+    private Pen HighlightedCrossRegionPen => Appearance.HighlightedCrossRegionPen;
+    private Color SelectionAccent => Appearance.SelectionAccent;
+    private Pen HighlightedConstellationPen => Appearance.HighlightedConstellationPen;
 
-    private static readonly Pen RegionEmphasisDefaultPen = new(new ImmutableSolidColorBrush(Color.Parse("#6F8FB6")), 1.8);
-    private static readonly Pen RegionEmphasisSameConstellationPen = new(new ImmutableSolidColorBrush(Color.Parse("#6F97D2")), 1.8);
-    private static readonly Pen RegionEmphasisSameRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#57AEA1")), 1.8);
-    private static readonly Pen RegionEmphasisCrossRegionPen = new(new ImmutableSolidColorBrush(Color.Parse("#A2749E")), 1.8);
+    private Pen RegionEmphasisDefaultPen => Appearance.RegionEmphasisDefaultPen;
+    private Pen RegionEmphasisSameConstellationPen => Appearance.RegionEmphasisSameConstellationPen;
+    private Pen RegionEmphasisSameRegionPen => Appearance.RegionEmphasisSameRegionPen;
+    private Pen RegionEmphasisCrossRegionPen => Appearance.RegionEmphasisCrossRegionPen;
 
-    private static readonly IBrush SelectedBrush = new ImmutableSolidColorBrush(SelectionAccent);
-    private static readonly IBrush HoveredBrush = new ImmutableSolidColorBrush(Color.Parse("#7CC8FF"));
-    private static readonly IBrush RegionSelectedBrush = new ImmutableSolidColorBrush(Color.Parse("#6BC1B5"));
-    private static readonly IBrush EditorMissingConnectionBrush = new ImmutableSolidColorBrush(Color.Parse("#FF6B6B"));
-    private static readonly Pen MissingConnectionRingPen = new(
-        ParsedColors.Brush("#C567D6"),
-        1.8,
-        dashStyle: new DashStyle([1.2, 2.4], 0));
-    private static readonly Pen JumpRangeInRangeRingPen = new(
-        ParsedColors.Brush("#6FD7F7"),
-        1.9,
-        dashStyle: new DashStyle([2.2, 2.6], 0));
-    private static readonly Pen JumpRangeOriginRingPen = new(
-        ParsedColors.Brush("#ffffff"),
-        2.5,
-        dashStyle: new DashStyle([3.2, 2.0], 0));
-    private static readonly Pen LyCoverageCoveredRingPen = new(
-        ParsedColors.Brush("#59D38C"),
-        2.0,
-        dashStyle: new DashStyle([2.0, 2.2], 0));
-    private static readonly Pen LyCoverageUncoveredRingPen = new(
-        ParsedColors.Brush("#FF6A6A"),
-        2.0,
-        dashStyle: new DashStyle([1.6, 1.6], 0));
-    private static readonly Pen JumpRoutePathPen = new(new ImmutableSolidColorBrush(Color.Parse("#63D3FF")), 2.2);
-    private static readonly Pen JumpRouteStopRingPen = new(
-        ParsedColors.Brush("#63D3FF"),
-        1.8,
-        dashStyle: new DashStyle([2.0, 2.0], 0));
-    private static readonly Pen JumpRouteSkippedRingPen = new(new ImmutableSolidColorBrush(Color.Parse("#FF6A6A")), 2.1);
-    private static readonly Pen IntelRingPen = new(
-        ParsedColors.Brush("#FFB347"),
-        2.2,
-        dashStyle: new DashStyle([2.2, 1.8], 0));
-    private static readonly Pen AnsiblexLinkPen = new(
-        ParsedColors.Brush("#e0bd3c"),
-        2.2,
-        dashStyle: new DashStyle([4.2, 2.8], 0));
-    private static readonly Pen AnsiblexHighlightedLinkPen = new(
-        ParsedColors.Brush("#fcdc73"),
-        3.1,
-        dashStyle: new DashStyle([4.2, 2.8], 0));
-    private static readonly Pen[] AnsiblexZonePens = CreateAnsiblexZonePens(2.2, 0);
-    private static readonly Pen[] AnsiblexZoneHighlightPens = CreateAnsiblexZonePens(3.1, 0.35);
-    private static readonly Pen AnsiblexCapitalRingPen = new(
-        ParsedColors.Brush("#F4F7FF"),
-        1.8,
-        dashStyle: new DashStyle([2.0, 1.6], 0));
-    private static readonly Color AnimatedSameConstellationColor = Color.Parse("#A9CBFF");
-    private static readonly Color AnimatedSameRegionColor = Color.Parse("#8DE5D7");
-    private static readonly Color AnimatedCrossRegionColor = Color.Parse("#D9A9D4");
-    private static readonly Color AnimatedDefaultLinkColor = Color.Parse("#AFC7E8");
-    private static readonly Color AnimatedAnsiblexColor = Color.Parse("#ffd34e");
-    private static readonly IBrush JumpRouteNumberFillBrush = new ImmutableSolidColorBrush(Color.Parse("#63D3FF"));
-    private static readonly IBrush JumpRouteNumberTextBrush = new ImmutableSolidColorBrush(Color.Parse("#0D131D"));
-    private static readonly IBrush EditorCrossRegionConnectorBrush = new ImmutableSolidColorBrush(Color.Parse("#8E74D8"));
-    private static readonly IBrush NodeHoleBrush = new ImmutableSolidColorBrush(Color.Parse("#0D131D"));
-    private static readonly IBrush NodeLabelBackgroundBrush = new ImmutableSolidColorBrush(Color.Parse("#B5000000"));
-    private static readonly IBrush TooltipBackgroundBrush = new ImmutableSolidColorBrush(Color.Parse("#1A2536"));
-    private static readonly IBrush HoverOverlayBackgroundBrush = new ImmutableSolidColorBrush(Color.Parse("#E6101722"));
-    private static readonly Pen NodeOutlinePen = new(new ImmutableSolidColorBrush(Color.Parse("#88000000")), 1.1);
-    private static readonly IBrush VoronoiBorderBrush = new ImmutableSolidColorBrush(Color.Parse("#AA0D131D"));
-    private static readonly Pen TooltipBorderPen = new(new ImmutableSolidColorBrush(Color.Parse("#3B5678")), 1);
-    private static readonly Pen HoverOverlayBorderPen = new(new ImmutableSolidColorBrush(Color.Parse("#465365")), 1);
-    private static readonly IBrush EmptyTextBrush = new ImmutableSolidColorBrush(Color.Parse("#9FB4D2"));
+    private IBrush SelectedBrush => Appearance.SelectedBrush;
+    private IBrush HoveredBrush => Appearance.HoveredBrush;
+    private IBrush RegionSelectedBrush => Appearance.RegionSelectedBrush;
+    private IBrush EditorMissingConnectionBrush => Appearance.EditorMissingConnectionBrush;
+    private Pen MissingConnectionRingPen => Appearance.MissingConnectionRingPen;
+    private Pen JumpRangeInRangeRingPen => Appearance.JumpRangeInRangeRingPen;
+    private Pen JumpRangeOriginRingPen => Appearance.JumpRangeOriginRingPen;
+    private Pen LyCoverageCoveredRingPen => Appearance.LyCoverageCoveredRingPen;
+    private Pen LyCoverageUncoveredRingPen => Appearance.LyCoverageUncoveredRingPen;
+    private Pen JumpRoutePathPen => Appearance.JumpRoutePathPen;
+    private Pen JumpRouteStopRingPen => Appearance.JumpRouteStopRingPen;
+    private Pen JumpRouteSkippedRingPen => Appearance.JumpRouteSkippedRingPen;
+    private Pen IntelRingPen => Appearance.IntelRingPen;
+    private Pen AnsiblexLinkPen => Appearance.AnsiblexLinkPen;
+    private Pen AnsiblexHighlightedLinkPen => Appearance.AnsiblexHighlightedLinkPen;
+    private Pen[] AnsiblexZonePens => Appearance.AnsiblexZonePens;
+    private Pen[] AnsiblexZoneHighlightPens => Appearance.AnsiblexZoneHighlightPens;
+    private Pen AnsiblexCapitalRingPen => Appearance.AnsiblexCapitalRingPen;
+    private Color AnimatedSameConstellationColor => Appearance.AnimatedSameConstellationColor;
+    private Color AnimatedSameRegionColor => Appearance.AnimatedSameRegionColor;
+    private Color AnimatedCrossRegionColor => Appearance.AnimatedCrossRegionColor;
+    private Color AnimatedDefaultLinkColor => Appearance.AnimatedDefaultLinkColor;
+    private Color AnimatedAnsiblexColor => Appearance.AnimatedAnsiblexColor;
+    private IBrush JumpRouteNumberFillBrush => Appearance.JumpRouteNumberFillBrush;
+    private IBrush JumpRouteNumberTextBrush => Appearance.JumpRouteNumberTextBrush;
+    private IBrush EditorCrossRegionConnectorBrush => Appearance.EditorCrossRegionConnectorBrush;
+    private IBrush NodeHoleBrush => Appearance.NodeHoleBrush;
+    private IBrush NodeLabelBackgroundBrush => Appearance.NodeLabelBackgroundBrush;
+    private IBrush TooltipBackgroundBrush => Appearance.TooltipBackgroundBrush;
+    private IBrush HoverOverlayBackgroundBrush => Appearance.HoverOverlayBackgroundBrush;
+    private Pen NodeOutlinePen => Appearance.NodeOutlinePen;
+    private IBrush VoronoiBorderBrush => Appearance.VoronoiBorderBrush;
+    private Pen TooltipBorderPen => Appearance.TooltipBorderPen;
+    private Pen HoverOverlayBorderPen => Appearance.HoverOverlayBorderPen;
+    private IBrush EmptyTextBrush => Appearance.EmptyTextBrush;
     private static readonly Lazy<Bitmap?> A0StarIcon = new(LoadA0StarIcon);
     private static readonly Lazy<Bitmap?> JoveObservatoryIcon = new(LoadJoveObservatoryIcon);
     private static readonly Lazy<Bitmap?> IceFieldIcon = new(LoadIceFieldIcon);
@@ -178,11 +148,11 @@ public sealed partial class MapControl : Control
     private static readonly Lazy<Bitmap?> IncursionIcon = new(() => LoadIcon("incursion.png"));
     private static readonly Lazy<Bitmap?> SovCampaignIcon = new(() => LoadIcon("sov_campaign.png"));
     private static readonly Lazy<Bitmap?> PharoluxCynoBeaconIcon = new(() => LoadIcon("Pharolux_Cyno_Beacon.png"));
-    private static readonly Color SovCampaignDefenderColor = Color.Parse("#4C8DFF");
+    private Color SovCampaignDefenderColor => Appearance.SovCampaignDefenderColor;
     /// <summary>Intel ring colour for killmails made by our alliance or coalition.</summary>
-    internal static readonly Color FriendlyIntelColor = Color.Parse("#3D8BFF");
-    private static readonly Color SovCampaignAttackerColor = Color.Parse("#E04545");
-    private static readonly Color SovCampaignNeutralColor = Color.Parse("#98A6B8");
+    private Color FriendlyIntelColor => Appearance.FriendlyIntelColor;
+    private Color SovCampaignAttackerColor => Appearance.SovCampaignAttackerColor;
+    private Color SovCampaignNeutralColor => Appearance.SovCampaignNeutralColor;
     private const double SovSideBadgeSize = 20;
     private const double SovRingWidth = 2.4;
     private const double FocusedSovRingWidth = 3.2;
@@ -1408,6 +1378,12 @@ public sealed partial class MapControl : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == AppearanceProperty)
+        {
+            _universeFrameRevision++;
+            RefreshAppearance();
+            return;
+        }
         var hoverOnly = IsHoverOnlyProperty(change.Property);
         if (!hoverOnly && !IsPointerOrFocusProperty(change.Property))
         {
@@ -3097,7 +3073,7 @@ public sealed partial class MapControl : Control
         var shouldShowInlineLabels = ShouldShowInlineLabels(plot);
         foreach (var (fromIdx, toIdx, legColor) in _jumpRouteLegs)
         {
-            context.DrawLine(_penCache.Get(legColor, 2.5), _screenPositions[fromIdx], _screenPositions[toIdx]);
+            context.DrawLine(_penCache.Get(legColor, 2.5 * Appearance.LineScale), _screenPositions[fromIdx], _screenPositions[toIdx]);
         }
 
         if (ViewMode == MapViewMode.UniverseRegions)
@@ -3230,8 +3206,8 @@ public sealed partial class MapControl : Control
             if (_jumpRouteOrderByNodeId.ContainsKey(node.Id))
             {
                 var routeRadius = radius + 20.2;
-                var routeColor = _jumpRouteColorByNodeId.TryGetValue(node.Id, out var nodeRouteColor) ? nodeRouteColor : ParsedColors.Color("#63D3FF");
-                var routePen = _penCache.Get(routeColor, 1.9);
+                var routeColor = _jumpRouteColorByNodeId.TryGetValue(node.Id, out var nodeRouteColor) ? nodeRouteColor : Appearance.C("Connections.Route");
+                var routePen = _penCache.Get(routeColor, 1.9 * Appearance.LineScale);
                 context.DrawEllipse(null, routePen, p, routeRadius, routeRadius);
                 if (_jumpRouteOrderByNodeId.TryGetValue(node.Id, out var order))
                 {
@@ -3402,14 +3378,14 @@ public sealed partial class MapControl : Control
             var node = Graph.Nodes[i];
             var isSelected = SelectedNodeId == node.Id || _additionalSelectedSet.Contains(node.Id);
             var isHovered = _hoveredNodeId == node.Id;
-            var text = CreateMapText(node.Name, 12.5, Brushes.White, FontWeight.Medium);
+            var text = CreateMapText(node.Name, 12.5, Appearance.Region, FontWeight.Medium);
             var baseColor = GetUniverseRegionOwnerColor(node.RegionName ?? node.Name);
             var fillColor = isSelected
                 ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.24)
                 : isHovered
                     ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.14)
                     : baseColor;
-            var bgColor = BlendColors(fillColor, ParsedColors.Color("#0B1220"), 0.68);
+            var bgColor = BlendColors(fillColor, Appearance.C("Map.Canvas"), 0.76);
             var borderColor = isSelected
                 ? BlendColors(baseColor, ParsedColors.Color("#FFFFFF"), 0.48)
                 : isHovered
@@ -3419,7 +3395,7 @@ public sealed partial class MapControl : Control
 
             context.FillRectangle(GetCachedBrush(Color.FromArgb(110, bgColor.R, bgColor.G, bgColor.B)), rect.Inflate(1), 6);
             context.FillRectangle(GetCachedBrush(bgColor), rect, 5);
-            context.DrawRectangle(new Pen(GetCachedBrush(borderColor), isSelected ? 1.9 : 1.35), rect, 5);
+            context.DrawRectangle(_penCache.Get(borderColor, isSelected ? 1.9 : 1.35), rect, 5);
             context.DrawText(text, new Point(center.X - (text.Width / 2), center.Y - (text.Height / 2)));
         }
     }
@@ -3555,7 +3531,7 @@ public sealed partial class MapControl : Control
                             }
                         }
                     }
-                    fills.Add((fillGeometry, GetCachedBrush(BrightenForBackground(colorGroup.Key), 0.40)));
+                    fills.Add((fillGeometry, GetCachedBrush(BrightenForBackground(colorGroup.Key), Appearance.FillOpacity)));
                 }
             }
             index.Insert(envelope, new UniverseSecurityChunk(fills, outline));
@@ -3643,7 +3619,7 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private static Pen CreateVoronoiBorderPen(Matrix worldToLocal)
+    private Pen CreateVoronoiBorderPen(Matrix worldToLocal)
     {
         var worldScale = (worldToLocal.M11 + worldToLocal.M22) * 0.5;
         return new Pen(VoronoiBorderBrush, 0.8 / worldScale);
@@ -3777,7 +3753,7 @@ public sealed partial class MapControl : Control
                 GetStormBackgroundAlpha(effect.Strength));
         }
 
-        return GetCachedBrush(BrightenForBackground(GetNodeBaseColor(node, NodeBackgroundColorMode)), 0.40);
+        return GetCachedBrush(BrightenForBackground(GetNodeBaseColor(node, NodeBackgroundColorMode)), Appearance.FillOpacity);
     }
 
     private void EnsureUniverseHighlightOverlay()
@@ -4379,11 +4355,11 @@ public sealed partial class MapControl : Control
             var opacity = isSelected || isHovered ? activeOpacity : idleOpacity;
             using var _ = context.PushOpacity(opacity);
             context.FillRectangle(
-                ParsedColors.Brush(isSelected ? "#2A3A52" : isHovered ? "#243347" : "#172333"),
+                Appearance.B(isSelected ? "Surface.Selected" : isHovered ? "Surface.Hover" : "Surface.Primary"),
                 layout.Rect,
                 4);
             context.DrawRectangle(
-                _penCache.Get(ParsedColors.Color(isSelected ? "#74B0E5" : isHovered ? "#638FB9" : "#33506F"), 0.9),
+                _penCache.Get(Appearance.C(isSelected ? "Map.Selected" : isHovered ? "Map.Hover" : "Border.Default"), 0.9),
                 layout.Rect,
                 4);
 
@@ -5065,8 +5041,8 @@ public sealed partial class MapControl : Control
             return;
         }
 
-        var minorPen = _penCache.Get(ParsedColors.Color("#1E6A8A9E"), 1.0 / worldScale);
-        var majorPen = _penCache.Get(ParsedColors.Color("#32AFD5F2"), 1.25 / worldScale);
+        var minorPen = _penCache.Get(Appearance.C("Map.Grid"), 1.0 / worldScale);
+        var majorPen = _penCache.Get(Appearance.C("Connections.Default"), 1.25 / worldScale);
 
         var firstX = Math.Floor(minX / step) * step;
         var firstY = Math.Floor(minY / step) * step;
@@ -5272,7 +5248,7 @@ public sealed partial class MapControl : Control
                 ? fromColor
                 : BlendColors(fromColor, toColor, 0.5);
             var linkColor = Color.FromArgb(196, finalColor.R, finalColor.G, finalColor.B);
-            return new Pen(GetCachedBrush(linkColor), 1.15);
+            return _penCache.Get(linkColor, 1.15 * Appearance.LineScale);
         }
 
         if (!nodeById.TryGetValue(link.FromId, out var fromNode) || !nodeById.TryGetValue(link.ToId, out var toNode))
@@ -5294,7 +5270,7 @@ public sealed partial class MapControl : Control
         return sameRegion ? sameRegionPen : crossRegionPen;
     }
 
-    private static Pen GetHighlightedPen(
+    private Pen GetHighlightedPen(
         Pen basePen,
         Pen defaultPen,
         Pen sameConstellationPen,
@@ -5446,7 +5422,7 @@ public sealed partial class MapControl : Control
                 new GradientStop(end, 1)
             }
         };
-        return new Pen(brush, highlighted ? 3.2 : 2.2, dashStyle: new DashStyle([4.2, 2.8], dashOffset));
+        return new Pen(brush, (highlighted ? 3.2 : 2.2) * Appearance.LineScale, dashStyle: new DashStyle([4.2, 2.8], dashOffset));
     }
 
     private static Pen[] CreateAnsiblexZonePens(double thickness, double brighten)
@@ -5554,7 +5530,7 @@ public sealed partial class MapControl : Control
                 {
                     Zone = otherZone.Zone,
                     SortName = otherNode.Name,
-                    Label = CreateHoverText(otherNode.Name, Brushes.White, MapTypography.BodySize),
+                    Label = CreateHoverText(otherNode.Name, Appearance.Primary, MapTypography.BodySize),
                     Outbound = CreateHoverText(CompactAnsiblexCost(toCost) + " TJ", ink, 11, FontWeight.SemiBold),
                     OutboundZone = otherZone.Zone,
                     Inbound = CreateHoverText(CompactAnsiblexCost(backCost) + " TJ", ink, 11, FontWeight.SemiBold),
@@ -5575,10 +5551,10 @@ public sealed partial class MapControl : Control
             new()
             {
                 Zone = ownZone.Zone,
-                Label = CreateHoverText($"{ownZone.DistanceLy:0.#} ly", Brushes.White, MapTypography.BodySize),
-                Meta = CreateHoverText(capitalName, Brushes.White, MapTypography.BodySize),
+                Label = CreateHoverText($"{ownZone.DistanceLy:0.#} ly", Appearance.Primary, MapTypography.BodySize),
+                Meta = CreateHoverText(capitalName, Appearance.Primary, MapTypography.BodySize),
                 Ship = partners.Count > 0 && !string.IsNullOrWhiteSpace(AnsiblexShipClassName)
-                    ? CreateHoverText(AnsiblexShipClassName, Brushes.White, MapTypography.BodySize)
+                    ? CreateHoverText(AnsiblexShipClassName, Appearance.Primary, MapTypography.BodySize)
                     : null,
                 ShowCapitalMark = true
             }
@@ -5589,13 +5565,18 @@ public sealed partial class MapControl : Control
 
     // Map-scene text is cached and shared (never mutate the result); hover-card text is adjusted
     // after creation (MaxTextWidth), so it gets its own instance.
+    private FormattedText CreateThemedText(string text, double size, IBrush? brush, FontWeight weight = FontWeight.Normal,
+        double maxWidth = double.PositiveInfinity, int maxLines = int.MaxValue) =>
+        MapTypography.Create(text, size == MapTypography.BodySize ? Appearance.TooltipSize : size, brush, weight,
+            maxWidth, maxLines, Appearance.Family);
+
     private readonly MapTextCache _mapTextCache = new();
 
     private FormattedText CreateMapText(string text, double size, IBrush? brush, FontWeight weight = default) =>
         _mapTextCache.Get(text, size, brush, weight);
 
-    private static FormattedText CreateHoverText(string text, IBrush brush, double size, FontWeight weight = FontWeight.Normal) =>
-        MapTypography.Create(text, size, brush, weight);
+    private FormattedText CreateHoverText(string text, IBrush brush, double size, FontWeight weight = FontWeight.Normal) =>
+        CreateThemedText(text, size, brush, weight);
 
     private static string CompactAnsiblexCost(double costTj) =>
         costTj <= 0 ? "0" : costTj.ToString("0.#", CultureInfo.InvariantCulture);
@@ -5607,8 +5588,8 @@ public sealed partial class MapControl : Control
     private const double AnsiblexDirectionArrowHeight = 10;
     private static readonly StreamGeometry AnsiblexRightArrow = CreateAnsiblexDirectionArrow(pointsRight: true);
     private static readonly StreamGeometry AnsiblexLeftArrow = CreateAnsiblexDirectionArrow(pointsRight: false);
-    private static readonly IBrush AnsiblexDirectionArrowBrush = new ImmutableSolidColorBrush(Color.Parse("#F7FAFF"));
-    private static readonly Pen AnsiblexDirectionArrowPen = new(new ImmutableSolidColorBrush(Color.Parse("#0D131D")), 1.15);
+    private IBrush AnsiblexDirectionArrowBrush => Appearance.AnsiblexDirectionArrowBrush;
+    private Pen AnsiblexDirectionArrowPen => Appearance.AnsiblexDirectionArrowPen;
 
     private static double AnsiblexCostPillWidth(FormattedText text) =>
         5 + AnsiblexDirectionArrowWidth + 5 + text.Width + 6;
@@ -5732,7 +5713,7 @@ public sealed partial class MapControl : Control
         }
     }
 
-    private static Color GetAnimatedRegularLinkColor(Pen basePen)
+    private Color GetAnimatedRegularLinkColor(Pen basePen)
     {
         if (ReferenceEquals(basePen, SameConstellationPen))
         {
@@ -5876,7 +5857,7 @@ public sealed partial class MapControl : Control
             return text;
         }
 
-        text = CreateMapText(name, fontSize, ParsedColors.Brush("#EEF6FF"), FontWeight.Medium);
+        text = CreateMapText(name, fontSize, Appearance.Primary, FontWeight.Medium);
         _nodeLabelCache[key] = text;
         return text;
     }
@@ -5890,7 +5871,7 @@ public sealed partial class MapControl : Control
             return text;
         }
 
-        text = CreateMapText(name, fontSize, ParsedColors.Brush("#E6F0FF"));
+        text = CreateMapText(name, fontSize, Appearance.Secondary);
         _nodeSecondaryLabelCache[key] = text;
         return text;
     }
@@ -6425,22 +6406,22 @@ public sealed partial class MapControl : Control
             MapNodeColorMode.Region => GetRegionColor(node.RegionId),
             MapNodeColorMode.Star => GetStarColor(node),
             MapNodeColorMode.NullsecTrueSec => GetNullsecTrueSecColor(node),
-            MapNodeColorMode.JoveObservatory => node.HasJoveObservatory ? ParsedColors.Color("#2ED436") : ParsedColors.Color("#98A6B8"),
-            MapNodeColorMode.IceBelts => node.IceFieldCount > 0 ? ParsedColors.Color("#58B9FF") : ParsedColors.Color("#98A6B8"),
+            MapNodeColorMode.JoveObservatory => node.HasJoveObservatory ? Appearance.C("Overlay.Jove") : Appearance.C("Map.Default"),
+            MapNodeColorMode.IceBelts => node.IceFieldCount > 0 ? Appearance.C("Overlay.Ice") : Appearance.C("Map.Default"),
             MapNodeColorMode.Storms => GetStormColor(node),
             MapNodeColorMode.Wormholes => GetHubWormholeColor(node),
             MapNodeColorMode.SovUpgrades => GetSovUpgradeColor(GetVisibleSovUpgrades(node.SovUpgrades, IndicatorSovUpgradeFilterKeys).ToList()),
-            MapNodeColorMode.Incursions => node.HasActiveIncursion ? ParsedColors.Color("#A77BFF") : ParsedColors.Color("#98A6B8"),
+            MapNodeColorMode.Incursions => node.HasActiveIncursion ? Appearance.C("Overlay.Incursion") : Appearance.C("Map.Default"),
             MapNodeColorMode.SovCampaigns => GetSovCampaignColor(node),
             MapNodeColorMode.Sovereignty => GetSovereigntyColor(node),
             MapNodeColorMode.SovereigntyAlliances => GetSovereigntyAllianceColor(node),
-            MapNodeColorMode.PharoluxCynoBeacon => node.HasPharoluxCynoBeacon ? ParsedColors.Color("#3EE0FF") : ParsedColors.Color("#98A6B8"),
+            MapNodeColorMode.PharoluxCynoBeacon => node.HasPharoluxCynoBeacon ? Appearance.C("Overlay.Beacon") : Appearance.C("Map.Default"),
             MapNodeColorMode.SystemJumps => GetActivityHeatColor(MapNodeColorMode.SystemJumps, node.SystemJumps),
             MapNodeColorMode.ShipKills => GetActivityHeatColor(MapNodeColorMode.ShipKills, node.ShipKills),
             MapNodeColorMode.PodKills => GetActivityHeatColor(MapNodeColorMode.PodKills, node.PodKills),
             MapNodeColorMode.NpcKills => GetActivityHeatColor(MapNodeColorMode.NpcKills, node.NpcKills),
             MapNodeColorMode.AnsiblexZone => GetAnsiblexZoneColor(node),
-            _ => ParsedColors.Color("#98A6B8")
+            _ => Appearance.C("Map.Default")
         };
     }
 
@@ -6449,7 +6430,7 @@ public sealed partial class MapControl : Control
         EnsureActivityRanges();
         if (!_activityRangesByMode.TryGetValue(mode, out var range))
         {
-            return ParsedColors.Color("#98A6B8");
+            return Appearance.C("Map.Default");
         }
 
         var min = range.Min;
@@ -6466,13 +6447,13 @@ public sealed partial class MapControl : Control
         return GetHeatRampColor(t);
     }
 
-    private static Color GetHeatRampColor(double t)
+    private Color GetHeatRampColor(double t)
     {
-        var c0 = ParsedColors.Color("#DDF6E6");
-        var c1 = ParsedColors.Color("#A8E6A0");
-        var c2 = ParsedColors.Color("#F3E66E");
-        var c3 = ParsedColors.Color("#F29B38");
-        var c4 = ParsedColors.Color("#FF2D2D");
+        var c0 = Appearance.C("Activity.VeryLow");
+        var c1 = Appearance.C("Activity.Low");
+        var c2 = Appearance.C("Activity.Moderate");
+        var c3 = Appearance.C("Activity.High");
+        var c4 = Appearance.C("Activity.Extreme");
         return t switch
         {
             <= 0.25 => BlendColors(c0, c1, t * 4.0),
@@ -6519,7 +6500,7 @@ public sealed partial class MapControl : Control
         _activityRangesByMode[mode] = (values.Min(), values.Max());
     }
 
-    private static Color GetSovUpgradeColor(IReadOnlyList<SovUpgradeEntry> upgrades)
+    private Color GetSovUpgradeColor(IReadOnlyList<SovUpgradeEntry> upgrades)
     {
         if (upgrades.Count == 0)
         {
@@ -6538,7 +6519,7 @@ public sealed partial class MapControl : Control
 
         if (upgrades.Any(x => x.UpgradeName.Contains("Exploration Detector", StringComparison.OrdinalIgnoreCase)))
         {
-            return ParsedColors.Color("#58B9FF");
+            return Appearance.C("Overlay.Ice");
         }
 
         return ParsedColors.Color("#8CC8A5");
@@ -6561,13 +6542,13 @@ public sealed partial class MapControl : Control
         return hasThera ? ParsedColors.Color("#00ff00") : ParsedColors.Color("#ff9c1a");
     }
 
-    private static Color GetStormColor(MapNode node)
+    private Color GetStormColor(MapNode node)
     {
         var primary = GetOrderedStormEffects(node).FirstOrDefault();
         return primary is null ? ParsedColors.Color("#98A6B8") : GetStormEffectColor(primary);
     }
 
-    private static Color GetStormEffectColor(StormEffect effect)
+    private Color GetStormEffectColor(StormEffect effect)
     {
         var baseColor = GetStormBaseColor(effect.Type);
         return effect.Strength switch
@@ -6601,14 +6582,14 @@ public sealed partial class MapControl : Control
         _ => 0.40
     };
 
-    private static Color GetStormBaseColor(StormType type)
+    private Color GetStormBaseColor(StormType type)
     {
         return type switch
         {
-            StormType.Electrical => ParsedColors.Color("#4AA8FF"),
-            StormType.Plasma => ParsedColors.Color("#DE5B52"),
-            StormType.Gamma => ParsedColors.Color("#E69138"),
-            StormType.Exotic => ParsedColors.Color("#78C5A0"),
+            StormType.Electrical => Appearance.C("Overlay.Electrical"),
+            StormType.Plasma => Appearance.C("Overlay.Plasma"),
+            StormType.Gamma => Appearance.C("Overlay.Gamma"),
+            StormType.Exotic => Appearance.C("Overlay.Exotic"),
             _ => ParsedColors.Color("#A9B2BF")
         };
     }
@@ -6622,7 +6603,7 @@ public sealed partial class MapControl : Control
                 .ThenBy(e => e.CenterSolarSystemId);
     }
 
-    private static IBrush CreateStormBackgroundBands(MapNode node)
+    private IBrush CreateStormBackgroundBands(MapNode node)
     {
         var stops = new GradientStops();
         var index = 0;
@@ -6892,8 +6873,9 @@ public sealed partial class MapControl : Control
         return Color.FromRgb(Mix(a.R, b.R), Mix(a.G, b.G), Mix(a.B, b.B));
     }
 
-    private static Color BrightenForBackground(Color color)
+    private Color BrightenForBackground(Color color)
     {
+        if (Appearance.Light) return color;
         static byte Lift(byte c)
         {
             // Lift 16% toward white to make Voronoi/background fills read clearer.
@@ -6925,7 +6907,7 @@ public sealed partial class MapControl : Control
             return text;
         }
 
-        text = CreateMapText(name, 14, ParsedColors.Brush("#f1f7ff"), FontWeight.Medium);
+        text = CreateMapText(name, 14, Appearance.Region, FontWeight.Medium);
         _regionLabelCache[regionId] = text;
         return text;
     }
@@ -6944,19 +6926,19 @@ public sealed partial class MapControl : Control
         {
             var rounded = RoundSecurityForDisplay(node.Security.Value);
             var securityLabel = rounded.ToString("0.0", CultureInfo.InvariantCulture);
-            sec = CreateMapText(securityLabel, labelFontSize, GetCachedBrush(MapTypography.ReadableColor(GetSecurityColor(node))), FontWeight.SemiBold);
+            sec = CreateMapText(securityLabel, labelFontSize, GetCachedBrush(Appearance.Readable(GetSecurityColor(node))), FontWeight.SemiBold);
         }
 
         FormattedText? region = null;
         if ((ShowIndicatorRegion || (ShowEditorGrid && ShowEditorRegionLabel)) && !string.IsNullOrWhiteSpace(node.RegionName))
         {
-            region = CreateMapText(node.RegionName, regionLabelFontSize, ParsedColors.Brush("#E6F0FF"));
+            region = CreateMapText(node.RegionName, regionLabelFontSize, Appearance.Secondary);
         }
 
         FormattedText? constellation = null;
         if (ShowIndicatorConstellation && !string.IsNullOrWhiteSpace(node.ConstellationName))
         {
-            constellation = CreateMapText(node.ConstellationName, regionLabelFontSize, ParsedColors.Brush("#E6F0FF"));
+            constellation = CreateMapText(node.ConstellationName, regionLabelFontSize, Appearance.Secondary);
         }
 
         var starClass = GetStarClassDisplayValue(node);
@@ -7140,7 +7122,7 @@ public sealed partial class MapControl : Control
             jumpRangeIndicatorText = CreateMapText(
                 $"{best.DistanceLy:0.0} LY{overlapSuffix}",
                 IndicatorJumpRangeFontSize,
-                Brushes.White,
+                Appearance.Primary,
                 FontWeight.SemiBold);
             jumpRangeIndicatorIcon = best.IsInRange ? JumpRangeInRangeIcon.Value : JumpRangeOutRangeIcon.Value;
         }
@@ -7193,7 +7175,7 @@ public sealed partial class MapControl : Control
             var isDirectSource = _indicatorExplorationSourceNodeIds.Contains(node.Id);
             DrawSovUpgradeIcon(context, sourceUpgrade, new Point(iconX, iconY), SovIconSize, isDirectSource ? 1.0 : 0.5);
 
-            var counterText = CreateMapText($"x{overlapCount}", MapTypography.SecondarySize, Brushes.White, FontWeight.SemiBold);
+            var counterText = CreateMapText($"x{overlapCount}", Appearance.SecondarySize, Appearance.Primary, FontWeight.SemiBold);
             context.DrawText(counterText, new Point(iconX + SovIconSize + 1, iconY + ((SovIconSize - counterText.Height) / 2)));
             sovIconSlot += 2;
         }
@@ -7319,8 +7301,8 @@ public sealed partial class MapControl : Control
     {
         var content = CreateMapText(
             text,
-            12,
-            Brushes.White);
+            Appearance.TooltipSize,
+            Appearance.Primary);
 
         var padX = 8.0;
         var padY = 6.0;
@@ -7338,18 +7320,6 @@ public sealed partial class MapControl : Control
     private static Point GetNodeLabelOrigin(Point nodePoint)
     {
         return new Point(nodePoint.X + NodeLabelOffset.X, nodePoint.Y + NodeLabelOffset.Y);
-    }
-
-    private static string GetWormholeMassShort(string? maxShipSize)
-    {
-        return maxShipSize?.Trim().ToLowerInvariant() switch
-        {
-            "xlarge" => "XL",
-            "large" => "L",
-            "medium" => "M",
-            "small" => "S",
-            _ => "?"
-        };
     }
 
     private static Bitmap? LoadA0StarIcon()
@@ -7519,7 +7489,7 @@ public sealed partial class MapControl : Control
     private void DrawJumpRangeSegments(DrawingContext context, Point center, double radius, IReadOnlyList<long> originIds)
     {
         var segments = originIds
-            .Select(id => _jumpRangeOriginColorByNodeId.TryGetValue(id, out var c) ? c : ParsedColors.Color("#6FD7F7"))
+            .Select(id => _jumpRangeOriginColorByNodeId.TryGetValue(id, out var c) ? c : Appearance.C("Connections.Range"))
             .ToList();
         if (segments.Count == 0)
         {
@@ -7569,14 +7539,16 @@ public sealed partial class MapControl : Control
         context.DrawGeometry(null, pen, geometry);
     }
 
-    private static Color GetJumpRouteStepColor(int stepIndex, int stepCount)
+    private Color GetJumpRouteStepColor(int stepIndex, int stepCount)
     {
         if (stepCount <= 1)
         {
-            return ParsedColors.Color("#63D3FF");
+            return Appearance.C("Connections.Route");
         }
 
         var t = Math.Clamp(stepIndex / (double)Math.Max(1, stepCount - 1), 0.0, 1.0);
+        if (!Appearance.ClassicRoute)
+            return LerpColor(Appearance.C("Connections.Route"), Appearance.C("Connections.Covered"), t);
         var hue = 195.0 - (t * 95.0); // cyan -> green/yellow for visual progression
         return ColorFromHsv(hue, 0.72, 0.98);
     }
@@ -7634,21 +7606,21 @@ public sealed partial class MapControl : Control
         if (FriendlyIntelNodeIds?.Contains(nodeId) == true)
             return FriendlyIntelColor;
         if (ShowThreatBadges && IntelThreatByNodeId?.TryGetValue(nodeId, out var threat) == true && threat.Score > 0)
-            return ThreatScoreColor(threat.Score);
+            return ThreatScoreColor(threat.Score, Appearance);
         return GetIntelHostileColor(hostileCount);
     }
 
     /// <summary>The level colour for a score, nudged towards the next level as the score climbs within its level.</summary>
-    internal static Color ThreatScoreColor(int score)
+    internal static Color ThreatScoreColor(int score, MapRenderTheme? theme = null)
     {
         score = Math.Clamp(score, 0, 100);
         var level = Hisa.Core.ThreatIntel.ThreatScoreCalculator.LevelFor(score);
         var (from, to, start, span) = level switch
         {
-            ThreatLevel.Low => (ThreatLevelColor(ThreatLevel.Low), ThreatLevelColor(ThreatLevel.Medium), 0, 25),
-            ThreatLevel.Medium => (ThreatLevelColor(ThreatLevel.Medium), ThreatLevelColor(ThreatLevel.High), 25, 25),
-            ThreatLevel.High => (ThreatLevelColor(ThreatLevel.High), ThreatLevelColor(ThreatLevel.Critical), 50, 25),
-            _ => (ThreatLevelColor(ThreatLevel.Critical), ParsedColors.Color("#B0007A"), 75, 25)
+            ThreatLevel.Low => (ThreatLevelColor(ThreatLevel.Low, theme), ThreatLevelColor(ThreatLevel.Medium, theme), 0, 25),
+            ThreatLevel.Medium => (ThreatLevelColor(ThreatLevel.Medium, theme), ThreatLevelColor(ThreatLevel.High, theme), 25, 25),
+            ThreatLevel.High => (ThreatLevelColor(ThreatLevel.High, theme), ThreatLevelColor(ThreatLevel.Critical, theme), 50, 25),
+            _ => (ThreatLevelColor(ThreatLevel.Critical, theme), ThreatColor(theme, "Threat.Maximum"), 75, 25)
         };
         var t = Math.Clamp((score - start) / (double)span, 0, 1) * 0.4;
         static byte Mix(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);
@@ -7683,17 +7655,20 @@ public sealed partial class MapControl : Control
         DrawIntelOrbitIcons(context, center, nodeRadius, iconKeys);
     }
 
-    internal static Color ThreatLevelColor(ThreatLevel level) => level switch
+    private static Color ThreatColor(MapRenderTheme? theme, string key) =>
+        theme?.C(key) ?? ParsedColors.Color(Hisa.Core.Theming.ThemeCatalog.Tokens[key].Legacy);
+
+    internal static Color ThreatLevelColor(ThreatLevel level, MapRenderTheme? theme = null) => level switch
     {
-        ThreatLevel.Critical => ParsedColors.Color("#E0245E"),
-        ThreatLevel.High => ParsedColors.Color("#F2622E"),
-        ThreatLevel.Medium => ParsedColors.Color("#E8C547"),
-        ThreatLevel.Low => ParsedColors.Color("#5FB88A"),
+        ThreatLevel.Critical => ThreatColor(theme, "Threat.Critical"),
+        ThreatLevel.High => ThreatColor(theme, "Threat.High"),
+        ThreatLevel.Medium => ThreatColor(theme, "Threat.Medium"),
+        ThreatLevel.Low => ThreatColor(theme, "Threat.Low"),
         _ => ParsedColors.Color("#8A96A8")
     };
 
-    private static readonly Color ThreatTrailColor = ParsedColors.Color("#FF5A4E");
-    private static readonly Color ThreatTrailCasingColor = ParsedColors.Color("#0B111A");
+    private Color ThreatTrailColor => Appearance.ThreatTrailColor;
+    private Color ThreatTrailCasingColor => Appearance.ThreatTrailCasingColor;
 
     /// <summary>Route lines between trail points, drawn under the nodes: dark casing, coloured core, age fade.</summary>
     private void DrawThreatTrailLines(DrawingContext context, Rect bounds)
@@ -7785,11 +7760,11 @@ public sealed partial class MapControl : Control
 
             var age = FormatTrailAge(now - point.TimestampUtc);
             var caption = age;
-            var text = CreateMapText(caption, isLast ? 10 : 9, GetCachedBrush(ParsedColors.Color(isLast ? "#FFE1DE" : "#E3C9C6")),
+            var text = CreateMapText(caption, isLast ? 10 : 9, Appearance.Primary,
                 isLast ? FontWeight.SemiBold : FontWeight.Normal);
             var origin = new Point(center.X - radius - 3 - text.Width, center.Y - text.Height / 2);
             var plate = new Rect(origin.X - 3, origin.Y - 1, text.Width + 6, text.Height + 2);
-            context.DrawRectangle(GetCachedBrush(Color.FromArgb(200, 11, 17, 26)), null, plate, 3, 3);
+            context.DrawRectangle(NodeLabelBackgroundBrush, null, plate, 3, 3);
             context.DrawText(text, origin);
         }
     }
@@ -7923,7 +7898,7 @@ public sealed partial class MapControl : Control
         var text = CreateMapText(
             label,
             labelFontSize,
-            Brushes.White,
+            Appearance.Primary,
             FontWeight.SemiBold);
         context.DrawText(text, new Point(topLeft.X + size + 1.5, topLeft.Y + ((size - text.Height) / 2) - 0.5));
         return size + 1.5 + text.Width + IndicatorIconSlotGap;
@@ -8101,7 +8076,7 @@ public sealed partial class MapControl : Control
             var chipHeight = Math.Max(iconSize, text.Height + 4.0);
             var chip = new Rect(cursorX, anchor.Y + ((iconSize - chipHeight) / 2.0), chipWidth, chipHeight);
             context.FillRectangle(GetCachedBrush(color, 0.9), chip, 3);
-            context.DrawRectangle(new Pen(new ImmutableSolidColorBrush(Color.FromArgb(220, 8, 12, 18)), 1), chip, 3);
+            context.DrawRectangle(NodeOutlinePen, chip, 3);
             context.DrawText(text, new Point(
                 chip.X + ((chip.Width - text.Width) / 2.0),
                 chip.Y + ((chip.Height - text.Height) / 2.0) - 0.5));
@@ -8182,11 +8157,11 @@ public sealed partial class MapControl : Control
         var body = CreateMapText(
             string.Join('\n', lines),
             11,
-            Brushes.White);
+            Appearance.Primary);
         var header = CreateMapText(
             $"System Labels ({hit.Marks.Count})",
             12,
-            Brushes.White,
+            Appearance.Primary,
             FontWeight.SemiBold);
         var width = Math.Max(header.Width, body.Width) + 16;
         var height = header.Height + body.Height + 16;
@@ -8203,8 +8178,8 @@ public sealed partial class MapControl : Control
         }
 
         var rect = new Rect(x, y, width, height);
-        context.FillRectangle(new ImmutableSolidColorBrush(Color.FromArgb(230, 16, 24, 36)), rect, 6);
-        context.DrawRectangle(new Pen(new ImmutableSolidColorBrush(Color.FromArgb(180, 90, 130, 180)), 1), rect, 6);
+        context.FillRectangle(TooltipBackgroundBrush, rect, 6);
+        context.DrawRectangle(TooltipBorderPen, rect, 6);
         context.DrawText(header, new Point(rect.X + 8, rect.Y + 6));
         context.DrawText(body, new Point(rect.X + 8, rect.Y + 8 + header.Height));
     }
@@ -8274,7 +8249,7 @@ public sealed partial class MapControl : Control
         return SovCampaignNeutralColor;
     }
 
-    private static Color BlendSovCampaignColors(double scoreBias)
+    private Color BlendSovCampaignColors(double scoreBias)
     {
         var t = Math.Clamp((scoreBias + 1.0) * 0.5, 0.0, 1.0);
         // t=0 attacker red, t=1 defender blue
@@ -8421,7 +8396,7 @@ public sealed partial class MapControl : Control
         return minutes >= 60 ? $"{minutes / 60}h {minutes % 60:00}m" : $"{minutes}m";
     }
 
-    private static void DrawSovCampaignScoreRing(
+    private void DrawSovCampaignScoreRing(
         DrawingContext context,
         Point center,
         double ringRadius,
@@ -8494,11 +8469,11 @@ public sealed partial class MapControl : Control
         var textLayout = CreateMapText(
             text,
             10,
-            Brushes.White);
+            Appearance.B("Connections.RouteText"));
         var rect = GetCharacterPresenceRect(nodePoint, nodeRadius, count);
 
-        var bg = new ImmutableSolidColorBrush(GetCharacterPresenceBadgeColor(count));
-        var border = new Pen(ParsedColors.Brush("#0B2A1A"), 1.0);
+        var bg = Appearance.B("Map.Character");
+        var border = NodeOutlinePen;
         context.FillRectangle(bg, rect, 4);
         context.DrawRectangle(border, rect, 4);
         context.DrawText(textLayout, new Point(
@@ -8515,7 +8490,7 @@ public sealed partial class MapControl : Control
         string? characterName)
     {
         var rect = new Rect(x, y, size, size);
-        context.FillRectangle(ParsedColors.Brush("#233248"), rect, 3);
+        context.FillRectangle(Appearance.B("Surface.Elevated"), rect, 3);
 
         var portrait = GetCharacterPortrait(characterId);
         if (portrait is not null)
@@ -8531,7 +8506,7 @@ public sealed partial class MapControl : Control
             var fallbackText = CreateMapText(
                 fallbackGlyph,
                 10,
-                Brushes.White,
+                Appearance.Primary,
                 FontWeight.SemiBold);
             context.DrawText(
                 fallbackText,
@@ -8580,7 +8555,7 @@ public sealed partial class MapControl : Control
         int organizationId)
     {
         var rect = new Rect(x, y, size, size);
-        context.FillRectangle(ParsedColors.Brush("#233248"), rect, 3);
+        context.FillRectangle(Appearance.B("Surface.Elevated"), rect, 3);
         var logo = GetOrganizationLogo(category, organizationId);
         if (logo is null)
         {
@@ -8588,7 +8563,7 @@ public sealed partial class MapControl : Control
             var fallbackText = CreateMapText(
                 fallbackGlyph,
                 10,
-                Brushes.White,
+                Appearance.Primary,
                 FontWeight.SemiBold);
             context.DrawText(
                 fallbackText,
@@ -8926,7 +8901,7 @@ public sealed partial class MapControl : Control
 
     private void DrawCompactTooltip(DrawingContext context, Point anchor, string text)
     {
-        var content = MapTypography.Create(text, MapTypography.BodySize, Brushes.White,
+        var content = CreateThemedText(text, MapTypography.BodySize, Appearance.Primary,
             maxWidth: Math.Max(1, Math.Min(348, Bounds.Width - 28)), maxLines: 6);
 
         var padX = 6.0;
@@ -8934,8 +8909,8 @@ public sealed partial class MapControl : Control
         var rect = MapOverlayLayout.Place(anchor,
             new Size(content.Width + padX * 2, content.Height + padY * 2), Bounds.Size);
 
-        context.FillRectangle(ParsedColors.Brush("#D6111A28"), rect, 4);
-        context.DrawRectangle(new Pen(ParsedColors.Brush("#55739A"), 1), rect, 4);
+        context.FillRectangle(TooltipBackgroundBrush, rect, 4);
+        context.DrawRectangle(TooltipBorderPen, rect, 4);
         context.DrawText(content, new Point(rect.X + padX, rect.Y + padY));
     }
 
@@ -9005,11 +8980,6 @@ public sealed partial class MapControl : Control
     {
         var utc = timestampUtc.Kind == DateTimeKind.Utc ? timestampUtc : timestampUtc.ToUniversalTime();
         return ReportAgeFormatter.Format(ReportOverlayUtcNow() - utc);
-    }
-
-    private static Color GetCharacterPresenceBadgeColor(int count)
-    {
-        return ParsedColors.Color("#2B8A58");
     }
 
     private static void DrawBitmap(DrawingContext context, Bitmap icon, Point topLeft, double size)

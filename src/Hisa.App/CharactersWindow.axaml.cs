@@ -265,7 +265,7 @@ public partial class CharactersWindow : Window
         _activeDragCardBorder = cardBorder;
         _activeDragCardOriginalBorderBrush = cardBorder.BorderBrush;
         _activeDragCardOriginalBorderThickness = cardBorder.BorderThickness;
-        cardBorder.BorderBrush = new SolidColorBrush(Color.Parse("#A9D6FF"));
+        cardBorder.BorderBrush = ThemeResources.Brush("Accent.Secondary");
         cardBorder.BorderThickness = new Thickness(2);
     }
 

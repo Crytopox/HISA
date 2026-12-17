@@ -66,6 +66,7 @@ internal partial class XmppPreferencesWindow : Window
         TlsBox.SelectedIndex = (int)(account?.TlsMode ?? XmppTlsMode.Automatic);
 
         var display = _client.DisplayPreferences;
+        FollowThemeBox.IsChecked = display.FollowTheme;
         if (!string.IsNullOrWhiteSpace(display.FontFamily) &&
             !_fonts.Contains(display.FontFamily, StringComparer.OrdinalIgnoreCase))
             _fonts.Insert(0, display.FontFamily);
@@ -353,7 +354,8 @@ internal partial class XmppPreferencesWindow : Window
             historyDays,
             feedDays,
             RoomPresenceBox.IsChecked == true,
-            HideFeedTabBox.IsChecked == true));
+            HideFeedTabBox.IsChecked == true,
+            FollowThemeBox.IsChecked == true));
         await _client.SaveAlertSoundPreferencesAsync(new(
             DirectPingBox.IsChecked == true,
             DirectVolume.Value / 100,

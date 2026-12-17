@@ -4,25 +4,25 @@
         x:Class="Hisa.App.XmppFeedOverlayWindow"
         Title="Notifications" Width="420" Height="560" MinWidth="300" MinHeight="220"
         WindowDecorations="None" CanResize="True" ShowActivated="True"
-        ShowInTaskbar="False" Background="#101722">
+        ShowInTaskbar="False" Background="{DynamicResource Surface.Application}">
   <Window.Styles>
     <Style Selector="Button.compact">
       <Setter Property="Padding" Value="4,1" />
       <Setter Property="MinHeight" Value="18" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#B9CCE3" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
   </Window.Styles>
-  <Border BorderBrush="#304057" BorderThickness="1" CornerRadius="6">
+  <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6">
     <Grid RowDefinitions="Auto,*,Auto">
-      <Border Grid.Row="0" x:Name="DragHandle" Background="#172232" BorderBrush="#29394E"
+      <Border Grid.Row="0" x:Name="DragHandle" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}"
               BorderThickness="0,0,0,1" Padding="8,4,4,4" Cursor="SizeAll"
               PointerPressed="OnHeaderPointerPressed">
         <Grid ColumnDefinitions="*,Auto,Auto" Background="Transparent">
           <TextBlock Text="NOTIFICATION FEED" FontSize="11" FontWeight="SemiBold"
-                     Foreground="#E1EBF7" VerticalAlignment="Center" IsHitTestVisible="False" />
+                     Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" IsHitTestVisible="False" />
           <ToggleButton Grid.Column="1" x:Name="PinToggle" Content="Pin" FontSize="11"
                         Padding="6,1" MinHeight="18" IsCheckedChanged="OnPinChanged"
                         ToolTip.Tip="Keep on top" />
@@ -51,12 +51,12 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </ScrollViewer>
-      <Border Grid.Row="2" BorderBrush="#29394E" BorderThickness="0,1,0,0" Padding="6,3,3,3">
+      <Border Grid.Row="2" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,1,0,0" Padding="6,3,3,3">
         <Grid ColumnDefinitions="*,Auto">
           <Border Grid.Column="1" Width="20" Height="18" Background="Transparent"
                   Tag="SouthEast" PointerPressed="OnResizePointerPressed"
                   Cursor="BottomRightCorner" ToolTip.Tip="Resize">
-            <TextBlock Text="◢" Foreground="#687F9E" FontSize="12" />
+            <TextBlock Text="◢" Foreground="{DynamicResource Text.Muted}" FontSize="12" />
           </Border>
         </Grid>
       </Border>

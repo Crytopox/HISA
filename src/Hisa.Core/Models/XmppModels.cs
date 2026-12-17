@@ -86,7 +86,8 @@ public sealed record XmppDisplayPreferences(
     int MessageHistoryDays = 30,
     int FeedAutoClearDays = 7,
     bool? ShowRoomPresenceNotices = null,
-    bool HideNotificationsTab = false)
+    bool HideNotificationsTab = false,
+    bool FollowTheme = false)
 {
     public const double DefaultMessageBlockPadding = 2;
     public const double MaxMessageBlockPadding = 12;

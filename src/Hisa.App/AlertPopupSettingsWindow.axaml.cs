@@ -8,6 +8,7 @@ public partial class AlertPopupSettingsWindow : Window
 {
     private readonly MainWindowViewModel? _vm;
     private bool _placementModeActive;
+    private AlertPopupSettings _placementSettings = new();
     public event EventHandler<bool>? PlacementModeChanged;
     public event EventHandler? SettingsSaved;
 
@@ -30,7 +31,7 @@ public partial class AlertPopupSettingsWindow : Window
             return;
         }
 
-        var popup = _vm.GetAlertPopupSettingsSnapshot();
+        var popup = _placementSettings = _vm.GetAlertPopupSettingsSnapshot();
         PopupEnabledCheckBox.IsChecked = popup.Enabled;
         PopupMaxCardsTextBox.Text = popup.MaxCards.ToString();
         PopupAutoDismissTextBox.Text = popup.AutoDismissSeconds.ToString();
@@ -58,7 +59,10 @@ public partial class AlertPopupSettingsWindow : Window
         var offsetY = int.TryParse(PopupOffsetYTextBox.Text, out var oy) ? oy : 56;
         var anchor = PopupAnchorComboBox.SelectedItem is AlertPopupAnchor a ? a : AlertPopupAnchor.TopRight;
 
-        await _vm.SaveAlertPopupSettingsAsync(new AlertPopupSettings
+        // Editing the anchor or offsets explicitly returns to main-window-relative placement.
+        var keepMonitor = anchor == _placementSettings.Anchor &&
+            offsetX == _placementSettings.OffsetX && offsetY == _placementSettings.OffsetY;
+        _placementSettings = new AlertPopupSettings
         {
             Enabled = PopupEnabledCheckBox.IsChecked == true,
             MaxCards = maxCards,
@@ -68,8 +72,10 @@ public partial class AlertPopupSettingsWindow : Window
             Opacity = opacity,
             Anchor = anchor,
             OffsetX = offsetX,
-            OffsetY = offsetY
-        });
+            OffsetY = offsetY,
+            MonitorPlacement = keepMonitor ? _placementSettings.MonitorPlacement : null
+        };
+        await _vm.SaveAlertPopupSettingsAsync(_placementSettings);
         SettingsSaved?.Invoke(this, EventArgs.Empty);
     }
 
@@ -91,10 +97,11 @@ public partial class AlertPopupSettingsWindow : Window
         ApplyPlacementModeUiState();
     }
 
-    public void UpdateOffsetsFromPlacement(int offsetX, int offsetY)
+    public void UpdateOffsetsFromPlacement(AlertPopupSettings settings)
     {
-        PopupOffsetXTextBox.Text = offsetX.ToString();
-        PopupOffsetYTextBox.Text = offsetY.ToString();
+        _placementSettings = settings;
+        PopupOffsetXTextBox.Text = settings.OffsetX.ToString();
+        PopupOffsetYTextBox.Text = settings.OffsetY.ToString();
     }
 
     private void ApplyPlacementModeUiState()

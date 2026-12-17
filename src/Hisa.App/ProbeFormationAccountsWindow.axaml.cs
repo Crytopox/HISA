@@ -87,7 +87,7 @@ public partial class ProbeFormationAccountsWindow : Window
     }
     private Window CreateDialog(string title,StackPanel content,double width)
     {
-        content.Margin=new Thickness(18);var dialog=new Window{Title=title,Width=width,MaxHeight=650,SizeToContent=SizeToContent.Height,Content=new ScrollViewer{Content=content},WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Avalonia.Media.Brush.Parse("#141F2F")};
+        content.Margin=new Thickness(18);var dialog=new Window{Title=title,Width=width,MaxHeight=650,SizeToContent=SizeToContent.Height,Content=new ScrollViewer{Content=content},WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=ThemeResources.Brush("Surface.Secondary")};
         dialog.Closing+=(_,e)=>{if(Vm?.IsWriting==true)e.Cancel=true;};return dialog;
     }
     private static void AddButton(Panel panel,string title,Func<Task> action)

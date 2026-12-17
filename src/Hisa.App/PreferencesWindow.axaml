@@ -118,19 +118,19 @@
                       <Border Classes="card-inset" Padding="4,3" VerticalAlignment="Center" ToolTip.Tip="Preview">
                         <Grid Width="44" Height="20">
                           <Grid IsVisible="{Binding IsWormholePreviewBadge}">
-                            <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
-                            <Border Background="#6BC1B5" BorderBrush="#0D131D" BorderThickness="1" CornerRadius="2"
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource Text.Secondary}" Stroke="{DynamicResource Border.Subtle}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <Border Background="{DynamicResource Map.RegionSelected}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="2"
                                     Padding="2,0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="11,-6,0,0">
-                              <TextBlock Text="T" FontSize="7" FontWeight="SemiBold" Foreground="#0D131D" />
+                              <TextBlock Text="T" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Surface.Application}" />
                             </Border>
                           </Grid>
                           <Grid IsVisible="{Binding IsWormholePreviewRing}">
-                            <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
-                            <Ellipse Width="15" Height="15" Stroke="#6BC1B5" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource Text.Secondary}" Stroke="{DynamicResource Border.Subtle}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <Ellipse Width="15" Height="15" Stroke="{DynamicResource Map.RegionSelected}" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
                           </Grid>
                           <Grid IsVisible="{Binding IsWormholePreviewHalo}">
-                            <Ellipse Width="15" Height="15" Fill="#4C6BC1B5" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
-                            <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <Ellipse Width="15" Height="15" Fill="{DynamicResource Status.Info}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" />
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource Text.Secondary}" Stroke="{DynamicResource Border.Subtle}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
                           </Grid>
                         </Grid>
                       </Border>
@@ -198,7 +198,7 @@
 
                 <Border Classes="card">
                   <StackPanel Spacing="6">
-                    <TextBlock Classes="card-title" Text="zKillmails" />
+                    <TextBlock Classes="card-title" Text="Killmails" />
                     <CheckBox IsChecked="{Binding HideZkillmailsOutsideKnownSpace}" Content="Hide killmails outside k-space" />
                     <TextBlock Classes="hint check-hint" Text="zKill history, alerts and hover data exclude wormhole space, Pochven, Thera and Turnur." />
                     <Grid ColumnDefinitions="Auto,200,*" ColumnSpacing="10" Margin="0,2,0,0">
@@ -230,7 +230,7 @@
                       <Button Grid.Column="1" Classes="primary" Content="Save" Click="OnSaveAllianceClicked" />
                       <Button Grid.Column="2" Content="Clear" Click="OnClearAllianceClicked" />
                     </Grid>
-                    <TextBlock x:Name="OwnAllianceStatus" Classes="status" Foreground="#A9BDD7" TextWrapping="Wrap" />
+                    <TextBlock x:Name="OwnAllianceStatus" Classes="status" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
 
@@ -267,7 +267,7 @@
                       <Button Grid.Column="1" Content="Browse…" Click="OnBrowseLogsRootPathClicked" />
                     </Grid>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                      <TextBlock Classes="status" Foreground="#A9BDD7" Text="{Binding LogsPathValidationStatus}" />
+                      <TextBlock Classes="status" Foreground="{DynamicResource Text.Secondary}" Text="{Binding LogsPathValidationStatus}" />
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                         <Button Content="Validate" Click="OnValidateLogsRootPathClicked" />
                         <Button Classes="primary" Content="Save path" Click="OnSaveLogsRootPathClicked" />

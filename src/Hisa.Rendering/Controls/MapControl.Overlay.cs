@@ -8,9 +8,9 @@ namespace Hisa.Rendering.Controls;
 
 public sealed partial class MapControl
 {
-    private static readonly IBrush OverlayTextBrush = new SolidColorBrush(Color.Parse("#EAF0F8"));
-    private static readonly IBrush OverlayAgeBrush = new SolidColorBrush(Color.Parse("#D7E8FF"));
-    private static readonly IBrush OverlayMutedBrush = new SolidColorBrush(Color.Parse("#A6B4C6"));
+    private IBrush OverlayTextBrush => Appearance.OverlayTextBrush;
+    private IBrush OverlayAgeBrush => Appearance.OverlayAgeBrush;
+    private IBrush OverlayMutedBrush => Appearance.OverlayMutedBrush;
     private sealed record OverlayIcon(Action<DrawingContext, Rect> Draw, string? Url = null,
         string? Tooltip = null, double Width = MapOverlayLayout.IconSize, string? Role = null, double Height = MapOverlayLayout.IconSize);
 
@@ -36,7 +36,7 @@ public sealed partial class MapControl
         }
         FormattedText Text(string value, double width, bool muted = false, FontWeight weight = FontWeight.Normal,
             double size = MapTypography.BodySize, int lines = int.MaxValue, IBrush? brush = null) =>
-            MapTypography.Create(value, size, brush ?? (muted ? OverlayMutedBrush : OverlayTextBrush), weight, width, lines);
+            CreateThemedText(value, size, brush ?? (muted ? OverlayMutedBrush : OverlayTextBrush), weight, width, lines);
 
         void AddText(string? value, bool muted = false, double before = MapOverlayLayout.RowGap, IBrush? brush = null)
         {
@@ -55,7 +55,7 @@ public sealed partial class MapControl
             {
                 var row = new MapOverlayRow { PreferredWidth = 0 };
                 row.Elements.Add(new(new Rect(0, 0, width, 1), (context, rect) => context.FillRectangle(
-                    ParsedColors.Brush("#344052"), rect), Role: "separator"));
+                    Appearance.B("Border.Strong"), rect), Role: "separator"));
                 return row;
             }, MapOverlayLayout.SectionGap);
         }
@@ -83,7 +83,7 @@ public sealed partial class MapControl
                 var rightText = string.IsNullOrWhiteSpace(right) ? null : Text(right, width,
                     weight: system ? FontWeight.Normal : FontWeight.Medium,
                     size: system ? MapTypography.HeadingSize : MapTypography.SecondarySize,
-                    lines: 1, brush: system ? GetCachedBrush(MapTypography.ReadableColor(GetSecurityColor(node))) : OverlayAgeBrush);
+                    lines: 1, brush: system ? GetCachedBrush(Appearance.Readable(GetSecurityColor(node))) : OverlayAgeBrush);
                 var rightWidth = rightText?.Width ?? 0;
                 if (!system && rightText is not null)
                     rightWidth = Math.Max(rightWidth, Text("59m 59s ago", width, weight: FontWeight.Medium,
@@ -131,13 +131,13 @@ public sealed partial class MapControl
             && found.Score > 0 ? found : null;
         OverlayIcon ScorePill(int score, Hisa.Core.Models.ThreatLevel level, string? tooltip)
         {
-            var label = MapTypography.Create(score.ToString(CultureInfo.InvariantCulture), MapTypography.SecondarySize,
-                ParsedColors.Brush("#0E131A"), FontWeight.Bold);
+            var label = CreateThemedText(score.ToString(CultureInfo.InvariantCulture), MapTypography.SecondarySize,
+                Appearance.B("Connections.RouteText"), FontWeight.Bold);
             var width = Math.Max(iconSize, label.Width + 8);
             return new((context, rect) =>
             {
                 var pill = new Rect(rect.X, rect.Y + (rect.Height - 14) / 2, width, 14);
-                context.FillRectangle(GetCachedBrush(ThreatLevelColor(level)), pill, 4);
+                context.FillRectangle(GetCachedBrush(ThreatLevelColor(level, Appearance)), pill, 4);
                 context.DrawText(label, new Point(pill.X + (width - label.Width) / 2, pill.Y + (14 - label.Height) / 2));
             }, Tooltip: tooltip, Width: width, Role: "threat");
         }
@@ -196,7 +196,7 @@ public sealed partial class MapControl
                 {
                     var rowHeight = row.Height;
                     row.Elements.Add(new(new Rect(0, 0, 2, rowHeight), (context, rect) =>
-                        context.FillRectangle(ParsedColors.Brush("#C77878"), rect), Role: "loss-accent"));
+                        context.FillRectangle(Appearance.B("Status.Error"), rect), Role: "loss-accent"));
                 }
                 return row;
             });
@@ -213,7 +213,7 @@ public sealed partial class MapControl
             if (InfoBoxShowStarClass) AddText(GetStarClassDisplayValue(node), muted: true);
             if (InfoBoxShowSovHolder && node.SovHolder is { } holder)
             {
-                var holderColor = MapTypography.ReadableColor(ParsedColors.ColorOr(holder.ColorHex, "#98A6B8"));
+                var holderColor = Appearance.Readable(ParsedColors.ColorOr(holder.ColorHex, "#98A6B8"));
                 AddText($"Sov: {(string.IsNullOrWhiteSpace(holder.Label) ? holder.GroupName : holder.Label)}", brush: GetCachedBrush(holderColor));
             }
             if (InfoBoxShowIncursionIcon && node.HasActiveIncursion) AddText("Incursion: Active");
@@ -250,7 +250,7 @@ public sealed partial class MapControl
                     {
                         var bitmap = distance.IsInRange ? JumpRangeInRangeIcon.Value : JumpRangeOutRangeIcon.Value;
                         if (bitmap is not null) DrawBitmap(context, bitmap, rect.TopLeft, iconSize);
-                    }), brush: _jumpRangeOriginColorByNodeId.TryGetValue(distance.OriginNodeId, out var color) ? GetCachedBrush(MapTypography.ReadableColor(color)) : null);
+                    }), brush: _jumpRangeOriginColorByNodeId.TryGetValue(distance.OriginNodeId, out var color) ? GetCachedBrush(Appearance.Readable(color)) : null);
                 }
             if (InfoBoxShowSovUpgradeIcon)
             {
@@ -305,7 +305,7 @@ public sealed partial class MapControl
             void CountIcon(bool enabled, int value, Func<Avalonia.Media.Imaging.Bitmap?> bitmap, string label)
             {
                 if (!enabled || value <= 0) return;
-                var text = MapTypography.Create(value.ToString(CultureInfo.InvariantCulture), MapTypography.SecondarySize, OverlayTextBrush, FontWeight.SemiBold);
+                var text = CreateThemedText(value.ToString(CultureInfo.InvariantCulture), MapTypography.SecondarySize, OverlayTextBrush, FontWeight.SemiBold);
                 footer.Add(new((context, rect) =>
                 {
                     if (bitmap() is { } image) DrawBitmap(context, image, rect.TopLeft, iconSize);
@@ -342,12 +342,12 @@ public sealed partial class MapControl
                 : string.Join(" · ", new[] { summaryThreat.Level.ToString() }.Concat(Hisa.Core.ThreatIntel.ThreatClassifier
                     .Visible(summaryThreat.Archetypes).Take(2).Select(Hisa.Core.ThreatIntel.ThreatClassifier.Describe)));
             AddIconText(summary, ScorePill(summaryThreat.Score, summaryThreat.Level, $"System threat {summaryThreat.Score} · {summaryThreat.Level}"),
-                brush: GetCachedBrush(MapTypography.ReadableColor(ThreatLevelColor(summaryThreat.Level))));
+                brush: GetCachedBrush(Appearance.Readable(ThreatLevelColor(summaryThreat.Level, Appearance))));
         }
         void AddIntel(IntelMapHoverReport intel)
         {
             AddHeading($"Intel · {intel.HostileCount} hostile{(intel.HostileCount == 1 ? "" : "s")}", FormatRelativeAge(intel.TimestampUtc),
-                GetCachedBrush(MapTypography.ReadableColor(GetIntelHostileColor(intel.HostileCount))));
+                GetCachedBrush(Appearance.Readable(GetIntelHostileColor(intel.HostileCount))));
             if (threat is not null && ReferenceEquals(intel, newestIntel)) AddThreatSummary(threat);
             foreach (var ship in intel.Ships.Where(s => !string.IsNullOrWhiteSpace(s.ShipDisplayName) && !string.Equals(s.ShipDisplayName, "Unknown", StringComparison.OrdinalIgnoreCase)))
                 AddIconText($"{ship.Count}× {ship.ShipDisplayName}", ShipIcon(ship), weight: FontWeight.Medium);
@@ -372,7 +372,7 @@ public sealed partial class MapControl
             var lossLabel = $"Lost · {kill.VictimShipDisplayName}";
             if (!string.IsNullOrWhiteSpace(value))
                 lossLabel += $" | {value}" + (value.TrimEnd().EndsWith("ISK", StringComparison.OrdinalIgnoreCase) ? "" : " ISK");
-            AddText(lossLabel, brush: ParsedColors.Brush("#E8A0A0"));
+            AddText(lossLabel, brush: Appearance.B("Status.Error"));
             AddIdentity(new IntelMapHoverHostile { Name = kill.VictimName, CharacterId = kill.VictimCharacterId,
                 CorporationId = kill.VictimCorporationId, AllianceId = kill.VictimAllianceId,
                 ShipTypeId = kill.VictimShipTypeId, ShipDisplayName = kill.VictimShipDisplayName }, kill.VictimMembership, loss: true, scored: threatOnKill);
@@ -465,18 +465,29 @@ public sealed partial class MapControl
         return FlowOverlayParts(parts, width);
     }
 
-    private static MapOverlayRow MeasureWormholeOverlayRow(HubWormholeConnection wh, double width)
+    private MapOverlayRow MeasureWormholeOverlayRow(HubWormholeConnection wh, double width)
     {
         var parts = new List<(Size Size, Action<DrawingContext, Rect> Draw)>();
-        void Part(string label, string color)
+        void Part(string label, string role)
         {
-            var text = MapTypography.Create(label, MapTypography.BodySize, ParsedColors.Brush(color), maxWidth: width);
+            var text = CreateThemedText(label, MapTypography.BodySize, Appearance.B(role), maxWidth: width);
             parts.Add((new Size(text.Width, text.Height), (context, rect) => context.DrawText(text, rect.TopLeft)));
         }
-        Part($"{wh.HubType}", "#EAF0F8");
-        Part($"[{(string.IsNullOrWhiteSpace(wh.InSignature) ? "-" : wh.InSignature)}]", "#5EDC8A");
-        Part($"[{(string.IsNullOrWhiteSpace(wh.OutSignature) ? "-" : wh.OutSignature)}]", "#F07171");
-        Part($"[{GetWormholeMassShort(wh.MaxShipSize)}]", "#F5C06A");
+        Part($"{wh.HubType}", "Text.Primary");
+        Part($"[{(string.IsNullOrWhiteSpace(wh.InSignature) ? "-" : wh.InSignature)}]", "Status.Success");
+        Part($"[{(string.IsNullOrWhiteSpace(wh.OutSignature) ? "-" : wh.OutSignature)}]", "Status.Error");
+
+        var (label, role, emphasized) = WormholeSizeAppearance.For(wh.MaxShipSize);
+        const double badgePadding = 4;
+        var badge = CreateThemedText(label, MapTypography.BodySize, Appearance.B(role),
+            emphasized ? FontWeight.Bold : FontWeight.SemiBold, maxWidth: Math.Max(1, width - 2 * badgePadding));
+        var fill = Appearance.B(emphasized ? role + "Surface" : "Surface.Input");
+        var outline = _penCache.Get(Appearance.C(emphasized ? role : "Border.Default"), 1);
+        parts.Add((new Size(badge.Width + 2 * badgePadding, badge.Height + 2), (context, rect) =>
+        {
+            context.DrawRectangle(fill, outline, rect.Deflate(0.5), 3);
+            context.DrawText(badge, rect.TopLeft + new Vector(badgePadding, 1));
+        }));
         return FlowOverlayParts(parts, width);
     }
 

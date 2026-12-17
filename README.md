@@ -24,6 +24,15 @@ HISA is actively used and developed. Bug reports, weird edge cases, and suggesti
 
 ## Features
 
+### Themes
+
+Open **Settings → Themes** to switch between HISA Dark (the default), HISA Light and HISA Legacy. Legacy keeps the familiar slate-blue colors with the current controls and typography.
+
+- Choose **Duplicate** to customize any theme. **New** starts from a built-in base. Rename a custom theme in the name field.
+- Preview controls, the map, Jabber and alerts without changing the live workspace. **Advanced** exposes individual colors and sizes. Search by role, or filter by modified properties and contrast warnings.
+- **Save** updates the library. **Apply** saves and activates the current revision, including after restart. **Discard** returns to the saved version. Reset a property, a selected group or the entire theme to inherit defaults.
+- **Export** writes a portable `.hisa-theme.json` file. **Import** opens a separate draft for review. Save it to keep it. Existing personal hostile colors and Jabber typography stay in effect unless you enable **Follow theme** in their respective settings.
+
 ### Interactive EVE Maps
 - Universe, region overview, and individual region map views
 - Custom, combined, and editable map layouts
