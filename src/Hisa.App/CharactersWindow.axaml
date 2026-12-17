@@ -14,8 +14,8 @@
         WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="Border.character">
-      <Setter Property="Background" Value="#101826" />
-      <Setter Property="BorderBrush" Value="#243247" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="Padding" Value="8,6" />
@@ -24,15 +24,15 @@
     <Style Selector="Border.portrait">
       <Setter Property="Width" Value="44" />
       <Setter Property="Height" Value="44" />
-      <Setter Property="Background" Value="#0B111A" />
-      <Setter Property="BorderBrush" Value="#2B3C55" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Application}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
       <Setter Property="ClipToBounds" Value="True" />
     </Style>
     <Style Selector="Border.group">
-      <Setter Property="Background" Value="#0F1724" />
-      <Setter Property="BorderBrush" Value="#243247" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="Padding" Value="10,8,10,4" />
@@ -44,7 +44,7 @@
       <Setter Property="Cursor" Value="SizeAll" />
     </Style>
     <Style Selector="Border.drag-handle:pointerover">
-      <Setter Property="Background" Value="#22344B" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
   </Window.Styles>
 
@@ -81,12 +81,12 @@
                           <Border Classes="drag-handle" ToolTip.Tip="Drag to reorder"
                                   PointerPressed="OnDragEnabledCharacterPointerPressed" Tag="{Binding CharacterId}">
                             <UniformGrid Rows="3" Columns="2" Width="10" Height="12">
-                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
-                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
-                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
-                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
-                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
-                              <Ellipse Fill="#8FA4C0" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="{DynamicResource Text.Secondary}" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="{DynamicResource Text.Secondary}" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="{DynamicResource Text.Secondary}" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="{DynamicResource Text.Secondary}" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="{DynamicResource Text.Secondary}" Width="2.4" Height="2.4" />
+                              <Ellipse Fill="{DynamicResource Text.Secondary}" Width="2.4" Height="2.4" />
                             </UniformGrid>
                           </Border>
                           <Button Classes="icon-small" Content="▼" ToolTip.Tip="Move down" Click="OnMoveCharacterDownClicked" />
@@ -98,16 +98,16 @@
 
                         <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#D8E5F8" />
-                            <TextBlock Text="{Binding CharacterId}" Classes="label" Foreground="#6E7D94" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                            <TextBlock Text="{Binding CharacterId}" Classes="label" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" />
                           </StackPanel>
-                          <TextBlock Text="{Binding LastLocation, StringFormat=Last seen in {0}}" Foreground="#A9BDD7" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0}}" Classes="label" Foreground="#7F93AA" />
+                          <TextBlock Text="{Binding LastLocation, StringFormat=Last seen in {0}}" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0}}" Classes="label" Foreground="{DynamicResource Text.Muted}" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                           <Border Classes="pill" ToolTip.Tip="Marker priority">
-                            <TextBlock Text="{Binding Priority, StringFormat=#{0}}" Classes="label" Foreground="#C9D9EE" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Priority, StringFormat=#{0}}" Classes="label" Foreground="{DynamicResource Text.Secondary}" FontWeight="SemiBold" />
                           </Border>
                           <CheckBox Content="Enabled"
                                     IsChecked="{Binding IsEnabled}"
@@ -136,11 +136,11 @@
 
                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Opacity="0.75">
                           <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#D8E5F8" />
-                            <TextBlock Text="{Binding CharacterId}" Classes="label" Foreground="#6E7D94" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                            <TextBlock Text="{Binding CharacterId}" Classes="label" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" />
                           </StackPanel>
-                          <TextBlock Text="{Binding LastLocation, StringFormat=Last seen in {0}}" Foreground="#A9BDD7" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0}}" Classes="label" Foreground="#7F93AA" />
+                          <TextBlock Text="{Binding LastLocation, StringFormat=Last seen in {0}}" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0}}" Classes="label" Foreground="{DynamicResource Text.Muted}" />
                         </StackPanel>
 
                         <CheckBox Grid.Column="2" Content="Enabled" VerticalAlignment="Center"

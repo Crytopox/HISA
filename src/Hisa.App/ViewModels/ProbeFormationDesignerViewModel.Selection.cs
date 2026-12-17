@@ -54,7 +54,7 @@ public sealed class ProbeTableRow : INotifyPropertyChanged
     public IEnumerable<ProbeNumericCell> Cells => [X, Y, Z, Radius];
     public bool IsSelected { get; private set; }
     public Avalonia.Media.IBrush Background => IsSelected ? SelectedBrush : Avalonia.Media.Brushes.Transparent;
-    private static readonly Avalonia.Media.IBrush SelectedBrush = Avalonia.Media.Brush.Parse("#263F58");
+    private static readonly Avalonia.Media.IBrush SelectedBrush = ThemeResources.Brush("Status.Info");
     public event PropertyChangedEventHandler? PropertyChanged;
     public ProbeTableRow(int index, Action changed) { Index = index; X = new(index,0,changed); Y = new(index,1,changed); Z = new(index,2,changed); Radius = new(index,3,changed); }
     internal void Select(bool value) { if (value == IsSelected) return; IsSelected = value; PropertyChanged?.Invoke(this, new(nameof(IsSelected))); PropertyChanged?.Invoke(this, new(nameof(Background))); }

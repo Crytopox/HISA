@@ -212,6 +212,8 @@ public partial class MainWindow : Window
         Activated += (_, _) => UpdateMapAnimationSuspension();
         Deactivated += (_, _) => UpdateMapAnimationSuspension();
         PropertyChanged += OnMainWindowPropertyChanged;
+        PositionChanged += (_, _) => RefreshRelativeAlertPopupPlacement();
+        SizeChanged += (_, _) => RefreshRelativeAlertPopupPlacement();
         Closing += OnMainWindowClosing;
     }
 
@@ -294,6 +296,15 @@ public partial class MainWindow : Window
 
         _debugWindow.Show();
         _debugWindow.Activate();
+    }
+
+    private ThemesWindow? _themes;
+    private void OnOpenThemesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_themes is not null) { _themes.Activate(); return; }
+        _themes = new ThemesWindow(Program.Host!.Services.GetRequiredService<ThemeService>());
+        _themes.Closed += (_, _) => _themes = null;
+        _themes.Show(this);
     }
 
     private void OnOpenPreferencesClicked(object? sender, RoutedEventArgs e)
@@ -728,7 +739,9 @@ public partial class MainWindow : Window
         _alertPopupCleanupTimer.Start();
         while (_alertPopupCards.Count > _alertPopupSettings.MaxCards)
             _alertPopupCards.RemoveAt(_alertPopupCards.Count - 1);
+        if (!_isAlertPopupDragMode) PositionAlertPopupWindow();
         _alertPopupWindow!.Show();
+        if (!_isAlertPopupDragMode) PositionAlertPopupWindow();
         UpdateAlertPopupClickThrough();
     }
 
@@ -744,11 +757,11 @@ public partial class MainWindow : Window
         {
             var (typeLabel, accent, accentBackground) = stormType switch
             {
-                StormType.Electrical => ("Electrical", "#4AA8FF", "#172D45"),
-                StormType.Gamma => ("Gamma", "#E69138", "#3A2B19"),
-                StormType.Exotic => ("Exotic", "#78C5A0", "#263D33"),
-                StormType.Plasma => ("Plasma", "#DE5B52", "#3A2024"),
-                _ => ("Unknown", "#9BA8B8", "#27313D")
+                StormType.Electrical => ("Electrical", "Overlay.Electrical", "Status.InfoSurface"),
+                StormType.Gamma => ("Gamma", "Overlay.Gamma", "Status.WarningSurface"),
+                StormType.Exotic => ("Exotic", "Overlay.Exotic", "Status.SuccessSurface"),
+                StormType.Plasma => ("Plasma", "Overlay.Plasma", "Status.ErrorSurface"),
+                _ => ("Unknown", "Status.Unknown", "Status.InfoSurface")
             };
 
             return new EnvironmentalAlertPopupCard
@@ -759,8 +772,8 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = "METALIMINAL STORM",
                 Headline = $"{typeLabel} storm center detected",
-                AccentHex = accent,
-                AccentBackgroundHex = accentBackground,
+                AccentRole = accent,
+                AccentBackgroundRole = accentBackground,
                 DetailOne = $"Coverage: {source.StormAffectedSystemCount ?? 0} systems affected",
                 DetailTwo = $"Strength: {source.StormStrongSystemCount ?? 0} strong | {source.StormWeakSystemCount ?? 0} weak",
                 DetailThree = "Center system",
@@ -771,7 +784,7 @@ public partial class MainWindow : Window
         if (source.EventType == AlertEventType.HubWormholeSpawn && source.HubWormholeConnection is { } wormhole)
         {
             var isThera = wormhole.HubType == WormholeHubType.Thera;
-            var accent = isThera ? "#44D19D" : "#FFB34D";
+            var accent = isThera ? "Status.Success" : "Status.Warning";
             var hubName = isThera ? "Thera" : "Turnur";
             var inSignature = string.IsNullOrWhiteSpace(wormhole.InSignature) ? "?" : wormhole.InSignature.Trim().ToUpperInvariant();
             var outSignature = string.IsNullOrWhiteSpace(wormhole.OutSignature) ? "?" : wormhole.OutSignature.Trim().ToUpperInvariant();
@@ -790,8 +803,8 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = $"{hubName.ToUpperInvariant()} WORMHOLE",
                 Headline = $"New connection to {hubName}",
-                AccentHex = accent,
-                AccentBackgroundHex = isThera ? "#183A2B" : "#3A2C19",
+                AccentRole = accent,
+                AccentBackgroundRole = isThera ? "Status.SuccessSurface" : "Status.WarningSurface",
                 DetailOne = $"Signatures: In {inSignature} | Out {outSignature}",
                 DetailTwo = $"Max ship size: {shipSize}",
                 DetailThree = expires,
@@ -803,11 +816,11 @@ public partial class MainWindow : Window
         {
             var accent = source.ThreatLevel switch
             {
-                ThreatLevel.Critical => "#E0245E",
-                ThreatLevel.High => "#F2622E",
-                ThreatLevel.Medium => "#E8C547",
-                ThreatLevel.Low => "#5FB88A",
-                _ => "#8A96A8"
+                ThreatLevel.Critical => "Threat.Critical",
+                ThreatLevel.High => "Threat.High",
+                ThreatLevel.Medium => "Threat.Medium",
+                ThreatLevel.Low => "Threat.Low",
+                _ => "Text.Muted"
             };
             var label = string.IsNullOrWhiteSpace(source.ThreatLabel) ? string.Empty : $" ({source.ThreatLabel})";
             return new EnvironmentalAlertPopupCard
@@ -818,8 +831,8 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = source.ThreatWatchlisted ? "★ WATCHLIST PILOT" : "HIGH THREAT PILOT",
                 Headline = $"{source.ThreatPilotName}{label}",
-                AccentHex = accent,
-                AccentBackgroundHex = "#2A1C24",
+                AccentRole = accent,
+                AccentBackgroundRole = "Status.ErrorSurface",
                 DetailOne = source.ThreatScore > 0 ? $"Threat {source.ThreatScore} · {source.ThreatLevel}" : "Threat score pending",
                 DetailTwo = source.Summary,
                 DetailThree = $"{systemName} · {regionName}",
@@ -839,8 +852,8 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = "SANSHA INCURSION",
                 Headline = $"{incursion.Type} — {state}",
-                AccentHex = "#A77BFF",
-                AccentBackgroundHex = "#31223F",
+                AccentRole = "Overlay.Incursion",
+                AccentBackgroundRole = "Status.CriticalSurface",
                 DetailOne = $"Staging system | Constellation: {constellationName}",
                 DetailTwo = $"Influence: {incursion.Influence:P0} | Systems: {incursion.InfestedSolarSystems.Count}",
                 DetailThree = incursion.HasBoss ? "Mothership present" : "Mothership not present",
@@ -975,6 +988,26 @@ public partial class MainWindow : Window
             _alertPopupWindow.MaxHeight = _alertPopupSettings.Height;
         }
 
+        PositionAlertPopupWindow();
+    }
+
+    private static IntelHistoryScreen PopupScreen(Avalonia.Platform.Screen screen) =>
+        new(screen.DisplayName, screen.WorkingArea, screen.Scaling, screen.IsPrimary);
+
+    private void PositionAlertPopupWindow()
+    {
+        if (_alertPopupWindow is not { } popup) return;
+
+        if (_alertPopupSettings.MonitorPlacement is { } saved)
+        {
+            var ownerScreen = Screens.ScreenFromWindow(this);
+            popup.PlaceAt(AlertPopupPlacement.Restore(saved, Screens.All.Select(PopupScreen).ToArray(),
+                new Size(_alertPopupSettings.Width, _alertPopupSettings.Height), Position,
+                ownerScreen is null ? null : PopupScreen(ownerScreen)));
+            return;
+        }
+
+        // Existing offsets were saved relative to the main window with this coordinate convention.
         var width = (int)Math.Max(0, _alertPopupSettings.Width);
         var height = (int)Math.Max(0, _alertPopupSettings.Height);
         var x = Position.X;
@@ -1000,8 +1033,14 @@ public partial class MainWindow : Window
                 break;
         }
 
-        _alertPopupWindow.Position = new PixelPoint(x, y);
-        UpdateAlertPopupClickThrough();
+        popup.PlaceAt(new PixelPoint(x, y));
+    }
+
+    private void RefreshRelativeAlertPopupPlacement()
+    {
+        if (!_isAlertPopupDragMode && _alertPopupSettings.MonitorPlacement is null &&
+            _alertPopupWindow is { IsVisible: true } && WindowState != WindowState.Minimized)
+            PositionAlertPopupWindow();
     }
 
     private void UpdateAlertPopupClickThrough()
@@ -1033,6 +1072,7 @@ public partial class MainWindow : Window
         EnsureAlertPopupWindow();
         ApplyAlertPopupWindowSettings();
         _alertPopupWindow!.Show();
+        PositionAlertPopupWindow();
         UpdateAlertPopupClickThrough();
         _alertPopupSettingsWindow?.SetPlacementModeState(true);
     }
@@ -1096,19 +1136,15 @@ public partial class MainWindow : Window
                 break;
         }
 
-        _alertPopupSettings = new AlertPopupSettings
+        var screen = Screens.All.FirstOrDefault(candidate => candidate.Bounds.Contains(popupPosition))
+                     ?? Screens.ScreenFromWindow(_alertPopupWindow);
+        _alertPopupSettings = _alertPopupSettings with
         {
-            Enabled = _alertPopupSettings.Enabled,
-            MaxCards = _alertPopupSettings.MaxCards,
-            AutoDismissSeconds = _alertPopupSettings.AutoDismissSeconds,
-            Opacity = _alertPopupSettings.Opacity,
-            Width = _alertPopupSettings.Width,
-            Height = _alertPopupSettings.Height,
-            Anchor = _alertPopupSettings.Anchor,
             OffsetX = offsetX,
-            OffsetY = offsetY
+            OffsetY = offsetY,
+            MonitorPlacement = screen is null ? null : AlertPopupPlacement.Capture(PopupScreen(screen), popupPosition)
         };
-        _alertPopupSettingsWindow?.UpdateOffsetsFromPlacement(offsetX, offsetY);
+        _alertPopupSettingsWindow?.UpdateOffsetsFromPlacement(_alertPopupSettings);
     }
 
     private void OnMainWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -2005,7 +2041,7 @@ public partial class MainWindow : Window
             Data = geometry,
             Width = 12,
             Height = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#C9D9EE"))
+            Foreground = ThemeResources.Brush("Text.Primary")
         };
     }
 
@@ -2305,6 +2341,7 @@ public partial class MainWindow : Window
         }
 
         await _boundVm.InitialLoadTask;
+        if (!_isAlertPopupDragMode) _alertPopupSettings = _boundVm.GetAlertPopupSettingsSnapshot();
         await _boundVm.RestoreSelectedViewModeAsync();
 
         var placement = await _boundVm.GetWindowPlacementAsync();
@@ -2326,6 +2363,8 @@ public partial class MainWindow : Window
                 _isApplyingWindowPlacement = false;
             }
         }
+
+        if (!_isAlertPopupDragMode) ApplyAlertPopupWindowSettings();
 
         await RestoreViewportForCurrentModeAsync(fallbackToFit: true);
 

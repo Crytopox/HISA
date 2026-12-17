@@ -215,7 +215,7 @@ public partial class ProbeFormationDesignerWindow : Window
         {
             Title = title, Width = 420, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Avalonia.Media.Brush.Parse("#141D2B"), Content = content
+            Background = ThemeResources.Brush("Surface.Primary"), Content = content
         };
         cancel.Click += (_, _) => dialog.Close();
         return dialog;
@@ -282,7 +282,7 @@ public partial class ProbeFormationDesignerWindow : Window
     {
         var panel = new StackPanel { Spacing = 12, Margin = new Thickness(18) }; panel.Children.Add(new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        var dialog = new Window { Title = title, Width = 570, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel, Background = Avalonia.Media.Brush.Parse("#141D2B") };
+        var dialog = new Window { Title = title, Width = 570, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel, Background = ThemeResources.Brush("Surface.Primary") };
         foreach (var label in buttons) { var button = new Button { Content = label, Margin = new Thickness(3), Padding = new Thickness(10,6) }; button.Click += (_, _) => dialog.Close(label); actions.Children.Add(button); }
         panel.Children.Add(actions); return await dialog.ShowDialog<string?>(this);
     }

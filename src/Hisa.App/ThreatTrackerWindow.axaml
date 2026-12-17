@@ -5,10 +5,10 @@
         x:DataType="vm:ThreatTrackerViewModel"
         Title="Threat Tracker" Width="340" Height="620" MinWidth="260" MinHeight="200"
         WindowDecorations="None" CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False" ShowInTaskbar="False"
-        Background="#101722">
+        Background="{DynamicResource Surface.Application}">
   <!-- Own chrome: the panel header drags the window, the thin edges resize it (same as Intel History). -->
   <Grid>
-    <Border BorderBrush="#304057" BorderThickness="1" CornerRadius="6">
+    <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6">
       <vm:ThreatTrackerPanel x:Name="Panel" IsFloating="True" />
     </Border>
     <Border x:Name="ResizeNorth" Tag="North" Background="Transparent" Height="5" VerticalAlignment="Top" Margin="12,0" Cursor="TopSide" />

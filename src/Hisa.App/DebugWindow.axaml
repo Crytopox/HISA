@@ -9,53 +9,53 @@
         x:Class="Hisa.App.DebugWindow"
         x:DataType="vm:DebugWindowViewModel"
         Title="HISA Debug Console"
-        Background="#000000">
+        Background="{DynamicResource Surface.Primary}">
   <Window.Resources>
     <converters:DebugLogLevelBrushConverter x:Key="DebugLogLevelBrushConverter" />
     <converters:DebugSourceTagBrushConverter x:Key="DebugSourceTagBrushConverter" />
   </Window.Resources>
   <Window.Styles>
     <Style Selector="dg|DataGrid#DebugLogGrid">
-      <Setter Property="Background" Value="#040404" />
-      <Setter Property="BorderBrush" Value="#1F2937" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Application}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#D1D5DB" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="RowHeight" Value="24" />
       <Setter Property="HeadersVisibility" Value="Column" />
       <Setter Property="GridLinesVisibility" Value="None" />
     </Style>
     <Style Selector="dg|DataGrid#DebugLogGrid dg|DataGridColumnHeader">
-      <Setter Property="Background" Value="#090909" />
-      <Setter Property="Foreground" Value="#6B7280" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Application}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Padding" Value="4,0" />
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="BorderBrush" Value="#141414" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="0,0,1,1" />
     </Style>
     <Style Selector="dg|DataGrid#DebugLogGrid dg|DataGridCell">
       <Setter Property="Padding" Value="2,0" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Background" Value="#090909" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Application}" />
     </Style>
     <Style Selector="dg|DataGrid#DebugLogGrid dg|DataGridRow:selected dg|DataGridCell">
-      <Setter Property="Background" Value="#0F172A" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
     </Style>
   </Window.Styles>
   <Grid Margin="12">
     <TabControl>
       <TabItem Header="Logs">
         <Grid RowDefinitions="Auto,*" RowSpacing="10">
-          <Border Background="#050505" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="10">
+          <Border Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="8" Padding="10">
             <Grid ColumnDefinitions="Auto,150,Auto,190,Auto,120,*,Auto,Auto,Auto" ColumnSpacing="10">
-              <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="Level" Foreground="#9CA3AF" />
+              <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="Level" Foreground="{DynamicResource Text.Muted}" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding LevelOptions}" SelectedItem="{Binding SelectedLevelOption}" />
-              <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Category" Foreground="#9CA3AF" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Category" Foreground="{DynamicResource Text.Muted}" />
               <ComboBox Grid.Column="3" ItemsSource="{Binding CategoryOptions}" SelectedItem="{Binding CategoryFilter}" />
-              <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Src" Foreground="#9CA3AF" />
+              <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Src" Foreground="{DynamicResource Text.Muted}" />
               <ComboBox Grid.Column="5" ItemsSource="{Binding SourceOptions}" SelectedItem="{Binding SourceFilter}" />
               <TextBox Grid.Column="6" PlaceholderText="Search logs..." Text="{Binding SearchText}" />
               <Button Grid.Column="7" Content="Export Logs" Click="OnExportLogsClicked" />
@@ -63,7 +63,7 @@
               <CheckBox Grid.Column="9" IsChecked="{Binding AutoScroll}" Content="Auto-scroll" VerticalAlignment="Center" />
             </Grid>
           </Border>
-          <Border Grid.Row="1" BorderBrush="#1F2937" BorderThickness="1" Background="#040404" CornerRadius="8" Padding="4">
+          <Border Grid.Row="1" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Background="{DynamicResource Surface.Application}" CornerRadius="8" Padding="4">
             <dg:DataGrid x:Name="DebugLogGrid"
                          ItemsSource="{Binding Entries}"
                          FontFamily="Consolas"
@@ -110,18 +110,18 @@
       </TabItem>
       <TabItem Header="ESI">
         <Grid RowDefinitions="Auto,*" RowSpacing="10">
-          <Border Background="#060A12" BorderBrush="#2A3A52" BorderThickness="1" CornerRadius="8" Padding="10">
+          <Border Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="8" Padding="10">
             <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
-              <TextBlock Text="ESI Rate Window (15m)" Foreground="#93A4BF" FontWeight="SemiBold" />
-              <TextBlock Grid.Row="1" Text="{Binding EsiTokenBar}" Foreground="#88D2FF" FontFamily="Consolas" FontSize="13" />
-              <TextBlock Grid.Row="2" Text="{Binding EsiTokenStats}" Foreground="#D1D9E6" FontFamily="Consolas" />
+              <TextBlock Text="ESI Rate Window (15m)" Foreground="{DynamicResource Text.Secondary}" FontWeight="SemiBold" />
+              <TextBlock Grid.Row="1" Text="{Binding EsiTokenBar}" Foreground="{DynamicResource Text.Primary}" FontFamily="Consolas" FontSize="13" />
+              <TextBlock Grid.Row="2" Text="{Binding EsiTokenStats}" Foreground="{DynamicResource Text.Secondary}" FontFamily="Consolas" />
               <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="14">
-                <TextBlock Text="{Binding EsiNextRefresh}" Foreground="#A5B4C8" FontFamily="Consolas" />
-                <TextBlock Text="{Binding EsiRateGroup}" Foreground="#8B9EB8" FontFamily="Consolas" />
+                <TextBlock Text="{Binding EsiNextRefresh}" Foreground="{DynamicResource Text.Secondary}" FontFamily="Consolas" />
+                <TextBlock Text="{Binding EsiRateGroup}" Foreground="{DynamicResource Text.Muted}" FontFamily="Consolas" />
               </StackPanel>
             </Grid>
           </Border>
-          <Border Grid.Row="1" BorderBrush="#1F2937" BorderThickness="1" Background="#040404" CornerRadius="8" Padding="4">
+          <Border Grid.Row="1" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Background="{DynamicResource Surface.Application}" CornerRadius="8" Padding="4">
             <dg:DataGrid x:Name="DebugEsiGrid"
                          ItemsSource="{Binding EsiEntries}"
                          FontFamily="Consolas"

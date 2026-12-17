@@ -25,7 +25,7 @@ public partial class PreferencesWindow : Window
         ["General"] = ("General", "How HISA behaves when windows close, and how the map window is laid out."),
         ["MapDisplay"] = ("Map display", "What systems and links look like on the map."),
         ["Overlays"] = ("Overlays", "Extra layers drawn on top of the map: wormholes, incursions, sov campaigns and Ansiblex links."),
-        ["Intel"] = ("Intel and kills", "Threat profiling of reported pilots and which zKillmails are shown."),
+        ["Intel"] = ("Intel and kills", "Threat profiling of reported pilots and which killmails are shown."),
         ["Alliance"] = ("Alliance", "Your alliance and the coalitions HISA knows, used for map sovereignty colors and friendly killmails."),
         ["Logs"] = ("Logs and mining", "Where HISA reads EVE logs from, and optional mining tracking."),
     };

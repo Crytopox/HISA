@@ -14,7 +14,7 @@
     </Style>
     <Style Selector="TextBlock.hint">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="#8FA4C0" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </Window.Styles>
@@ -31,25 +31,25 @@
       <Button Grid.Column="4" Classes="primary" Content="Add" MinHeight="24" Padding="12,2" Click="OnAddClicked" IsDefault="False" />
     </Grid>
 
-    <Border Grid.Row="2" Background="#0D1420" BorderBrush="#243247" BorderThickness="1" CornerRadius="4">
+    <Border Grid.Row="2" Background="{DynamicResource Surface.Input}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4">
       <Grid>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding Entries}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ThreatWatchlistEditorRow">
-                <Border BorderBrush="#1E2A3B" BorderThickness="0,0,0,1" Padding="8,5">
+                <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="8,5">
                   <Grid ColumnDefinitions="Auto,1.6*,1.2*,2*,Auto" ColumnSpacing="6">
                     <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding Mode}" MinWidth="92" FontSize="11" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                       <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
-                        <Run Text="{Binding KindText}" Foreground="#7FA3CA" FontSize="9" FontWeight="SemiBold" />
-                        <Run Text="{Binding Name}" Foreground="#E1EBF7" FontWeight="SemiBold" />
+                        <Run Text="{Binding KindText}" Foreground="{DynamicResource Text.Muted}" FontSize="9" FontWeight="SemiBold" />
+                        <Run Text="{Binding Name}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" />
                       </TextBlock>
-                      <TextBlock Text="{Binding IdText}" Foreground="#6F84A1" FontSize="9" />
+                      <TextBlock Text="{Binding IdText}" Foreground="{DynamicResource Text.Muted}" FontSize="9" />
                     </StackPanel>
                     <TextBox Grid.Column="2" PlaceholderText="Label" Text="{Binding Label}" />
                     <TextBox Grid.Column="3" PlaceholderText="Note" Text="{Binding Note}" />
-                    <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" MinHeight="24" Background="Transparent" BorderThickness="0" Foreground="#C98A8A"
+                    <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" MinHeight="24" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Status.Error}"
                             Click="OnRemoveClicked" ToolTip.Tip="Remove" />
                   </Grid>
                 </Border>

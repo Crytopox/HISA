@@ -1,0 +1,121 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:rendering="clr-namespace:Hisa.Rendering.Controls;assembly=Hisa.Rendering"
+        x:Class="Hisa.App.ThemesWindow" Title="HISA · Themes" Width="1040" Height="700"
+        MinWidth="760" MinHeight="500" WindowStartupLocation="CenterOwner"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico">
+  <Grid Margin="12" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock FontSize="16" FontWeight="SemiBold" Text="Themes" />
+        <TextBlock x:Name="Active" Classes="muted" VerticalAlignment="Center" />
+      </StackPanel>
+      <Button Grid.Column="1" x:Name="PreviewToggle" Content="Show preview" IsVisible="False" Click="TogglePreview" />
+    </Grid>
+    <Grid Grid.Row="1" x:Name="Workspace" ColumnDefinitions="180,*,*" ColumnSpacing="10">
+      <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="6">
+        <TextBlock Text="Library" Classes="heading" />
+        <ListBox x:Name="Library" Grid.Row="1" SelectionChanged="SelectTheme" />
+        <TextBlock Grid.Row="2" Classes="muted" Text="◆  Built-in · read only" />
+        <UniformGrid Grid.Row="3" Columns="2" Rows="2">
+          <Button Margin="2" HorizontalAlignment="Stretch" Content="New" Click="NewTheme" />
+          <Button Margin="2" HorizontalAlignment="Stretch" x:Name="DuplicateButton" Content="Duplicate" Click="Duplicate" />
+          <Button Margin="2" HorizontalAlignment="Stretch" Content="Import…" Click="Import" />
+          <Button Margin="2" HorizontalAlignment="Stretch" Content="Export…" Click="Export" />
+        </UniformGrid>
+        <Button Grid.Row="4" x:Name="DeleteButton" Classes="danger" Content="Delete theme…" Click="Delete" />
+      </Grid>
+      <Grid Grid.Column="1" x:Name="Editor" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox x:Name="ThemeName" MaxLength="64" PlaceholderText="Theme name" TextChanged="Rename" />
+          <ComboBox Grid.Column="1" x:Name="Base" SelectionChanged="ChangeBase" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox x:Name="Search" PlaceholderText="Search properties…" TextChanged="Filter" />
+          <ToggleButton Grid.Column="1" x:Name="Advanced" Content="Advanced" Click="Filter" />
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <ComboBox x:Name="Group" HorizontalAlignment="Stretch" SelectionChanged="Filter" />
+          <ComboBox Grid.Column="1" x:Name="FilterMode" SelectedIndex="0" SelectionChanged="Filter">
+            <ComboBoxItem Content="All" />
+            <ComboBoxItem Content="Modified" />
+            <ComboBoxItem Content="Warnings" />
+          </ComboBox>
+        </Grid>
+        <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Rows" Spacing="5" />
+        </ScrollViewer>
+        <WrapPanel Grid.Row="4">
+          <Button x:Name="ResetGroupButton" Content="Reset group" Click="ResetGroup" Margin="0,0,6,0" />
+          <Button x:Name="ResetButton" Content="Reset theme…" Click="ResetTheme" />
+        </WrapPanel>
+      </Grid>
+      <Grid Grid.Column="2" x:Name="PreviewColumn" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <TextBlock Classes="heading" Text="Live preview" />
+        <ThemeVariantScope Grid.Row="1" x:Name="Preview">
+          <ContentControl Classes="theme-preview" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <TabControl x:Name="PreviewTabs">
+              <TabItem Header="Controls">
+                <ScrollViewer>
+                  <StackPanel Margin="8" Spacing="10">
+                    <TextBlock Classes="heading" Text="Route planner" />
+                    <TextBox PlaceholderText="Search systems…" />
+                    <CheckBox Content="Show routes" IsChecked="True" />
+                    <WrapPanel>
+                      <Button Classes="primary" Content="Save route" Margin="0,0,6,4" />
+                      <Button Content="Cancel" Margin="0,0,6,4" />
+                      <Button Classes="danger" Content="Delete" />
+                    </WrapPanel>
+                    <ProgressBar Value="62" />
+                    <ListBox SelectedIndex="1">
+                      <ListBoxItem Content="01   J-2KQ" />
+                      <ListBoxItem Content="02   M-OEE8" />
+                      <ListBoxItem Content="03   L-K3V" />
+                    </ListBox>
+                    <Button IsEnabled="False" Content="Unavailable" />
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem Header="Map">
+                <rendering:MapControl x:Name="Sample" Appearance="{DynamicResource Map.Appearance}"
+                   ViewMode="Region" ShowIndicatorSecurityStatus="True" NodeColorMode="Security"
+                   EnableLinkAnimations="False" EnableIntelRingAnimations="False" />
+              </TabItem>
+              <TabItem Header="Jabber">
+                <StackPanel Background="{DynamicResource Jabber.Window}" Spacing="10" Margin="8">
+                  <TextBlock Text="Fleet · 12 online" Foreground="{DynamicResource Jabber.Online}" />
+                  <TextBlock Classes="muted" Text="12:04   Scout" />
+                  <TextBlock Text="Gate is clear." FontFamily="{DynamicResource Jabber.Family}" FontSize="{DynamicResource Jabber.Size}" />
+                  <Border Padding="8" Background="{DynamicResource Status.InfoSurface}" BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Jabber.Mention}">
+                    <TextBlock Text="@Pilot  Check the route." TextWrapping="Wrap" FontFamily="{DynamicResource Jabber.Family}" FontSize="{DynamicResource Jabber.Size}" />
+                  </Border>
+                  <TextBlock Text="Fleet ping · 12:06" Foreground="{DynamicResource Jabber.Fleet}" />
+                  <TextBlock Text="Open route" TextDecorations="Underline" Foreground="{DynamicResource Text.Link}" />
+                </StackPanel>
+              </TabItem>
+              <TabItem Header="Alerts">
+                <StackPanel Margin="8" Spacing="8">
+                  <Border Classes="card" Background="{DynamicResource Alert.Card}">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="M-OEE8   ·   2 jumps" FontWeight="SemiBold" />
+                      <TextBlock Text="⚠  3 hostiles" Foreground="{DynamicResource Status.Warning}" />
+                      <TextBlock Text="Critical threat   ·   89" Foreground="{DynamicResource Status.Critical}" />
+                    </StackPanel>
+                  </Border>
+                  <TextBlock Text="✓  Connection restored" Foreground="{DynamicResource Status.Success}" />
+                  <TextBlock Text="!   Update failed" Foreground="{DynamicResource Status.Error}" />
+                </StackPanel>
+              </TabItem>
+            </TabControl>
+          </ContentControl>
+        </ThemeVariantScope>
+        <TextBlock Grid.Row="2" x:Name="Contrast" Classes="muted" TextWrapping="Wrap" MaxHeight="88" />
+      </Grid>
+    </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+      <TextBlock x:Name="Notice" TextWrapping="Wrap" VerticalAlignment="Center" MaxHeight="46" />
+      <Button Grid.Column="1" x:Name="DiscardButton" Content="Discard" Click="Discard" />
+      <Button Grid.Column="2" x:Name="SaveButton" Content="Save" Click="Save" />
+      <Button Grid.Column="3" x:Name="ApplyButton" Content="Apply" Classes="primary" Click="ApplyTheme" />
+    </Grid>
+  </Grid>
+</Window>

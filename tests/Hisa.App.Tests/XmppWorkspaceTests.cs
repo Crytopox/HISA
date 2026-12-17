@@ -95,7 +95,7 @@ public sealed class XmppWorkspaceTests
                 Assert.All(values, value => Assert.Equal(FontWeight.Bold, Assert.Single(value.Inlines!.OfType<Run>()).FontWeight));
                 var commsLink = Assert.Single(values, value => value.BodyText == "Op 3");
                 var commsRun = Assert.Single(commsLink.Inlines!.OfType<Run>());
-                Assert.Equal(Color.Parse("#E0C06A"), ((ISolidColorBrush)commsRun.Foreground!).Color);
+                Assert.Equal(Color.Parse(ThemeResources.Current["Jabber.Highlight"]), ((ISolidColorBrush)commsRun.Foreground!).Color);
                 Assert.DoesNotContain(commsRun.TextDecorations ?? [], decoration => decoration.Location == TextDecorationLocation.Underline);
                 var doctrine = Assert.Single(values, value => value.BodyText == "Sample Interceptors");
                 Assert.All(hurfText.Inlines!.OfType<Run>(), run =>
@@ -113,7 +113,7 @@ public sealed class XmppWorkspaceTests
                 var details = fleetCard.GetVisualDescendants().OfType<TextBlock>().Where(text =>
                     text.Text is "Fleet Commander" or "Formup" or "Comms" or "Doctrine").ToArray();
                 Assert.Equal(4, details.Length);
-                Assert.All(details, label => Assert.Equal(Color.Parse("#E0C06A"), ((ISolidColorBrush)label.Foreground!).Color));
+                Assert.All(details, label => Assert.Equal(Color.Parse(ThemeResources.Current["Jabber.Highlight"]), ((ISolidColorBrush)label.Foreground!).Color));
                 foreach (var width in new[] { 290, 650 })
                 {
                     var size = new Size(width, 1500);
@@ -153,7 +153,7 @@ public sealed class XmppWorkspaceTests
         static void AssertLink(XmppLinkText text, string url)
         {
             var run = Assert.Single(text.Inlines!.OfType<Run>(), run => run.Text == url);
-            Assert.Equal(Color.Parse("#E0C06A"), ((ISolidColorBrush)run.Foreground!).Color);
+            Assert.Equal(Color.Parse(ThemeResources.Current["Jabber.Highlight"]), ((ISolidColorBrush)run.Foreground!).Color);
             Assert.Contains(run.TextDecorations!, decoration => decoration.Location == TextDecorationLocation.Underline);
         }
     }

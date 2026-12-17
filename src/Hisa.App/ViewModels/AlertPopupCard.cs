@@ -16,8 +16,8 @@ public sealed class AlertPopupCard
     public string MiningSiteUpgradeLabel { get; init; } = string.Empty;
     public Bitmap? MiningSiteIcon { get; init; }
     public bool MiningSiteWasOverdue { get; init; }
-    public string MiningSiteAccentHex => MiningSiteWasOverdue ? "#F2C94C" : "#51D88A";
-    public string MiningSiteAccentBackgroundHex => MiningSiteWasOverdue ? "#3A3218" : "#183A2B";
+    public string MiningSiteAccentRole => MiningSiteWasOverdue ? "Status.Warning" : "Status.Success";
+    public string MiningSiteAccentBackgroundRole => MiningSiteWasOverdue ? "Status.WarningSurface" : "Status.SuccessSurface";
     public string MiningSiteLabel => MiningSiteWasOverdue ? "MINING SITE OVERDUE" : "MINING SITE READY";
     public bool HasIntelCard => IntelCard is not null;
     public bool HasZkillmailCard => ZkillmailCard is not null;
@@ -45,8 +45,8 @@ public sealed class EnvironmentalAlertPopupCard
     public required string RegionName { get; init; }
     public required string CategoryLabel { get; init; }
     public required string Headline { get; init; }
-    public required string AccentHex { get; init; }
-    public required string AccentBackgroundHex { get; init; }
+    public required string AccentRole { get; init; }
+    public required string AccentBackgroundRole { get; init; }
     public required string DetailOne { get; init; }
     public required string DetailTwo { get; init; }
     public required string DetailThree { get; init; }

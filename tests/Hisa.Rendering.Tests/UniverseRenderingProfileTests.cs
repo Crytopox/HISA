@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Hisa.Core.Models;
+using Hisa.Core.Theming;
 using Hisa.Rendering.Controls;
 
 namespace Hisa.Rendering.Tests;
@@ -22,12 +23,15 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
         }
 
         var graph = CreateFullSizeGraph();
+        var theme = Environment.GetEnvironmentVariable("HISA_PROFILE_THEME") ?? ThemeCatalog.Dark;
+        var appearance = new MapControl.MapRenderTheme(ThemeCatalog.Resolve(ThemeCatalog.BuiltIn(theme)));
         foreach (var scaling in new[] { 1.0, 2.0 })
         foreach (var zoom in new[] { 1.0, 12.0 })
         foreach (var background in new[] { MapNodeColorMode.None, MapNodeColorMode.Security })
         {
             var map = new MapControl
             {
+                Appearance = appearance,
                 Graph = graph,
                 ViewMode = MapViewMode.Universe,
                 NodeBackgroundColorMode = background,
@@ -136,7 +140,7 @@ public sealed class UniverseRenderingProfileTests(ITestOutputHelper output)
             }
             var animatedFrames = watch.ElapsedMilliseconds;
             output.WriteLine(
-                $"scale={scaling} zoom={zoom} background={background}: first={firstFrame}ms, " +
+                $"theme={theme} scale={scaling} zoom={zoom} background={background}: first={firstFrame}ms, " +
                 $"tiles={builtTiles}/{tileBuild}ms/{cachedMiB:0.0}MiB, pan60={longPan}ms/p95={panP95}ms, " +
                 $"zoom in {zoomIn}, zoom out {zoomOut}, overlay30={animatedFrames}ms, " +
                 $"pan fallback draws={panFallbacks}, idle tile builds={map.UniverseTileBuildCount - buildsBeforeIdle}, " +

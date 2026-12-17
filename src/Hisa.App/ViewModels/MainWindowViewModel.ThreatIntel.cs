@@ -382,12 +382,11 @@ public sealed partial class MainWindowViewModel
     {
         if (!_threatIntelEnabled || !_intelThreatByNodeId.TryGetValue(card.SolarSystemId, out var threat))
         {
-            card.SetThreatHeader(string.Empty, string.Empty, null);
+            card.SetThreatAccent(null);
             return;
         }
 
-        card.SetThreatHeader(threat.Score.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            DescribeSystemThreat(threat, DateTime.UtcNow), ThreatChipBrush(threat.Level));
+        card.SetThreatAccent(ThreatChipBrush(threat.Level));
     }
 
     /// <summary>"Hot dropper · gang ~8 · camping 35m" — no names, the hostile rows below already show them.</summary>
@@ -465,10 +464,10 @@ public sealed partial class MainWindowViewModel
 
     private static readonly Dictionary<ThreatLevel, Avalonia.Media.IBrush> ThreatChipBrushes = new()
     {
-        [ThreatLevel.Critical] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#E0245E")),
-        [ThreatLevel.High] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#F2622E")),
-        [ThreatLevel.Medium] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#E8C547")),
-        [ThreatLevel.Low] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#5FB88A"))
+        [ThreatLevel.Critical] = ThemeResources.Brush("Threat.Critical"),
+        [ThreatLevel.High] = ThemeResources.Brush("Threat.High"),
+        [ThreatLevel.Medium] = ThemeResources.Brush("Threat.Medium"),
+        [ThreatLevel.Low] = ThemeResources.Brush("Threat.Low")
     };
 
     private static Avalonia.Media.IBrush? ThreatChipBrush(ThreatLevel level) => ThreatChipBrushes.GetValueOrDefault(level);

@@ -8,15 +8,15 @@
       <Setter Property="Padding" Value="8,3" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="#E8EEF7" />
-      <Setter Property="Background" Value="#1E3A52" />
-      <Setter Property="BorderBrush" Value="#5EB8E8" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Selected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent.Primary}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="3" />
     </Style>
     <Style Selector="Button.feed-action:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2A4F6E" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
     </Style>
   </UserControl.Styles>
   <Border Background="{Binding CardBackground}" CornerRadius="5" Padding="0"
@@ -29,7 +29,7 @@
           <StackPanel Spacing="2">
             <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
               <TextBlock Text="{Binding Title}" FontWeight="Bold"
-                         FontSize="{Binding TitleSize}" Foreground="#E8EEF7"
+                         FontSize="{Binding TitleSize}" Foreground="{DynamicResource Text.Primary}"
                          TextWrapping="Wrap" VerticalAlignment="Center" />
               <Border Grid.Column="1" CornerRadius="3" Padding="6,2" Margin="6,0,0,0"
                       Background="{Binding PapChipBackground}"
@@ -38,28 +38,28 @@
                            Foreground="{Binding PapChipForeground}" />
               </Border>
             </Grid>
-            <local:XmppLinkText BodyText="{Binding Subtitle}" FontSize="11" Foreground="#9AA8BC"
+            <local:XmppLinkText BodyText="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource Text.Muted}"
                                 IsVisible="{Binding HasSubtitle}" TextWrapping="Wrap"
                                 LinkActivated="OnLinkActivated" />
           </StackPanel>
           <TextBlock Grid.Column="1" Text="{Binding Time}" FontSize="11" FontWeight="SemiBold"
-                     Foreground="#9BABC2" Margin="8,1,0,0" IsVisible="{Binding HasTime}" />
+                     Foreground="{DynamicResource Text.Muted}" Margin="8,1,0,0" IsVisible="{Binding HasTime}" />
         </Grid>
         <local:XmppLinkText BodyText="{Binding Body}" FontSize="{Binding BodySize}" FontWeight="Normal"
-                            Foreground="#E8EEF7" TextWrapping="Wrap" LineHeight="18"
+                            Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" LineHeight="18"
                             IsVisible="{Binding HasBody}" LinkActivated="OnLinkActivated" />
         <ItemsControl ItemsSource="{Binding Lineup}" IsVisible="{Binding HasLineup}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="local:XmppFeedCommanderVm">
               <StackPanel>
-                <Border Classes="fleet-divider" Height="1" Background="#40E0A05A" Margin="0,7"
+                <Border Classes="fleet-divider" Height="1" Opacity="0.25" Background="{DynamicResource Jabber.Fleet}" Margin="0,7"
                         IsVisible="{Binding HasDivider}" />
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                   <Border Width="40" Height="40" CornerRadius="20" ClipToBounds="True"
-                          Background="#152033" BorderBrush="#E0A05A" BorderThickness="1">
+                          Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Jabber.Fleet}" BorderThickness="1">
                     <Panel>
                       <TextBlock Text="FC" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                 FontSize="11" FontWeight="Bold" Foreground="#9AA8BC"
+                                 FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Text.Muted}"
                                  IsVisible="{Binding ShowPortraitPlaceholder}" />
                       <Image Source="{Binding Portrait}" Width="40" Height="40"
                              Stretch="UniformToFill" IsVisible="{Binding ShowPortrait}" />
@@ -67,16 +67,16 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                     <TextBlock Text="Fleet Commander" FontSize="10" FontWeight="SemiBold"
-                               Foreground="#E0C06A" />
+                               Foreground="{DynamicResource Jabber.Highlight}" />
                     <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold"
-                               Foreground="#E8EEF7" TextWrapping="Wrap" />
+                               Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,2,0,0"
                           IsVisible="{Binding HasCommsLabel}">
-                      <TextBlock Text="Comms" FontSize="11" FontWeight="SemiBold" Foreground="#E0C06A"
+                      <TextBlock Text="Comms" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}"
                                  VerticalAlignment="Center" />
                       <local:XmppLinkText Grid.Column="1" BodyText="{Binding CommsLabel}"
                                           Document="{Binding CommsDocument}" FontSize="12" FontWeight="Bold"
-                                          UnderlineLinks="False" Foreground="#E8EEF7"
+                                          UnderlineLinks="False" Foreground="{DynamicResource Text.Primary}"
                                           TextWrapping="Wrap" LinkActivated="OnLinkActivated" />
                     </Grid>
                   </StackPanel>
@@ -88,10 +88,10 @@
         <StackPanel Spacing="4" IsVisible="{Binding IsFleet}">
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasFc}">
             <Border Width="40" Height="40" CornerRadius="20" ClipToBounds="True"
-                    Background="#152033" BorderBrush="#E0A05A" BorderThickness="1">
+                    Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Jabber.Fleet}" BorderThickness="1">
               <Panel>
                 <TextBlock Text="FC" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           FontSize="11" FontWeight="Bold" Foreground="#9AA8BC"
+                           FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Text.Muted}"
                            IsVisible="{Binding Commander.ShowPortraitPlaceholder}" />
                 <Image Source="{Binding Commander.Portrait}" Width="40" Height="40"
                        Stretch="UniformToFill" IsVisible="{Binding Commander.ShowPortrait}" />
@@ -99,53 +99,53 @@
             </Border>
             <StackPanel VerticalAlignment="Center" Spacing="1">
               <TextBlock Text="Fleet Commander" FontSize="10" FontWeight="SemiBold"
-                         Foreground="#E0C06A" />
+                         Foreground="{DynamicResource Jabber.Highlight}" />
               <TextBlock Text="{Binding FcName}" FontSize="14" FontWeight="Bold"
-                         Foreground="#E8EEF7" />
+                         Foreground="{DynamicResource Text.Primary}" />
             </StackPanel>
           </StackPanel>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasFormup}">
-            <TextBlock Text="Formup" FontSize="11" FontWeight="SemiBold" Foreground="#E0C06A" />
+            <TextBlock Text="Formup" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}" />
             <local:XmppLinkText Grid.Column="1" BodyText="{Binding Formup}" FontSize="13" FontWeight="Bold"
-                                Foreground="#E8EEF7" TextWrapping="Wrap" LinkActivated="OnLinkActivated" />
+                                Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" LinkActivated="OnLinkActivated" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowCommsField}">
-            <TextBlock Text="Comms" FontSize="11" FontWeight="SemiBold" Foreground="#E0C06A" />
+            <TextBlock Text="Comms" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}" />
             <local:XmppLinkText Grid.Column="1" BodyText="{Binding CommsLabel}"
                                 Document="{Binding CommsDocument}" FontSize="13" FontWeight="Bold"
-                                UnderlineLinks="False" Foreground="#E8EEF7"
+                                UnderlineLinks="False" Foreground="{DynamicResource Text.Primary}"
                                 TextWrapping="Wrap" LinkActivated="OnLinkActivated" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
                 ColumnSpacing="8" IsVisible="{Binding HasDoctrine}">
-            <TextBlock Text="Doctrine" FontSize="11" FontWeight="SemiBold" Foreground="#E0C06A" />
+            <TextBlock Text="Doctrine" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}" />
             <local:XmppLinkText Grid.Column="1" BodyText="{Binding Doctrine}" FontSize="13" FontWeight="Bold"
-                                Foreground="#E8EEF7" TextWrapping="Wrap" LinkActivated="OnLinkActivated" />
+                                Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" LinkActivated="OnLinkActivated" />
             <local:XmppLinkText Grid.Row="1" Grid.Column="1" BodyText="{Binding Notes}"
-                                FontSize="13" FontWeight="Normal" Foreground="#E8EEF7"
+                                FontSize="13" FontWeight="Normal" Foreground="{DynamicResource Text.Primary}"
                                 TextWrapping="Wrap" IsVisible="{Binding HasNotes}" LinkActivated="OnLinkActivated" />
           </Grid>
         </StackPanel>
         <StackPanel Spacing="4" IsVisible="{Binding IsDelveHelp}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasDelvePilot}">
-            <TextBlock Text="Pilot" FontSize="11" FontWeight="SemiBold" Foreground="#E08080" />
+            <TextBlock Text="Pilot" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Status.Error}" />
             <TextBlock Grid.Column="1" Text="{Binding DelvePilot}" FontSize="13" FontWeight="Bold"
-                       Foreground="#E8EEF7" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasDelveSystem}">
-            <TextBlock Text="System" FontSize="11" FontWeight="SemiBold" Foreground="#E08080" />
+            <TextBlock Text="System" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Status.Error}" />
             <TextBlock Grid.Column="1" Text="{Binding DelveSystem}" FontSize="13" FontWeight="Bold"
-                       Foreground="#E8EEF7" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasDelveLocation}">
-            <TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Foreground="#E08080" />
+            <TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Status.Error}" />
             <TextBlock Grid.Column="1" Text="{Binding DelveLocation}" FontSize="13" FontWeight="Bold"
-                       Foreground="#E8EEF7" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasDelveCyno}">
-            <TextBlock Text="Cyno" FontSize="11" FontWeight="SemiBold" Foreground="#E08080" />
+            <TextBlock Text="Cyno" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Status.Error}" />
             <TextBlock Grid.Column="1" Text="{Binding DelveCyno}" FontSize="13" FontWeight="Bold"
-                       Foreground="#E8EEF7" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" />
           </Grid>
         </StackPanel>
         <StackPanel x:Name="FeedActionsPanel" Orientation="Horizontal" Spacing="6">
@@ -159,7 +159,7 @@
                   Click="OnShowOnMap" IsVisible="{Binding HasMapSystem}" />
         </StackPanel>
       </StackPanel>
-      <Border Grid.ColumnSpan="2" Height="2" Background="#D96464"
+      <Border Grid.ColumnSpan="2" Height="2" Background="{DynamicResource Status.Error}"
               VerticalAlignment="Top" IsHitTestVisible="False"
               IsVisible="{Binding IsUnreadStart}" />
     </Grid>

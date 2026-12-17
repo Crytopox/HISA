@@ -107,7 +107,7 @@ public sealed partial class XmppClientService : BackgroundService
         {
             await _history.InitializeAsync(stoppingToken);
             _saved = await _settings.GetAsync<SavedSettings>(SettingsKey, stoppingToken) ?? _saved;
-            _displayPreferences = await _settings.GetAsync<XmppDisplayPreferences>(DisplayPreferencesKey, stoppingToken) ?? new();
+            _displayPreferences = await _settings.GetAsync<XmppDisplayPreferences>(DisplayPreferencesKey, stoppingToken) ?? new(FollowTheme: true);
             ApplyHistoryRetention(_displayPreferences);
             await _history.PruneAsync(stoppingToken);
             _alertSoundPreferences = await _settings.GetAsync<XmppAlertSoundPreferences>(AlertSoundPreferencesKey, stoppingToken) ?? new();
@@ -561,7 +561,7 @@ public sealed partial class XmppClientService : BackgroundService
         await _gate.WaitAsync();
         try
         {
-            var display = new XmppDisplayPreferences();
+            var display = new XmppDisplayPreferences(FollowTheme: true);
             var sounds = new XmppAlertSoundPreferences();
             Volatile.Write(ref _displayPreferences, display);
             Volatile.Write(ref _alertSoundPreferences, sounds);

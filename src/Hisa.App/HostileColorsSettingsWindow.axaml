@@ -21,6 +21,7 @@
 
       <Border Grid.Row="1" Classes="card">
         <StackPanel Spacing="10">
+          <CheckBox x:Name="FollowThemeBox" Content="Follow theme colors" />
           <Grid ColumnDefinitions="*,120,150" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
             <TextBlock Classes="caption" Text="BAND" />
             <TextBlock Grid.Column="1" Classes="caption" Text="MAXIMUM COUNT" />
@@ -28,19 +29,27 @@
 
             <TextBlock Grid.Row="1" Classes="value" Text="Low" VerticalAlignment="Center" />
             <TextBox Grid.Row="1" Grid.Column="1" x:Name="LowMaximumTextBox" PlaceholderText="5" />
-            <colorPicker:ColorPicker Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding LowPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="1" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.Low}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding LowPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
             <TextBlock Grid.Row="2" Classes="value" Text="Medium" VerticalAlignment="Center" />
             <TextBox Grid.Row="2" Grid.Column="1" x:Name="MediumMaximumTextBox" PlaceholderText="15" />
-            <colorPicker:ColorPicker Grid.Row="2" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding MediumPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="2" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.Medium}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="2" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding MediumPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
             <TextBlock Grid.Row="3" Classes="value" Text="High" VerticalAlignment="Center" />
             <TextBox Grid.Row="3" Grid.Column="1" x:Name="HighMaximumTextBox" PlaceholderText="25" />
-            <colorPicker:ColorPicker Grid.Row="3" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding HighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="3" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.High}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="3" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding HighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
             <TextBlock Grid.Row="4" Classes="value" Text="Above high" VerticalAlignment="Center" />
             <TextBlock Grid.Row="4" Grid.Column="1" Classes="label" Text="No maximum" VerticalAlignment="Center" Margin="8,0,0,0" />
-            <colorPicker:ColorPicker Grid.Row="4" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding AboveHighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="4" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.Extreme}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="4" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding AboveHighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
           </Grid>
           <Border Classes="divider" />
           <TextBlock Classes="hint" Text="Colors blend smoothly between thresholds. Above high keeps blending toward its final color as the hostile count rises." />

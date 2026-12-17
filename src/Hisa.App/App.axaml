@@ -1,11 +1,16 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Hisa.App.App"
+             xmlns:converters="clr-namespace:Hisa.App.Converters"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <converters:IndicatorBrushConverter x:Key="IndicatorBrush" />
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
     <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+    <StyleInclude Source="avares://HISA/Styles/Components.axaml" />
     <StyleInclude Source="avares://HISA/Styles/SettingsTheme.axaml" />
     <StyleInclude Source="avares://HISA/Styles/ScrollBars.axaml" />
   </Application.Styles>

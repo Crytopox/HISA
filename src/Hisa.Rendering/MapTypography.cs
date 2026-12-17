@@ -21,7 +21,7 @@ internal static class MapTypography
 
     // Security and threat palettes also color large map shapes. Their darkest values
     // need a lighter text variant on the map's dark surfaces at these small sizes.
-    internal static Color ReadableColor(Color color)
+    internal static Color ReadableColor(Color color, Color? surface = null)
     {
         static double Channel(byte value)
         {
@@ -29,22 +29,24 @@ internal static class MapTypography
             return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
         }
         static double Luminance(Color value) => 0.2126 * Channel(value.R) + 0.7152 * Channel(value.G) + 0.0722 * Channel(value.B);
-        var background = Color.Parse("#101722");
+        var background = Luminance(surface ?? Color.Parse("#101722")) + 0.05;
+        var endpoint = background > 0.229 ? 0 : 255;
         var candidate = color;
-        for (var step = 1; step <= 20 && (Luminance(candidate) + 0.05) / (Luminance(background) + 0.05) < 4.5; step++)
+        for (var step = 1; step <= 20; step++)
         {
-            var amount = step / 20.0;
-            candidate = Color.FromRgb((byte)(color.R + (255 - color.R) * amount),
-                (byte)(color.G + (255 - color.G) * amount), (byte)(color.B + (255 - color.B) * amount));
+            var luminance = Luminance(candidate) + 0.05;
+            if (Math.Max(luminance, background) / Math.Min(luminance, background) >= 4.5) break;
+            byte Adjust(byte c) => (byte)(c + (endpoint - c) * step / 20.0);
+            candidate = Color.FromRgb(Adjust(color.R), Adjust(color.G), Adjust(color.B));
         }
         return candidate;
     }
 
     internal static FormattedText Create(string text, double size, IBrush? brush,
-        FontWeight weight = FontWeight.Normal, double maxWidth = double.PositiveInfinity, int maxLines = int.MaxValue)
+        FontWeight weight = FontWeight.Normal, double maxWidth = double.PositiveInfinity, int maxLines = int.MaxValue, FontFamily? family = null)
     {
         var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(Family, FontStyle.Normal, weight == default ? FontWeight.Normal : weight), size, brush);
+            new Typeface(family ?? Family, FontStyle.Normal, weight == default ? FontWeight.Normal : weight), size, brush);
         formatted.SetFontFeatures(Features);
         if (double.IsFinite(maxWidth))
         {

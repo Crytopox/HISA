@@ -57,7 +57,7 @@
                     </StackPanel>
                   </Grid>
                   <Border Classes="card-inset">
-                    <TextBlock x:Name="ScopeHelpTextBlock" Classes="hint" Foreground="#B6CAE5" />
+                    <TextBlock x:Name="ScopeHelpTextBlock" Classes="hint" Foreground="{DynamicResource Text.Secondary}" />
                   </Border>
                 </StackPanel>
               </Border>

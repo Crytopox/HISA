@@ -3,21 +3,15 @@
         x:Class="Hisa.App.XmppMessageFilterWindow"
         Title="Message filter"
         Width="440" Height="420" MinWidth="380" MinHeight="360"
-        Background="#0E1520" FontFamily="Inter"
+        Background="{DynamicResource Jabber.Window}" FontFamily="{DynamicResource Typography.Family}"
         WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
-    <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
-    <SolidColorBrush x:Key="PanelBg">#101823</SolidColorBrush>
-    <SolidColorBrush x:Key="TextPrimary">#E8EEF7</SolidColorBrush>
-    <SolidColorBrush x:Key="TextSecondary">#9AA8BC</SolidColorBrush>
-    <SolidColorBrush x:Key="Border">#304057</SolidColorBrush>
-    <SolidColorBrush x:Key="Feedback">#E4BD7E</SolidColorBrush>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="Button.compact">
       <Setter Property="Padding" Value="8,3" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
     <Style Selector="Button.window">
       <Setter Property="Padding" Value="8,0" />
@@ -25,55 +19,55 @@
       <Setter Property="MinHeight" Value="22" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#B9CCE3" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.window:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#1C2A3C" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="Button.window.close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#B33A3A" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
     <Style Selector="TextBlock.hint">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBox">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
       <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
     <Style Selector="ComboBox">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
   </Window.Styles>
 
-  <Border Background="{StaticResource WinBg}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="0"
+  <Border Background="{DynamicResource Jabber.Window}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="0"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4">
       <Grid ColumnDefinitions="*,Auto" Background="Transparent" Cursor="SizeAll"
             PointerPressed="OnTitleBarPressed" Margin="4,2,2,6">
         <TextBlock x:Name="TitleText" Text="Message filter" FontSize="13" FontWeight="SemiBold"
-                   Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"
+                   Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" Margin="6,0,0,0"
                    IsHitTestVisible="False" />
         <Button Grid.Column="1" Classes="window close" Content="×" Click="OnCancel" FontSize="15"
                 Cursor="Arrow" ToolTip.Tip="Close" />
       </Grid>
 
-      <Border Grid.Row="1" Background="{StaticResource PanelBg}" CornerRadius="4" Padding="12" Margin="2,0">
+      <Border Grid.Row="1" Background="{DynamicResource Jabber.Panel}" CornerRadius="4" Padding="12" Margin="2,0">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <Border Padding="0,0,14,0">
             <StackPanel Spacing="8">
@@ -93,7 +87,7 @@
                          Text="Hide removes matching rows from the chat view. Collapse groups consecutive runs into one expandable row. Local history is kept either way." />
               <CheckBox x:Name="EnabledBox" Content="Enable this filter" />
 
-              <TextBlock x:Name="StatusText" Classes="hint" Foreground="{StaticResource Feedback}"
+              <TextBlock x:Name="StatusText" Classes="hint" Foreground="{DynamicResource Status.Warning}"
                          Margin="0,4,0,0" TextWrapping="Wrap" />
             </StackPanel>
           </Border>

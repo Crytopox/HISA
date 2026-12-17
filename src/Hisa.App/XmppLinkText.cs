@@ -57,7 +57,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
     public static readonly RoutedEvent<RoutedEventArgs> ActionActivatedEvent =
         RoutedEvent.Register<XmppLinkText, RoutedEventArgs>(nameof(ActionActivated), RoutingStrategies.Bubble);
 
-    private static readonly IBrush LinkBrush = Brush.Parse("#E0C06A");
+    private static readonly IBrush LinkBrush = ThemeResources.Brush("Jabber.Highlight");
 
     private static readonly Cursor LinkCursor = new(StandardCursorType.Hand);
     private static readonly Cursor TextCursor = new(StandardCursorType.Ibeam);
@@ -91,8 +91,8 @@ public sealed partial class XmppLinkText : SelectableTextBlock
 
     public XmppLinkText()
     {
-        SelectionBrush = Brush.Parse("#335E86");
-        SelectionForegroundBrush = Brushes.White;
+        SelectionBrush = ThemeResources.Brush("Surface.Selected");
+        SelectionForegroundBrush = ThemeResources.Brush("Text.Selected");
     }
 
     public string? TimeText
@@ -440,11 +440,11 @@ public sealed partial class XmppLinkText : SelectableTextBlock
 
     private Point TextPoint(Point point) => new(point.X - Padding.Left, point.Y - Padding.Top);
 
-    private static readonly IBrush DividerBrush = Brush.Parse("#29384B");
-    private static readonly IBrush UnreadDividerBrush = Brush.Parse("#D96464");
-    private static readonly IBrush DateRuleBrush = Brush.Parse("#8A8478");
-    private static readonly IBrush DateTextBrush = Brush.Parse("#D6D0C4");
-    private static readonly IBrush DateGapBrush = Brush.Parse("#101823");
+    private static readonly IBrush DividerBrush = ThemeResources.Brush("Border.Default");
+    private static readonly IBrush UnreadDividerBrush = ThemeResources.Brush("Status.Error");
+    private static readonly IBrush DateRuleBrush = ThemeResources.Brush("Text.Muted");
+    private static readonly IBrush DateTextBrush = ThemeResources.Brush("Text.Secondary");
+    private static readonly IBrush DateGapBrush = ThemeResources.Brush("Jabber.Panel");
     private static readonly Pen DateRulePen = new(DateRuleBrush, 1);
 
     protected override TextLayout CreateTextLayout(string? text)

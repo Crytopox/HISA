@@ -5,52 +5,52 @@
              x:DataType="cards:MiningStatsCard">
   <UserControl.Styles>
     <Style Selector="TextBlock.metric-label">
-      <Setter Property="Foreground" Value="#A4B7CE" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="TextBlock.metric-value">
-      <Setter Property="Foreground" Value="#F3F7FF" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.metric-value.yield">
-      <Setter Property="Foreground" Value="#CFF5C6" />
+      <Setter Property="Foreground" Value="{DynamicResource Status.Success}" />
     </Style>
     <Style Selector="TextBlock.metric-value.waste">
-      <Setter Property="Foreground" Value="#F3C0C0" />
+      <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
     </Style>
     <Style Selector="TextBlock.metric-detail">
-      <Setter Property="Foreground" Value="#A4B7CE" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="Border.metric-divider">
-      <Setter Property="BorderBrush" Value="#27384F" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="0,1,0,0" />
       <Setter Property="Padding" Value="0,8,0,0" />
     </Style>
   </UserControl.Styles>
-  <Border Padding="14,12" Background="#101826" BorderBrush="#2B3C55" BorderThickness="1" CornerRadius="10">
+  <Border Padding="14,12" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="10">
     <StackPanel Spacing="8">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <Border Width="36" Height="36" Margin="0,0,10,0" IsVisible="{Binding IsCharacter}"
-                Background="#0B111A" BorderBrush="#2B3C55" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+                Background="{DynamicResource Surface.Application}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
           <Grid>
             <Image Source="{Binding PortraitBitmap}" Stretch="UniformToFill" IsVisible="{Binding HasPortraitBitmap}" />
             <TextBlock Text="{Binding PortraitFallbackText}" IsVisible="{Binding HasNoPortraitBitmap}"
-                       Foreground="#DDEAFF" FontSize="11" FontWeight="Bold"
+                       Foreground="{DynamicResource Text.Primary}" FontSize="11" FontWeight="Bold"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Grid>
         </Border>
         <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0" VerticalAlignment="Center">
           <Grid ColumnDefinitions="Auto,*">
-            <TextBlock Text="{Binding CharacterName}" Foreground="#F3F7FF" FontSize="16" FontWeight="SemiBold"
+            <TextBlock Text="{Binding CharacterName}" Foreground="{DynamicResource Text.Primary}" FontSize="16" FontWeight="SemiBold"
                        MaxWidth="470" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CharacterName}" />
             <TextBlock Grid.Column="1" Text="{Binding CharacterId}" IsVisible="{Binding IsCharacter}"
                        Classes="metric-label" Margin="8,0,0,0" VerticalAlignment="Center" />
           </Grid>
-          <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#8EC8A2">
-            <Run Text="{Binding PrimaryOreName}" /><Run Text="{Binding CharacterSessionAgeSuffix}" Foreground="#A4B7CE" />
+          <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Status.Success}">
+            <Run Text="{Binding PrimaryOreName}" /><Run Text="{Binding CharacterSessionAgeSuffix}" Foreground="{DynamicResource Text.Secondary}" />
           </TextBlock>
         </StackPanel>
         <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">

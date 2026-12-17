@@ -11,10 +11,9 @@ namespace Hisa.App;
 public partial class App : Application
 {
     // Splash timing: never flash, never hang. If the map load is slow the main window opens anyway and finishes there.
-    private static readonly TimeSpan MinimumSplashTime = TimeSpan.FromSeconds(0.9);
+    private static readonly TimeSpan MinimumSplashTime = TimeSpan.FromSeconds(3.5);
     private static readonly TimeSpan MaximumInitialLoadWait = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan MaximumFillWait = TimeSpan.FromSeconds(1.5);
-    private static readonly TimeSpan FullBarHoldTime = TimeSpan.FromMilliseconds(200);
 
     // Splash bar layout: the view model's initial load (settings, map, intel, ...) fills 5-80%,
     // then building the main window and wiring the Jabber client take the rest.
@@ -24,6 +23,7 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        ThemeResources.Publish(Resources, ThemeResources.Current, true);
     }
 
     public override async void OnFrameworkInitializationCompleted()
@@ -40,6 +40,8 @@ public partial class App : Application
 
             // Resolving the view model starts its initial load (InitialLoadTask); stages it already
             // reached while being constructed are replayed, later ones arrive through the event.
+            var themes = services.GetRequiredService<ThemeService>();
+            await themes.InitializeAsync();
             var vm = services.GetRequiredService<MainWindowViewModel>();
             void OnInitialLoadProgress(double fraction, string status)
                 => splash.SetProgress(InitialLoadStart + InitialLoadSpan * fraction, status);
@@ -76,13 +78,15 @@ public partial class App : Application
             splash.SetProgress(1, "Ready");
             await Task.WhenAny(splash.WhenFilledAsync(), Task.Delay(MaximumFillWait));
             var remaining = MinimumSplashTime - shownAt.Elapsed;
-            await Task.Delay(remaining > FullBarHoldTime ? remaining : FullBarHoldTime);
+            if (remaining > TimeSpan.Zero)
+                await Task.Delay(remaining);
 
             desktop.MainWindow = mainWindow;
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             // Tray last, so its "Open HISA" item cannot surface the main window while the splash is still up.
             mainWindow.InitializeTray(this, desktop);
             mainWindow.Show();
+            if (themes.Warning is { } notice) vm.ShowThemeNotice(notice);
             splash.Close();
             xmpp.DesktopReady();
         }

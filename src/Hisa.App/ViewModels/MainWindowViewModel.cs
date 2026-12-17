@@ -387,6 +387,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private readonly Dictionary<long, IntelSystemSnapshot> _intelSnapshotsBySystemId = [];
     private readonly Dictionary<int, MiningCharacterStatsSnapshot> _miningStatsByCharacterId = [];
     private readonly Dictionary<long, (string RegionName, string ConstellationName)> _systemLocationById = [];
+    private readonly Dictionary<string, MapSystemMetadata> _killmailLocationsByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _systemLocationGate = new();
     private readonly List<IntelChatReport> _intelReportHistory = [];
     private IReadOnlyList<AlertRule> _alertRules = [];
@@ -398,6 +399,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private readonly HashSet<string> _characterIdLookupInFlight = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _characterIdLookupGate = new();
     private readonly DispatcherTimer _intelOverlayAgeTimer;
+    private readonly DispatcherTimer _activityTimestampTimer;
     private readonly DispatcherTimer _activityCardsRebuildDebounceTimer;
     private readonly DispatcherTimer _overlayCardUiRefreshDebounceTimer;
     private bool _pendingIntelCardsUiRefresh;
@@ -684,6 +686,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _miningSessionFeed.SnapshotUpdated += OnMiningSnapshotUpdated;
         _intelOverlayAgeTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = OverlayAgeChipRefreshInterval };
         _intelOverlayAgeTimer.Tick += (_, _) => RefreshIntelOverlayCardAges();
+        _activityTimestampTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread)
+        {
+            Interval = TimeSpan.FromMinutes(1)
+        };
+        _activityTimestampTimer.Tick += (_, _) => RefreshActivityTimestamps();
         _miningSiteReminderTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread) { Interval = TimeSpan.FromSeconds(20) };
         _miningSiteReminderTimer.Tick += async (_, _) => await CheckMiningSiteRemindersAsync();
         _miningSiteReminderTimer.Start();
@@ -823,7 +830,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public string SovCampaignOverlayTitle => $"SOV Campaigns ({_sovCampaignCardsForView.Count})";
     public string StormOverlayTitle => $"Metaliminal Storms ({_stormCardsForView.Count})";
     public string IntelOverlayTitle => $"Intel Reports ({_intelCardsForView.Count})";
-    public string ZkillmailOverlayTitle => $"zKillmails ({_zkillmailCardsForView.Count})";
+    public string ZkillmailOverlayTitle => $"Killmails ({_zkillmailCardsForView.Count})";
     public string SystemMarkOverlayTitle => $"System Labels ({_systemMarkCardsForView.Count})";
     public bool LimitHubWormholesToCurrentRegion
     {
@@ -1332,21 +1339,20 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         private set => SetProperty(ref _hostileColorSettings, value);
     }
 
-    public HostileColorSettings GetHostileColorSettingsSnapshot() => new()
+    private HostileColorSettings _personalHostiles = new() { FollowTheme = true };
+    public HostileColorSettings GetHostileColorSettingsSnapshot() => _personalHostiles;
+    internal void ShowThemeNotice(string notice) => StatusText = notice;
+    internal void RefreshHostileTheme(bool refreshCards = false)
     {
-        LowMaxHostiles = HostileColorSettings.LowMaxHostiles,
-        MediumMaxHostiles = HostileColorSettings.MediumMaxHostiles,
-        HighMaxHostiles = HostileColorSettings.HighMaxHostiles,
-        LowColorHex = HostileColorSettings.LowColorHex,
-        MediumColorHex = HostileColorSettings.MediumColorHex,
-        HighColorHex = HostileColorSettings.HighColorHex,
-        AboveHighColorHex = HostileColorSettings.AboveHighColorHex
-    };
+        HostileColorSettings = ThemeResources.Hostiles(_personalHostiles, ThemeResources.Current);
+        if (refreshCards && _personalHostiles.FollowTheme) ScheduleActivityCardsRebuild();
+    }
 
     public async Task SaveHostileColorSettingsAsync(HostileColorSettings settings)
     {
         var sanitized = SanitizeHostileColorSettings(settings);
-        HostileColorSettings = sanitized;
+        _personalHostiles = sanitized;
+        RefreshHostileTheme();
         await _settingsService.SetAsync(HostileColorSettingsKey, sanitized);
         await RebuildActivityCardsAsync(CurrentGraph);
     }
@@ -2309,12 +2315,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         get => _isHubWormholesOverlayOpen;
         set
         {
-            if (!SetProperty(ref _isHubWormholesOverlayOpen, value) || !value)
+            if (!SetProperty(ref _isHubWormholesOverlayOpen, value))
             {
                 return;
             }
 
-            CloseOtherActivityOverlays(nameof(IsHubWormholesOverlayOpen));
+            if (value) CloseOtherActivityOverlays(nameof(IsHubWormholesOverlayOpen));
+            UpdateActivityTimestampTimer();
         }
     }
 
@@ -2357,12 +2364,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         get => _isStormsOverlayOpen;
         set
         {
-            if (!SetProperty(ref _isStormsOverlayOpen, value) || !value)
+            if (!SetProperty(ref _isStormsOverlayOpen, value))
             {
                 return;
             }
 
-            CloseOtherActivityOverlays(nameof(IsStormsOverlayOpen));
+            if (value) CloseOtherActivityOverlays(nameof(IsStormsOverlayOpen));
+            UpdateActivityTimestampTimer();
         }
     }
 
@@ -2452,10 +2460,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private void CloseOtherActivityOverlays(string keepPropertyName)
     {
-        CloseActivityOverlayIfOpen(ref _isHubWormholesOverlayOpen, nameof(IsHubWormholesOverlayOpen), keepPropertyName);
+        if (keepPropertyName != nameof(IsHubWormholesOverlayOpen))
+            IsHubWormholesOverlayOpen = false;
         CloseActivityOverlayIfOpen(ref _isIncursionsOverlayOpen, nameof(IsIncursionsOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isSovCampaignsOverlayOpen, nameof(IsSovCampaignsOverlayOpen), keepPropertyName);
-        CloseActivityOverlayIfOpen(ref _isStormsOverlayOpen, nameof(IsStormsOverlayOpen), keepPropertyName);
+        if (keepPropertyName != nameof(IsStormsOverlayOpen))
+            IsStormsOverlayOpen = false;
         CloseActivityOverlayIfOpen(ref _isIntelOverlayOpen, nameof(IsIntelOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isZkillmailsOverlayOpen, nameof(IsZkillmailsOverlayOpen), keepPropertyName);
         CloseActivityOverlayIfOpen(ref _isSystemMarksOverlayOpen, nameof(IsSystemMarksOverlayOpen), keepPropertyName);
@@ -3089,8 +3099,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         CloseMapExitsApp = await _settingsService.GetAsync<bool?>(CloseMapExitsAppKey) ?? true;
         NodeColorMode = await _settingsService.GetAsync<MapNodeColorMode?>(NodeColorModeKey) ?? MapNodeColorMode.None;
         NodeBackgroundColorMode = await _settingsService.GetAsync<MapNodeColorMode?>(NodeBackgroundColorModeKey) ?? MapNodeColorMode.None;
-        HostileColorSettings = SanitizeHostileColorSettings(
-            await _settingsService.GetAsync<HostileColorSettings>(HostileColorSettingsKey) ?? new HostileColorSettings());
+        _personalHostiles = SanitizeHostileColorSettings(
+            await _settingsService.GetAsync<HostileColorSettings>(HostileColorSettingsKey) ?? new HostileColorSettings { FollowTheme = true });
+        RefreshHostileTheme();
         ShowIndicatorRegion = await _settingsService.GetAsync<bool?>(ShowIndicatorRegionKey) ?? false;
         ShowIndicatorConstellation = await _settingsService.GetAsync<bool?>(ShowIndicatorConstellationKey) ?? false;
         ShowIndicatorSecurityStatus = await _settingsService.GetAsync<bool?>(ShowIndicatorSecurityStatusKey) ?? false;
@@ -3972,7 +3983,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         if (isZkillReport)
         {
             var includeInCurrentView = ShouldIncludeZkillmailReportInCurrentView(report);
-            Dispatcher.UIThread.Post(() => AppendZkillmailCardForView(report));
+            Dispatcher.UIThread.Post(async () => await AppendZkillmailCardForViewAsync(report));
             // Our side's kills still show on the map, but never alert.
             if (includeInCurrentView && !IsFriendlyKill(report.Killmail))
             {
@@ -4161,6 +4172,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         var high = Math.Clamp(settings.HighMaxHostiles, medium + 1, 250);
         return new HostileColorSettings
         {
+            FollowTheme = settings.FollowTheme,
             LowMaxHostiles = low,
             MediumMaxHostiles = medium,
             HighMaxHostiles = high,
@@ -4220,12 +4232,22 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             Height = Math.Clamp(settings.Height, 120, 1200),
             Anchor = settings.Anchor,
             OffsetX = Math.Clamp(settings.OffsetX, -10000, 10000),
-            OffsetY = Math.Clamp(settings.OffsetY, -10000, 10000)
+            OffsetY = Math.Clamp(settings.OffsetY, -10000, 10000),
+            MonitorPlacement = settings.MonitorPlacement is { } saved &&
+                double.IsFinite(saved.OffsetX) && double.IsFinite(saved.OffsetY)
+                ? saved : null
         };
     }
 
-    private void AppendZkillmailCardForView(IntelChatReport report)
+    private async Task AppendZkillmailCardForViewAsync(IntelChatReport report)
     {
+        if (!ShouldShowZkillmailReport(report)) return;
+        var locations = await ResolveKillmailLocationsAsync([report], default);
+        lock (_intelReportHistory)
+        {
+            if (!_intelReportHistory.Contains(report)) return;
+        }
+
         var graphNodeByName = BuildGraphNodeByNameLookup(CurrentGraph);
         var visibleNodeIds = CurrentGraph?.Nodes.Select(n => n.Id).ToHashSet() ?? new HashSet<long>();
         Dictionary<string, IntelSystemSnapshot> snapshotByName;
@@ -4240,6 +4262,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             graphNodeByName,
             visibleNodeIds,
             snapshotByName,
+            locations,
             limitToVisibleRegion: LimitZkillmailsToCurrentRegion,
             applyCachedIdentityData: true);
         if (card is null)
@@ -5837,18 +5860,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         StatusText = $"Alerts settings saved ({sanitized.Count} rule(s)).";
     }
 
-    public AlertPopupSettings GetAlertPopupSettingsSnapshot() => new()
-    {
-        Enabled = _alertPopupSettings.Enabled,
-        MaxCards = _alertPopupSettings.MaxCards,
-        AutoDismissSeconds = _alertPopupSettings.AutoDismissSeconds,
-        Opacity = _alertPopupSettings.Opacity,
-        Width = _alertPopupSettings.Width,
-        Height = _alertPopupSettings.Height,
-        Anchor = _alertPopupSettings.Anchor,
-        OffsetX = _alertPopupSettings.OffsetX,
-        OffsetY = _alertPopupSettings.OffsetY
-    };
+    public AlertPopupSettings GetAlertPopupSettingsSnapshot() => _alertPopupSettings;
 
     public async Task SaveAlertPopupSettingsAsync(AlertPopupSettings settings)
     {
@@ -6953,7 +6965,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             allSystemIds.Add(intel.SolarSystemId);
         }
 
-        if (allSystemIds.Count == 0)
+        var killmailReports = intelHistory.Where(IsKillmailReport).Where(ShouldShowZkillmailReport).ToList();
+        if (allSystemIds.Count == 0 && killmailReports.Count == 0)
         {
             _hubWormholeCardsForView = [];
             _incursionCardsForView = [];
@@ -7013,36 +7026,34 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 return kvp.Value.Select(link =>
                 {
                     var hubIsThera = link.HubType == WormholeHubType.Thera;
-                    var accent = hubIsThera ? "#44D19D" : "#FFB34D";
+                    var accent = hubIsThera ? "Status.Success" : "Status.Warning";
                     var hubs = hubIsThera ? "Thera" : "Turnur";
-                    var hubLabelColor = hubIsThera ? "#00FF00" : "#FF9C1A";
+                    var hubLabelColor = hubIsThera ? "Status.Success" : "Status.Warning";
                     var inSig = string.IsNullOrWhiteSpace(link.InSignature) ? "?" : link.InSignature.Trim().ToUpperInvariant();
                     var outSig = string.IsNullOrWhiteSpace(link.OutSignature) ? "?" : link.OutSignature.Trim().ToUpperInvariant();
                     var expiry = link.ExpiresAtUtc.HasValue ? link.ExpiresAtUtc.Value - now : default;
                     var expiryLabel = !link.ExpiresAtUtc.HasValue
                         ? "Unknown expiry"
                         : expiry <= TimeSpan.Zero ? "Now" : BuildExpiryHoursLabel(expiry);
-                    var expiryColor = !link.ExpiresAtUtc.HasValue ? "#BED5F2" : GetExpiryColorHex(expiry);
-                    var reportedLabel = link.ReportedAtUtc.HasValue ? $"{link.ReportedAtUtc.Value:yyyy-MM-dd HH:mm} UTC" : "n/a";
-                    var updatedLabel = link.LastUpdatedAtUtc.HasValue ? $"{link.LastUpdatedAtUtc.Value:yyyy-MM-dd HH:mm} UTC" : "n/a";
+                    var expiryColor = !link.ExpiresAtUtc.HasValue ? "Text.Secondary" : GetExpiryRole(expiry);
 
-                    return new WormholeOverlayCard
+                    return new WormholeOverlayCard(link.ReportedAtUtc, link.LastUpdatedAtUtc, now)
                     {
                         SolarSystemId = systemId,
                         SystemName = meta?.SolarSystemName ?? $"System {systemId}",
                         RegionName = meta?.RegionName ?? "Unknown Region",
                         ConstellationName = meta?.ConstellationName ?? "Unknown Constellation",
                         HubSummary = hubs,
-                        HubLabelColorHex = hubLabelColor,
+                        HubLabelRole = hubLabelColor,
                         ShipSizeSummary = string.IsNullOrWhiteSpace(link.MaxShipSize)
                             ? "?"
                             : link.MaxShipSize.Trim().ToUpperInvariant(),
-                        SignatureSummary = $"In {inSig}  |  Out {outSig}",
-                        ReportedUpdatedSummary = $"Reported {reportedLabel}  |  Updated {updatedLabel}",
+                        InSignature = inSig,
+                        OutSignature = outSig,
                         ExpirySummary = expiryLabel,
-                        ExpiryColorHex = expiryColor,
+                        ExpiryRole = expiryColor,
                         ConnectionCount = 1,
-                        AccentHex = accent
+                        AccentRole = accent
                     };
                 });
             })
@@ -7055,33 +7066,31 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             {
                 metadataById.TryGetValue(i.StagingSolarSystemId, out var stagingMeta);
                 var affectedKnown = i.InfestedSolarSystems.Count(id => metadataById.ContainsKey(id));
-                var isMobilizing = i.State.Equals("mobilizing", StringComparison.OrdinalIgnoreCase);
-                var isWithdrawing = i.State.Equals("withdrawing", StringComparison.OrdinalIgnoreCase);
-                var isEstablished = i.State.Equals("established", StringComparison.OrdinalIgnoreCase);
-                var accent = isMobilizing ? "#5BA8FF" : isWithdrawing ? "#FFA35A" : i.HasBoss ? "#FF6A7D" : "#A77BFF";
-                var stateColor = isMobilizing ? "#7CC2FF" : isWithdrawing ? "#FFB36B" : isEstablished ? "#C390FF" : "#B7A8D9";
-                var typeColor = i.Type.Contains("assault", StringComparison.OrdinalIgnoreCase)
-                    ? "#FF8F6A"
-                    : i.Type.Contains("vanguard", StringComparison.OrdinalIgnoreCase)
-                        ? "#72D3FF"
-                        : "#C8A9FF";
-                var bossColor = i.HasBoss ? "#FF6A7D" : "#7E8EA8";
+                var state = i.State.ToLowerInvariant();
+                var stateColor = state switch
+                {
+                    "mobilizing" or "mobilized" => "Status.Info",
+                    "established" => "Overlay.Incursion",
+                    "withdrawing" => "Status.Warning",
+                    _ => "Status.Unknown"
+                };
+                var influence = Math.Clamp(i.Influence, 0, 1);
+                var bossColor = i.HasBoss ? "Status.Error" : "Text.Muted";
                 return new IncursionOverlayCard
                 {
                     SolarSystemId = i.StagingSolarSystemId,
                     StagingSystemName = stagingMeta?.SolarSystemName ?? $"System {i.StagingSolarSystemId}",
                     ConstellationName = stagingMeta?.ConstellationName ?? $"Constellation {i.ConstellationId}",
                     RegionName = stagingMeta?.RegionName ?? "Unknown Region",
-                    TypeLabel = i.Type,
-                    StateLabel = i.State,
-                    StateColorHex = stateColor,
+                    StateLabel = state.Length == 0 ? "Unknown" : char.ToUpperInvariant(state[0]) + state[1..],
+                    StateRole = stateColor,
                     FactionLabel = $"Faction ID: {i.FactionId}",
-                    BossLabel = i.HasBoss ? "Mothership: Present" : "Mothership: Not present",
-                    InfluenceLabel = $"Influence: {i.Influence:P0}",
+                    BossLabel = i.HasBoss ? "Mothership: Present" : "Mothership: Absent",
+                    InfluenceLabel = $"Influence: {influence:P0}",
+                    InfluenceBorderHex = ToHex(GetPaletteColor(influence, (82, 133, 101),
+                        (132, 148, 97), (170, 130, 81), (173, 79, 86))),
                     AffectedSystemsLabel = $"Systems: {affectedKnown}/{i.InfestedSolarSystems.Count}",
-                    TypeColorHex = typeColor,
-                    BossColorHex = bossColor,
-                    AccentHex = accent
+                    BossRole = bossColor
                 };
             })
             .OrderBy(c => c.StagingSystemName, StringComparer.OrdinalIgnoreCase)
@@ -7104,17 +7113,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 var attackerPct = attackersScore * 100.0;
                 var eventLabel = FormatSovCampaignEventType(c.EventType);
                 var eventColor = c.EventType.Contains("freeport", StringComparison.OrdinalIgnoreCase)
-                    ? "#FFB36B"
+                    ? "Status.Warning"
                     : c.EventType.Contains("station", StringComparison.OrdinalIgnoreCase)
-                        ? "#72D3FF"
-                        : "#4C8DFF";
+                        ? "Status.Info"
+                        : "Overlay.Defender";
                 var timing = BuildSovCampaignTimingLabel(c.StartTimeUtc, now);
                 var claim = c.SystemClaim;
-                var vulnLabel = claim?.VulnerabilityStartUtc is { } vulnStart && claim.VulnerabilityEndUtc is { } vulnEnd
-                    ? $"Vuln {vulnStart:HH:mm}-{vulnEnd:HH:mm} UTC"
-                    : "Vuln window: n/a";
                 var admLabel = claim?.ActivityDefenseMultiplier is { } adm
-                    ? $"ADM {adm:0.#} (M{claim.MilitaryLevel ?? 0}/I{claim.IndustrialLevel ?? 0}/S{claim.StrategicLevel ?? 0})"
+                    ? $"ADM {adm:0.#}"
                     : "ADM: n/a";
                 var participantsLabel = c.Participants.Count > 0
                     ? string.Join(" · ", c.Participants
@@ -7127,7 +7133,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                     : c.Participants.Count > 0
                         ? "Freeport contest"
                         : "Unknown defender";
-                var accent = defenderPct >= attackerPct ? "#4C8DFF" : "#E04545";
+                var accent = defenderPct >= attackerPct ? "Overlay.Defender" : "Overlay.Attacker";
                 return new SovCampaignOverlayCard
                 {
                     CampaignId = c.CampaignId,
@@ -7136,19 +7142,18 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                     ConstellationName = meta?.ConstellationName ?? $"Constellation {c.ConstellationId}",
                     RegionName = meta?.RegionName ?? "Unknown Region",
                     EventTypeLabel = eventLabel,
-                    EventTypeColorHex = eventColor,
+                    EventTypeRole = eventColor,
                     DefenderLabel = defenderLabel,
                     DefenderScoreLabel = $"Def {defenderPct:0}%",
                     AttackersScoreLabel = $"Atk {attackerPct:0}%",
                     DefenderScorePercent = defenderPct,
                     AttackersScorePercent = attackerPct,
                     TimingLabel = timing.Label,
-                    TimingColorHex = timing.ColorHex,
-                    VulnerabilityLabel = vulnLabel,
+                    TimingRole = timing.Role,
                     AdmLabel = admLabel,
                     ParticipantsLabel = participantsLabel,
                     IsFocused = _focusedSovCampaignId == c.CampaignId,
-                    AccentHex = accent,
+                    AccentRole = accent,
                     DefenderAllianceId = c.DefenderId
                 };
             })
@@ -7168,20 +7173,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 var centerCount = effects.Count(e => e.Strength == StormStrength.Center);
                 var totalSystems = effects.Count;
                 var (typeLabel, typeColor) = GetStormTypeDisplay(center.Type);
-                return new StormOverlayCard
+                return new StormOverlayCard(center.ReportedAtUtc, now)
                 {
                     SolarSystemId = center.SolarSystemId,
                     CenterSystemName = centerMeta?.SolarSystemName ?? center.DisplayName ?? $"System {center.SolarSystemId}",
                     ConstellationName = centerMeta?.ConstellationName ?? "Unknown Constellation",
                     RegionName = centerMeta?.RegionName ?? "Unknown Region",
                     StormTypeLabel = typeLabel,
-                    StormTypeColorHex = typeColor,
+                    StormTypeRole = typeColor,
                     CoverageSummary = $"Affected systems: {totalSystems}",
-                    StrengthSummary = $"Center {centerCount} | Strong {strongCount} | Weak {weakCount}",
-                    ReportedSummary = center.ReportedAtUtc.HasValue
-                        ? $"Reported {center.ReportedAtUtc.Value:yyyy-MM-dd HH:mm} UTC"
-                        : "Reported n/a",
-                    AccentHex = typeColor
+                    StrengthSummary = $"Center {centerCount} | Strong {strongCount} | Weak {weakCount}"
                 };
             })
             .OrderBy(c => c.CenterSystemName, StringComparer.OrdinalIgnoreCase)
@@ -7195,11 +7196,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             .GroupBy(s => s.SolarSystemName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.LastUpdatedUtc).First(), StringComparer.OrdinalIgnoreCase);
 
+        var killmailLocations = await ResolveKillmailLocationsAsync(killmailReports, cancellationToken);
         var (intelCards, zkillCards) = await Task.Run(() =>
         {
             var nextIntelCards = intelHistory
-                .Where(r => !(string.Equals(r.ChannelName, "zKillboard", StringComparison.OrdinalIgnoreCase)
-                              || r.SourceFilePath.StartsWith("api://zkillboard", StringComparison.OrdinalIgnoreCase)))
+                .Where(r => !IsKillmailReport(r))
                 .Select(r =>
                 {
                     var systemName = r.Systems.FirstOrDefault() ?? "Unknown";
@@ -7246,9 +7247,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                             ? string.Join(", ", r.ShipClasses.Select(x => x.ToString()))
                         : "Unknown";
                     var maxShipTier = GetMaxShipThreatTier(r.ShipClasses);
-                    var shipBadgeColors = GetThreatBadgeColors(maxShipTier / 8.0);
+                    var shipBadgeBorder = GetThreatBadgeBorder(maxShipTier / 8.0);
                     var hostileScore = Math.Max(0, r.ReportedHostileCount > 0 ? r.ReportedHostileCount : r.ReportedHostileNames.Count);
-                    var hostileBadgeColors = GetHostileBadgeColors(hostileScore);
+                    var hostileBadgeBorder = GetHostileBadgeBorder(hostileScore);
                     var hostileCards = BuildIntelHostileCards(r.ReportedHostileNames, r.ReportedShipNames, r.ReportedShipTypeIds, r.ShipClasses, applyCachedIdentityData: false, pilotShips: r.ReportedPilotShips);
                     var shipsSummary = BuildIntelShipsSummary(r.ReportedShipNames, r.ReportedShipTypeIds, r.ShipClasses);
                     var friendlyShipsSummary = BuildIntelShipsSummary(
@@ -7275,11 +7276,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                         FriendlyShipsSummary = friendlyShipsSummary,
                         ShipClassSummary = shipSummary,
                         HostileCount = hostileScore,
-                        ShipBadgeBackgroundHex = shipBadgeColors.BackgroundHex,
-                        ShipBadgeBorderHex = shipBadgeColors.BorderHex,
-                        HostileBadgeBackgroundHex = hostileBadgeColors.BackgroundHex,
-                        HostileBadgeBorderHex = hostileBadgeColors.BorderHex,
-                        AccentHex = r.IsClear ? "#6FE38E" : "#FFB347"
+                        ShipBadgeBorderHex = shipBadgeBorder,
+                        HostileBadgeBorderHex = hostileBadgeBorder
                     });
                 })
                 .Where(c => c is not null)
@@ -7289,15 +7287,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 .Take(MaxIntelOverlayCards)
                 .ToList();
 
-            var nextZkillCards = intelHistory
-                .Where(r => string.Equals(r.ChannelName, "zKillboard", StringComparison.OrdinalIgnoreCase)
-                            || r.SourceFilePath.StartsWith("api://zkillboard", StringComparison.OrdinalIgnoreCase))
-                .Where(ShouldShowZkillmailReport)
+            var nextZkillCards = killmailReports
                 .Select(r => BuildZkillmailOverlayCard(
                     r,
                     graphNodeByName,
                     visibleNodeIds,
                     snapshotByName,
+                    killmailLocations,
                     limitToVisibleRegion: LimitZkillmailsToCurrentRegion,
                     applyCachedIdentityData: false))
                 .Where(x => x is not null)
@@ -7361,7 +7357,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         return eventType.Replace('_', ' ');
     }
 
-    private static (string Label, string ColorHex) BuildSovCampaignTimingLabel(DateTimeOffset startTimeUtc, DateTimeOffset now)
+    private static (string Label, string Role) BuildSovCampaignTimingLabel(DateTimeOffset startTimeUtc, DateTimeOffset now)
     {
         var delta = startTimeUtc - now;
         if (delta > TimeSpan.Zero)
@@ -7369,14 +7365,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             var label = delta.TotalHours >= 1
                 ? $"Starts in {delta.TotalHours:0.#}h"
                 : $"Starts in {Math.Max(1, (int)Math.Ceiling(delta.TotalMinutes))}m";
-            return (label, "#7CC2FF");
+            return (label, "Status.Info");
         }
 
         var elapsed = now - startTimeUtc;
         var liveLabel = elapsed.TotalHours >= 1
             ? $"Live {elapsed.TotalHours:0.#}h"
             : $"Live {Math.Max(1, (int)Math.Ceiling(elapsed.TotalMinutes))}m";
-        return (liveLabel, "#FF8F6A");
+        return (liveLabel, "Status.Error");
     }
 
     private async Task EnsureIntelIdentityAssetsAsync()
@@ -7774,11 +7770,61 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         return result;
     }
 
+    private static bool IsKillmailReport(IntelChatReport report) =>
+        string.Equals(report.ChannelName, "zKillboard", StringComparison.OrdinalIgnoreCase) ||
+        report.SourceFilePath.StartsWith("api://zkillboard", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<Dictionary<string, MapSystemMetadata>> ResolveKillmailLocationsAsync(
+        IEnumerable<IntelChatReport> reports, CancellationToken cancellationToken)
+    {
+        var locations = new Dictionary<string, MapSystemMetadata>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var names = reports.Select(report => report.Systems.FirstOrDefault()?.Trim())
+            .Where(name => !string.IsNullOrEmpty(name)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var name in names)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                lock (_systemLocationGate)
+                {
+                    if (_killmailLocationsByName.TryGetValue(name, out var cached))
+                    {
+                        locations[name] = cached;
+                        continue;
+                    }
+                }
+
+                var id = await ResolveSystemIdByNameAsync(name, cancellationToken);
+                if (id > 0) pending[name] = id;
+            }
+
+            if (pending.Count == 0) return locations;
+            var metadata = await _mapDataService.GetSystemMetadataByIdsAsync(pending.Values.Distinct().ToArray(), cancellationToken);
+            lock (_systemLocationGate)
+            {
+                foreach (var (name, id) in pending)
+                {
+                    if (!metadata.TryGetValue(id, out var location)) continue;
+                    locations[name] = location;
+                    _killmailLocationsByName[name] = location;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not resolve killmail locations: {0}", ex.Message);
+        }
+
+        return locations;
+    }
+
     private ZkillmailOverlayCard? BuildZkillmailOverlayCard(
         IntelChatReport report,
         IReadOnlyDictionary<string, MapNode> graphNodeByName,
         IReadOnlySet<long> visibleNodeIds,
         IReadOnlyDictionary<string, IntelSystemSnapshot> snapshotByName,
+        IReadOnlyDictionary<string, MapSystemMetadata> locations,
         bool limitToVisibleRegion,
         bool applyCachedIdentityData)
     {
@@ -7787,7 +7833,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             return null;
         }
 
-        var systemName = report.Systems.FirstOrDefault() ?? "Unknown";
+        var systemName = report.Systems.FirstOrDefault()?.Trim() ?? "Unknown";
         long solarSystemId = 0;
         var regionName = "Unknown Region";
         var constellationName = "Unknown Constellation";
@@ -7810,6 +7856,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
         }
 
+        if (locations.TryGetValue(systemName, out var metadata))
+        {
+            solarSystemId = metadata.SolarSystemId;
+            regionName = metadata.RegionName ?? regionName;
+            constellationName = metadata.ConstellationName ?? constellationName;
+        }
+
         if (limitToVisibleRegion && (solarSystemId <= 0 || !visibleNodeIds.Contains(solarSystemId)))
         {
             return null;
@@ -7821,16 +7874,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             age = TimeSpan.Zero;
         }
 
-        var shipSummary = report.ReportedShipNames.Count > 0
-            ? string.Join(", ", report.ReportedShipNames.Select(CapitalizeFirstLetter).Distinct(StringComparer.OrdinalIgnoreCase))
-            : "Unknown";
         var killmail = report.Killmail;
         var victim = BuildZkillVictimCard(killmail, report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses, applyCachedIdentityData);
         var attackers = BuildZkillAttackerCards(killmail, applyCachedIdentityData);
         var visibleAttackers = attackers.Take(4).ToList();
         var hiddenAttackers = Math.Max(0, attackers.Count - visibleAttackers.Count);
         var shipsSummary = BuildZkillShipsSummary(killmail, report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses);
-        var (iskBg, iskBorder) = GetIskLossBadgeColors(killmail?.TotalValue ?? 0m);
+        var iskBorder = GetIskLossBadgeBorder(killmail?.TotalValue ?? 0m);
 
         return new ZkillmailOverlayCard
         {
@@ -7841,11 +7891,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             SystemName = systemName,
             RegionName = regionName,
             ConstellationName = constellationName,
-            ShipSummary = shipSummary,
             HostileCount = Math.Max(1, report.ReportedHostileCount),
             MessageText = report.MessageText,
             IskLostLabel = $"ISK Lost: {FormatCompactIsk(killmail?.TotalValue ?? 0m)}",
-            IskLostBackgroundHex = iskBg,
             IskLostBorderHex = iskBorder,
             Victim = victim,
             VisibleAttackers = visibleAttackers,
@@ -8024,9 +8072,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 ? string.Join(", ", report.ShipClasses.Select(x => x.ToString()))
                 : "Unknown";
         var maxShipTier = GetMaxShipThreatTier(report.ShipClasses);
-        var shipBadgeColors = GetThreatBadgeColors(maxShipTier / 8.0);
+        var shipBadgeBorder = GetThreatBadgeBorder(maxShipTier / 8.0);
         var hostileScore = Math.Max(0, report.ReportedHostileCount > 0 ? report.ReportedHostileCount : report.ReportedHostileNames.Count);
-        var hostileBadgeColors = GetHostileBadgeColors(hostileScore);
+        var hostileBadgeBorder = GetHostileBadgeBorder(hostileScore);
         var hostileCards = BuildIntelHostileCards(report.ReportedHostileNames, report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses, applyCachedIdentityData, report.ReportedPilotShips);
         var shipsSummary = BuildIntelShipsSummary(report.ReportedShipNames, report.ReportedShipTypeIds, report.ShipClasses);
         var friendlyShipsSummary = BuildIntelShipsSummary(
@@ -8053,11 +8101,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             FriendlyShipsSummary = friendlyShipsSummary,
             ShipClassSummary = shipSummary,
             HostileCount = hostileScore,
-            ShipBadgeBackgroundHex = shipBadgeColors.BackgroundHex,
-            ShipBadgeBorderHex = shipBadgeColors.BorderHex,
-            HostileBadgeBackgroundHex = hostileBadgeColors.BackgroundHex,
-            HostileBadgeBorderHex = hostileBadgeColors.BorderHex,
-            AccentHex = report.IsClear ? "#6FE38E" : "#FFB347"
+            ShipBadgeBorderHex = shipBadgeBorder,
+            HostileBadgeBorderHex = hostileBadgeBorder
         });
     }
 
@@ -8333,14 +8378,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         };
     }
 
-    private static (string Background, string Border) GetIskLossBadgeColors(decimal totalValue)
+    private static string GetIskLossBadgeBorder(decimal totalValue)
     {
         return totalValue switch
         {
-            >= 10_000_000_000m => ("#4A245A", "#9D61B8"), // purple
-            >= 1_000_000_000m => ("#4A2525", "#C16565"),  // red
-            >= 100_000_000m => ("#4A4022", "#C9A34E"),    // yellow
-            _ => ("#1F3E28", "#4FA36A")                   // green
+            >= 10_000_000_000m => "#9D61B8", // purple
+            >= 1_000_000_000m => "#C16565",  // red
+            >= 100_000_000m => "#C9A34E",    // yellow
+            _ => "#4FA36A"                   // green
         };
     }
 
@@ -8473,8 +8518,37 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         ((IsIntelOverlayOpen && _intelCardsForView.Count > 0) ||
          (IsZkillmailsOverlayOpen && _zkillmailCardsForView.Count > 0));
 
+    private void UpdateActivityTimestampTimer()
+    {
+        if (!_isMainWindowShown ||
+            !(IsHubWormholesOverlayOpen && _hubWormholeCardsForView.Count > 0 ||
+              IsStormsOverlayOpen && _stormCardsForView.Count > 0))
+        {
+            _activityTimestampTimer.Stop();
+            return;
+        }
+
+        if (!_activityTimestampTimer.IsEnabled)
+        {
+            RefreshActivityTimestamps();
+            _activityTimestampTimer.Start();
+        }
+    }
+
+    private void RefreshActivityTimestamps()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (IsHubWormholesOverlayOpen)
+            foreach (var card in _hubWormholeCardsForView)
+                card.RefreshTimestamps(now);
+        if (IsStormsOverlayOpen)
+            foreach (var card in _stormCardsForView)
+                card.RefreshTimestamp(now);
+    }
+
     private void UpdateOverlayAgeTimer()
     {
+        UpdateActivityTimestampTimer();
         if (AreOverlayAgesVisible)
         {
             if (!_intelOverlayAgeTimer.IsEnabled)
@@ -9113,15 +9187,15 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private static string FormatOverlayAge(TimeSpan age) => ReportAgeFormatter.Format(age);
 
-    private static (string Label, string ColorHex) GetStormTypeDisplay(StormType type)
+    private static (string Label, string Role) GetStormTypeDisplay(StormType type)
     {
         return type switch
         {
-            StormType.Electrical => ("Electrical", "#4AA8FF"),
-            StormType.Gamma => ("Gamma", "#E69138"),
-            StormType.Exotic => ("Exotic", "#78C5A0"),
-            StormType.Plasma => ("Plasma", "#DE5B52"),
-            _ => ("Unknown", "#9AA7B8")
+            StormType.Electrical => ("Electrical", "Overlay.Electrical"),
+            StormType.Gamma => ("Gamma", "Overlay.Gamma"),
+            StormType.Exotic => ("Exotic", "Overlay.Exotic"),
+            StormType.Plasma => ("Plasma", "Overlay.Plasma"),
+            _ => ("Unknown", "Status.Unknown")
         };
     }
 
@@ -9156,12 +9230,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         return max;
     }
 
-    private static (string BackgroundHex, string BorderHex) GetThreatBadgeColors(double intensity)
+    private static string GetThreatBadgeBorder(double intensity)
     {
         var t = Math.Clamp(intensity, 0.0, 1.0);
-        var bg = GetPaletteColor(t, (74, 82, 94), (125, 104, 34), (150, 84, 30), (156, 44, 44));
         var border = GetPaletteColor(t, (112, 122, 136), (176, 144, 50), (196, 108, 42), (206, 74, 74));
-        return (ToHex(bg), ToHex(border));
+        return ToHex(border);
     }
 
     private static (int R, int G, int B) GetPaletteColor(
@@ -9204,35 +9277,30 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         return hours > 18 ? "> 18h" : $"> {hours}h";
     }
 
-    private static string GetExpiryColorHex(TimeSpan remaining)
+    private static string GetExpiryRole(TimeSpan remaining)
     {
         var hours = Math.Max(0, remaining.TotalHours);
         if (hours <= 2)
         {
-            return "#FF5C5C";
+            return "Status.Error";
         }
         if (hours <= 5)
         {
-            return "#FF8F3D";
+            return "Status.Error";
         }
         if (hours <= 9)
         {
-            return "#FFC24A";
+            return "Status.Warning";
         }
         if (hours <= 14)
         {
-            return "#B6DC61";
+            return "Status.Warning";
         }
 
-        return "#6FE38E";
+        return "Status.Success";
     }
 
-    private (string BackgroundHex, string BorderHex) GetHostileBadgeColors(int hostileCount)
-    {
-        var color = GetHostileColor(hostileCount);
-        var background = LerpColor(color, (13, 19, 29), 0.72);
-        return (ToHex(background), ToHex(color));
-    }
+    private string GetHostileBadgeBorder(int hostileCount) => ToHex(GetHostileColor(hostileCount));
 
     private (int R, int G, int B) GetHostileColor(int hostileCount)
     {

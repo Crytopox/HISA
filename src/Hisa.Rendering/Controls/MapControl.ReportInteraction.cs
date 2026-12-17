@@ -290,7 +290,7 @@ public sealed partial class MapControl
                             var track = new Rect(bounds.X, bounds.Bottom - 3, bounds.Width, 3).Intersect(clip);
                             var thumbWidth = Math.Max(16, bounds.Width * bounds.Width / text.Width);
                             var thumb = new Rect(track.X + (track.Width - thumbWidth) * state.Offset / maxOffset, track.Y, thumbWidth, 3);
-                            context.FillRectangle(ParsedColors.Brush("#39465A"), track, 1);
+                            context.FillRectangle(Appearance.B("Border.Strong"), track, 1);
                             context.FillRectangle(OverlayMutedBrush, thumb, 1);
                             _overlayScrollBars.Add(new(node.Id, id, track, thumb, maxOffset));
                         }

@@ -8,23 +8,23 @@
         Width="460"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
-        Background="#0D131D">
-  <Border Margin="12" Padding="12" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
+        Background="{DynamicResource Surface.Application}">
+  <Border Margin="12" Padding="12" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
       <StackPanel Spacing="4">
-        <TextBlock Text="{Binding HeaderText}" FontSize="16" FontWeight="SemiBold" Foreground="#D8E5F8" />
+        <TextBlock Text="{Binding HeaderText}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
         <TextBlock Text="Choose an icon, color, and optional label. At least one of icon or label must be shown."
-                   Foreground="#8A96A8"
+                   Foreground="{DynamicResource Text.Muted}"
                    TextWrapping="Wrap" />
       </StackPanel>
 
       <StackPanel Grid.Row="1" Spacing="6">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Icon" FontWeight="SemiBold" Foreground="#C9D9EE" VerticalAlignment="Center" />
+          <TextBlock Text="Icon" FontWeight="SemiBold" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
           <CheckBox Grid.Column="1"
                     Content="Show icon"
                     IsChecked="{Binding ShowIcon, Mode=TwoWay}"
-                    Foreground="#BFD2EC" />
+                    Foreground="{DynamicResource Text.Secondary}" />
         </Grid>
         <ItemsControl ItemsSource="{Binding IconOptions}">
           <ItemsControl.ItemsPanel>
@@ -44,11 +44,11 @@
                   <Path Width="16"
                         Height="16"
                         Stretch="Uniform"
-                        Fill="#EAF2FF"
+                        Fill="{DynamicResource Text.Primary}"
                         Data="{Binding Geometry}" />
                   <TextBlock Text="{Binding DisplayName}"
                              FontSize="10"
-                             Foreground="#C4D4EA"
+                             Foreground="{DynamicResource Text.Primary}"
                              HorizontalAlignment="Center" />
                 </StackPanel>
               </ToggleButton>
@@ -60,25 +60,25 @@
       <Grid Grid.Row="2" ColumnDefinitions="*,160" ColumnSpacing="10">
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Label" FontWeight="SemiBold" Foreground="#C9D9EE" VerticalAlignment="Center" />
+            <TextBlock Text="Label" FontWeight="SemiBold" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
             <CheckBox Grid.Column="1"
                       Content="Show label"
                       IsChecked="{Binding ShowLabel, Mode=TwoWay}"
-                      Foreground="#BFD2EC" />
+                      Foreground="{DynamicResource Text.Secondary}" />
           </Grid>
           <TextBox Text="{Binding LabelText, Mode=TwoWay}"
                    PlaceholderText="Home, staging, clones…"
                    MaxLength="32" />
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="6">
-          <TextBlock Text="Color" FontWeight="SemiBold" Foreground="#C9D9EE" />
+          <TextBlock Text="Color" FontWeight="SemiBold" Foreground="{DynamicResource Text.Secondary}" />
           <colorPicker:ColorPicker Color="{Binding PickerColor, Mode=TwoWay}"
                                    IsAlphaEnabled="False"
                                    IsAlphaVisible="False" />
         </StackPanel>
       </Grid>
 
-      <TextBlock Grid.Row="3" Text="{Binding ValidationText}" Foreground="#FF8F8F" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="3" Text="{Binding ValidationText}" Foreground="{DynamicResource Status.Error}" TextWrapping="Wrap" />
 
       <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Button Content="Remove"

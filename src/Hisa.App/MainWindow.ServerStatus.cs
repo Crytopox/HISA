@@ -9,12 +9,12 @@ namespace Hisa.App;
 
 public partial class MainWindow
 {
-    private static readonly IBrush ServerOnlineBrush = new SolidColorBrush(Color.Parse("#5FD08A"));
-    private static readonly IBrush ServerOfflineBrush = new SolidColorBrush(Color.Parse("#E06C6C"));
-    private static readonly IBrush ServerUnknownBrush = new SolidColorBrush(Color.Parse("#5C6878"));
-    private static readonly IBrush ServerOnlineTextBrush = new SolidColorBrush(Color.Parse("#9FE0B8"));
-    private static readonly IBrush ServerOfflineTextBrush = new SolidColorBrush(Color.Parse("#F0A0A0"));
-    private static readonly IBrush ServerMutedTextBrush = new SolidColorBrush(Color.Parse("#8A96A8"));
+    private static readonly IBrush ServerOnlineBrush = ThemeResources.Brush("Status.Success");
+    private static readonly IBrush ServerOfflineBrush = ThemeResources.Brush("Status.Error");
+    private static readonly IBrush ServerUnknownBrush = ThemeResources.Brush("Status.Unknown");
+    private static readonly IBrush ServerOnlineTextBrush = ThemeResources.Brush("Status.Success");
+    private static readonly IBrush ServerOfflineTextBrush = ThemeResources.Brush("Status.Error");
+    private static readonly IBrush ServerMutedTextBrush = ThemeResources.Brush("Text.Muted");
 
     private DispatcherTimer? _utcClockTimer;
     private CancellationTokenSource? _serverStatusCts;

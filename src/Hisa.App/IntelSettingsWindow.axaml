@@ -87,10 +87,10 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
               <StackPanel Spacing="3">
                 <TextBlock Classes="card-title" Text="Reset history" />
-                <TextBlock Classes="hint" Text="Removes all stored intel reports and zKillmails from the map and history." />
+                <TextBlock Classes="hint" Text="Removes all stored intel reports and killmails from the map and history." />
               </StackPanel>
               <Button Grid.Column="1" Classes="danger" VerticalAlignment="Center"
-                      Content="Clear intel + zKillmails" Click="OnClearIntelHistoryClicked" />
+                      Content="Clear intel + killmails" Click="OnClearIntelHistoryClicked" />
             </Grid>
           </Border>
         </StackPanel>

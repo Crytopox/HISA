@@ -231,7 +231,7 @@ public partial class MapEditorWindow : Window
             Width = 340,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#101826")),
+            Background = ThemeResources.Brush("Surface.Secondary"),
             SizeToContent = SizeToContent.Height
         };
 
@@ -243,8 +243,8 @@ public partial class MapEditorWindow : Window
 
         dialog.Content = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#141D2B")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#263244")),
+            Background = ThemeResources.Brush("Surface.Primary"),
+            BorderBrush = ThemeResources.Brush("Surface.Primary"),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10),
             Child = new StackPanel
@@ -288,7 +288,7 @@ public partial class MapEditorWindow : Window
             Width = 360,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#101826")),
+            Background = ThemeResources.Brush("Surface.Secondary"),
             SizeToContent = SizeToContent.Height
         };
 
@@ -304,8 +304,8 @@ public partial class MapEditorWindow : Window
 
         dialog.Content = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#141D2B")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#263244")),
+            Background = ThemeResources.Brush("Surface.Primary"),
+            BorderBrush = ThemeResources.Brush("Surface.Primary"),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10),
             Child = new StackPanel
