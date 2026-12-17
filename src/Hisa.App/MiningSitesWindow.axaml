@@ -22,14 +22,17 @@
         <Button Content="Refresh" Click="OnRefreshClicked" />
       </StackPanel>
     </StackPanel>
-    <Border Grid.Row="1" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="5" Padding="7">
+    <Border Grid.Row="1" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,4,0,0">
       <ListBox x:Name="ReportsList" Background="Transparent" BorderThickness="0">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:MiningSiteReportRow">
             <Grid ColumnDefinitions="*,145,165" RowDefinitions="Auto,Auto" Margin="3,6">
               <StackPanel Grid.Column="0" Spacing="1">
                 <TextBlock Text="{Binding SystemName}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" />
-                <TextBlock Foreground="{DynamicResource Text.Secondary}"><Run Text="{Binding UpgradeName}"/><Run Text=" T"/><Run Text="{Binding Tier}"/></TextBlock>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Image Source="{Binding Icon}" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <TextBlock Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center"><Run Text="{Binding UpgradeName}"/><Run Text=" T"/><Run Text="{Binding Tier}"/></TextBlock>
+                </StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="2">
                 <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontWeight="SemiBold" />

@@ -13,7 +13,7 @@
     <converters:MiningOverlayRangeModeDisplayConverter x:Key="MiningOverlayRangeModeDisplayConverter" />
   </Window.Resources>
   <Grid Margin="12" RowDefinitions="Auto,*" RowSpacing="10">
-    <Border Padding="14,12" CornerRadius="10" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1">
+    <Border Padding="2,0,2,12" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="10">
         <StackPanel Spacing="2">
           <TextBlock Text="Live Mining Sessions" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
@@ -40,8 +40,7 @@
           </StackPanel>
           <Button Grid.Column="3" Content="Character Breakdown" Click="OnOpenCharacterBreakdownClicked" />
         </Grid>
-        <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-          <StackPanel Orientation="Horizontal" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Overlay range" VerticalAlignment="Center" Margin="0,0,4,0" />
             <ComboBox Width="144"
                       AutomationProperties.Name="Overlay range"
@@ -79,7 +78,6 @@
               </Button.Flyout>
             </Button>
           </StackPanel>
-        </Border>
       </StackPanel>
     </Border>
 
@@ -88,8 +86,7 @@
         <Panel IsVisible="{Binding HasAggregateMiningStats}">
           <vm:MiningStatsCardView DataContext="{Binding AggregateMiningStatsCard}" VerticalAlignment="Top" />
         </Panel>
-        <Border IsVisible="{Binding HasNoMiningStats}" VerticalAlignment="Top" Padding="14" CornerRadius="10"
-                Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1">
+        <Border IsVisible="{Binding HasNoMiningStats}" VerticalAlignment="Top" Padding="2,4">
           <TextBlock Text="No mining stats are available for the selected range yet."
                      Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
         </Border>

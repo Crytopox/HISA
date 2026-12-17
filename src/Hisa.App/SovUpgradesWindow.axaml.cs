@@ -184,11 +184,14 @@ public partial class SovUpgradesWindow : Window
         _ => "Other"
     };
 
-    private static Bitmap? LoadSovUpgradeIcon(SovUpgradeEntry upgrade)
+    private static Bitmap? LoadSovUpgradeIcon(SovUpgradeEntry upgrade) =>
+        LoadSovUpgradeIcon(upgrade.UpgradeName, upgrade.Tier);
+
+    internal static Bitmap? LoadSovUpgradeIcon(string upgradeName, int tier)
     {
-        var fileName = IsSingleLevelSovUpgrade(upgrade.UpgradeName)
-            ? $"{upgrade.UpgradeName}.png"
-            : $"{upgrade.UpgradeName} {Math.Clamp(upgrade.Tier, 1, 3)}.png";
+        var fileName = IsSingleLevelSovUpgrade(upgradeName)
+            ? $"{upgradeName}.png"
+            : $"{upgradeName} {Math.Clamp(tier, 1, 3)}.png";
         try
         {
             var uri = new Uri($"avares://HISA/Assets/Icons/SOV Upgrades/{fileName}");

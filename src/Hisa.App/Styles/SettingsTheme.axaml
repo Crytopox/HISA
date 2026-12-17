@@ -13,34 +13,48 @@
   </Style>
 
   <!-- Containers -->
+  <!-- The window is the surface: no outer frame, just padding. -->
   <Style Selector=":is(Window).settings Border.shell">
-    <Setter Property="Margin" Value="12" />
-    <Setter Property="Padding" Value="14" />
-    <Setter Property="Background" Value="{DynamicResource Surface.Primary}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
   </Style>
+  <!-- Sections are a soft tint with no outline, so nested content does not stack borders. -->
   <Style Selector=":is(Window).settings Border.card">
     <Setter Property="Padding" Value="12,10" />
     <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <!-- Stacked sections share one tinted panel and are split by thin lines instead of gaps. The stack is
+       pulled up 1px under the clip so the first section's top line never shows, even when sections hide. -->
+  <Style Selector=":is(Window).settings Border.sections">
+    <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.sections > StackPanel">
+    <Setter Property="Margin" Value="0,-1,0,0" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.sections > StackPanel > Border.card">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
   </Style>
   <Style Selector=":is(Window).settings Border.card-inset">
     <Setter Property="Padding" Value="10,8" />
     <Setter Property="Background" Value="{DynamicResource Surface.Input}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
   </Style>
   <Style Selector=":is(Window).settings Border.sidebar">
-    <Setter Property="Padding" Value="8" />
-    <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+    <Setter Property="Padding" Value="0,0,12,0" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
   </Style>
   <Style Selector=":is(Window).settings Border.divider">
     <Setter Property="Height" Value="1" />
@@ -215,12 +229,15 @@
   </Style>
 
   <!-- Lists -->
+  <!-- A list on the window is a tinted panel; inside a section it is a darker well. Neither has an outline. -->
   <Style Selector=":is(Window).settings ListBox.list">
-    <Setter Property="Background" Value="{DynamicResource Surface.Input}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" />
     <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector=":is(Window).settings Border.card ListBox.list">
+    <Setter Property="Background" Value="{DynamicResource Surface.Input}" />
   </Style>
   <Style Selector=":is(Window).settings ListBox.list ListBoxItem">
     <Setter Property="Padding" Value="8,5" />

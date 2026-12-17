@@ -10,6 +10,7 @@ public sealed class MiningSiteReportRow
     public required int Tier { get; init; }
     public required MiningSiteStatus Status { get; init; }
     public DateTime? AvailableAtUtc { get; init; }
+    public Avalonia.Media.Imaging.Bitmap? Icon { get; init; }
     public string StatusText => Status == MiningSiteStatus.Available ? "Available" : Status == MiningSiteStatus.Cleared ? "Cleared / respawning" : "Missing / remind";
     public Avalonia.Media.IBrush StatusColor => Status switch
     {

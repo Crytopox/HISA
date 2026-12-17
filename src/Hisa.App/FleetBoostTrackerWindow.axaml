@@ -5,6 +5,7 @@
         WindowDecorations="None" CanResize="True" ShowInTaskbar="True" Topmost="{Binding Pinned}">
   <Window.Styles>
     <Style Selector="Button.compact"><Setter Property="Padding" Value="8,4"/><Setter Property="MinHeight" Value="26"/><Setter Property="FontSize" Value="11"/><Setter Property="Cursor" Value="Hand"/></Style>
+    <Style Selector="Button.close:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Button.Danger}"/><Setter Property="Foreground" Value="{DynamicResource Button.DangerText}"/></Style>
     <Style Selector="Button.charge"><Setter Property="Padding" Value="6,3"/><Setter Property="Margin" Value="0,0,0,3"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="{DynamicResource Surface.Secondary}"/><Setter Property="BorderBrush" Value="{DynamicResource Surface.Primary}"/><Setter Property="CornerRadius" Value="5"/><Setter Property="Cursor" Value="Hand"/></Style>
   </Window.Styles>
   <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="7">
@@ -14,7 +15,7 @@
           <TextBlock Text="FLEET BOOST TRACKER" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" IsHitTestVisible="False"/>
           <ToggleButton Grid.Column="1" Content="Always above" IsChecked="{Binding Pinned, Mode=TwoWay}" ToolTip.Tip="Keep above other windows" FontSize="11" Padding="8,2" MinHeight="23"/>
           <Button Grid.Column="2" x:Name="MinimizeButton" Classes="compact" Content="−" FontSize="15" Padding="8,0" MinHeight="22" Height="22" Background="Transparent" Click="OnMinimize" ToolTip.Tip="Minimize to taskbar"/>
-          <Button Grid.Column="3" Classes="compact" Content="×" FontSize="17" Padding="8,0" MinHeight="22" Height="22" Background="Transparent" Click="OnHide" ToolTip.Tip="Hide tracker"/>
+          <Button Grid.Column="3" Classes="compact close" Content="×" FontSize="17" Padding="8,0" MinHeight="22" Height="22" Background="Transparent" Click="OnHide" ToolTip.Tip="Hide tracker"/>
         </Grid>
       </Border>
       <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="8,4,8,4" ColumnSpacing="6">
