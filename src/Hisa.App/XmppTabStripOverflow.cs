@@ -78,4 +78,42 @@ internal static class XmppTabStripOverflow
         }
         return low;
     }
+
+    /// <summary>Total strip width when every caption is capped at <paramref name="cap"/>.</summary>
+    /// <param name="chrome">Per-tab width that is not caption text (padding, presence pip, unread badge).</param>
+    /// <param name="natural">Per-tab untrimmed caption width.</param>
+    public static double TotalWidth(
+        IReadOnlyList<double> chrome, IReadOnlyList<double> natural, double spacing, double cap)
+    {
+        var total = 0d;
+        for (var i = 0; i < chrome.Count; i++)
+        {
+            total += Math.Max(0, chrome[i]) + Math.Min(Math.Max(0, natural[i]), cap);
+            if (i > 0) total += spacing;
+        }
+        return total;
+    }
+
+    /// <summary>
+    /// Largest whole-pixel caption cap in [<paramref name="minWidth"/>, <paramref name="maxWidth"/>] whose
+    /// <see cref="TotalWidth"/> fits <paramref name="available"/>. A cap only trims captions wider than it,
+    /// so the longest names shrink first and short ones keep their full text until every caption is at
+    /// the cap. Returns <paramref name="minWidth"/> when even that does not fit.
+    /// </summary>
+    public static double FitCaptionCap(
+        IReadOnlyList<double> chrome, IReadOnlyList<double> natural, double spacing,
+        double minWidth, double maxWidth, double available)
+    {
+        if (TotalWidth(chrome, natural, spacing, maxWidth) <= available) return maxWidth;
+        var low = Math.Ceiling(minWidth);
+        var high = Math.Floor(maxWidth);
+        if (TotalWidth(chrome, natural, spacing, low) > available) return minWidth;
+        while (high - low > 1)
+        {
+            var mid = Math.Floor((low + high) / 2);
+            if (TotalWidth(chrome, natural, spacing, mid) <= available) low = mid;
+            else high = mid;
+        }
+        return TotalWidth(chrome, natural, spacing, high) <= available ? high : low;
+    }
 }

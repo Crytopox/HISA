@@ -8,45 +8,34 @@ namespace Hisa.App;
 internal static class XmppFeedCards
 {
     private static readonly IBrush DividerAccent = ThemeResources.Brush("Border.Default");
-    private static readonly IBrush FleetBorder = ThemeResources.Brush("Jabber.Fleet", 0.45);
-    private static readonly IBrush PeacetimeBorder = ThemeResources.Brush("Jabber.Peacetime", 0.45);
-    private static readonly IBrush DelveBorder = ThemeResources.Brush("Jabber.Help", 0.45);
+    // Every notification type has its own Feed.* hue at the same lightness: distinct at a glance, none louder than the rest.
+    private static (IBrush Bg, IBrush Bar, IBrush Border) Feed(string type) =>
+        (ThemeResources.Brush($"Feed.{type}Surface"), ThemeResources.Brush($"Feed.{type}"), ThemeResources.Brush($"Feed.{type}", 0.45));
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Fleet = Feed("Fleet");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Peacetime = Feed("Peacetime");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Delve = Feed("Delve");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Locusts = Feed("Locusts");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Beehive = Feed("Beehive");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) OptKrab = Feed("OptKrab");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Lineup = Feed("Lineup");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) Announce = Feed("Announce");
+    private static readonly (IBrush Bg, IBrush Bar, IBrush Border) OptAll = Feed("OptAll");
     private static readonly IBrush SimpleBorder = ThemeResources.Brush("Status.Info");
     private static readonly IBrush CollapseBorder = ThemeResources.Brush("Status.Info");
-    private static readonly IBrush PapStrategicChip = ThemeResources.Brush("Status.WarningSurface");
-    private static readonly IBrush PapMutedChip = ThemeResources.Brush("Status.InfoSurface");
-    private static readonly IBrush PapPeacetimeChip = ThemeResources.Brush("Status.InfoSurface");
-    private static readonly IBrush PapStrategicFg = ThemeResources.Brush("Status.Warning");
+    // Pills: a faint wash of the type color with the color itself as text, so they read without shouting.
+    private static readonly IBrush PapStrategicChip = ThemeResources.Brush("Feed.Fleet", 0.18);
+    private static readonly IBrush PapMutedChip = ThemeResources.Brush("Text.Secondary", 0.14);
+    private static readonly IBrush PapPeacetimeChip = ThemeResources.Brush("Feed.Peacetime", 0.18);
+    private static readonly IBrush PapStrategicFg = ThemeResources.Brush("Feed.Fleet");
     private static readonly IBrush PapMutedFg = ThemeResources.Brush("Text.Secondary");
-    private static readonly IBrush PapPeacetimeFg = ThemeResources.Brush("Text.Secondary");
-    private static readonly IBrush FleetBg = ThemeResources.Brush("Status.WarningSurface");
-    private static readonly IBrush FleetBar = ThemeResources.Brush("Jabber.Fleet");
-    private static readonly IBrush PeacetimeBg = ThemeResources.Brush("Status.InfoSurface");
-    private static readonly IBrush PeacetimeBar = ThemeResources.Brush("Jabber.Peacetime");
-    private static readonly IBrush DelveBg = ThemeResources.Brush("Status.ErrorSurface");
-    private static readonly IBrush DelveBar = ThemeResources.Brush("Jabber.Help");
-    private static readonly IBrush LocustBg = ThemeResources.Brush("Status.CriticalSurface");
-    private static readonly IBrush LocustBar = ThemeResources.Brush("Status.Critical");
-    private static readonly IBrush LocustBorder = ThemeResources.Brush("Status.Critical", 0.45);
-    private static readonly IBrush BeehiveBg = ThemeResources.Brush("Status.WarningSurface");
-    private static readonly IBrush BeehiveBar = ThemeResources.Brush("Status.Warning");
-    private static readonly IBrush BeehiveBorder = ThemeResources.Brush("Status.Warning", 0.45);
-    private static readonly IBrush OptKrabBg = ThemeResources.Brush("Status.WarningSurface");
-    private static readonly IBrush OptKrabBar = ThemeResources.Brush("Status.Warning");
-    private static readonly IBrush OptKrabBorder = ThemeResources.Brush("Status.Warning", 0.45);
-    private static readonly IBrush AnnounceBg = ThemeResources.Brush("Status.InfoSurface");
-    private static readonly IBrush AnnounceBar = ThemeResources.Brush("Text.Secondary");
-    private static readonly IBrush AnnounceBorder = ThemeResources.Brush("Text.Secondary", 0.45);
-    private static readonly IBrush OptAllBg = ThemeResources.Brush("Surface.Secondary");
-    private static readonly IBrush OptAllBar = ThemeResources.Brush("Jabber.Offline");
-    private static readonly IBrush OptAllBorder = ThemeResources.Brush("Jabber.Offline", 0.45);
+    private static readonly IBrush PapPeacetimeFg = ThemeResources.Brush("Feed.Peacetime");
     private static readonly IBrush AlertBg = ThemeResources.Brush("Status.WarningSurface");
     private static readonly IBrush AlertBar = ThemeResources.Brush("Jabber.Highlight");
     private static readonly IBrush MentionBar = ThemeResources.Brush("Jabber.Mention");
     private static readonly IBrush AltRow = ThemeResources.Brush("Surface.Secondary");
 
-    public static IBrush FleetAccentBar(bool peacetime) => peacetime ? PeacetimeBar : FleetBar;
-    public static IBrush FleetAccentBackground(bool peacetime) => peacetime ? PeacetimeBg : FleetBg;
+    public static IBrush FleetAccentBar(bool peacetime) => peacetime ? Peacetime.Bar : Fleet.Bar;
+    public static IBrush FleetAccentBackground(bool peacetime) => peacetime ? Peacetime.Bg : Fleet.Bg;
 
     public static bool IsPeacetimePap(string? papType) =>
         papType is not null &&
@@ -56,18 +45,18 @@ internal static class XmppFeedCards
     private static (IBrush Bg, IBrush Bar, IBrush Border) StructuredTheme(string? broadcastTo, bool peacetime) =>
         broadcastTo switch
         {
-            "locusts" => (LocustBg, LocustBar, LocustBorder),
-            "beehive" => (BeehiveBg, BeehiveBar, BeehiveBorder),
-            _ when peacetime => (PeacetimeBg, PeacetimeBar, PeacetimeBorder),
-            _ => (FleetBg, FleetBar, FleetBorder)
+            "locusts" => Locusts,
+            "beehive" => Beehive,
+            _ when peacetime => Peacetime,
+            _ => Fleet
         };
 
     private static (IBrush Bg, IBrush Bar, IBrush Border)? NoteTheme(string? broadcastTo) =>
         broadcastTo switch
         {
-            "opt-krab" => (OptKrabBg, OptKrabBar, OptKrabBorder),
-            "all" => (AnnounceBg, AnnounceBar, AnnounceBorder),
-            "opt-all" => (OptAllBg, OptAllBar, OptAllBorder),
+            "opt-krab" => OptKrab,
+            "all" => Announce,
+            "opt-all" => OptAll,
             _ => null
         };
 
@@ -148,7 +137,7 @@ internal static class XmppFeedCards
         {
             return new(message, isFleet: true, title: lineup.Title, time: time, subtitle: null, body: lineup.Hurf,
                 papType: null, emphasizePap: false, formup: null, doctrine: null, fcName: null, fcLookupName: null,
-                commsLabel: null, commsUrl: null, cardBackground: FleetBg, accentBar: FleetBar, cardBorder: FleetBorder,
+                commsLabel: null, commsUrl: null, cardBackground: Lineup.Bg, accentBar: Lineup.Bar, cardBorder: Lineup.Border,
                 papChipBackground: PapMutedChip, papChipForeground: PapMutedFg,
                 lineup: lineup.Commanders.Select((commander, index) => new XmppFeedCommanderVm(commander.Name,
                     commander.Name, commander.CommsLabel, commander.CommsUrl)
@@ -215,9 +204,9 @@ internal static class XmppFeedCards
                 fcLookupName: null,
                 commsLabel: null,
                 commsUrl: null,
-                cardBackground: DelveBg,
-                accentBar: DelveBar,
-                cardBorder: DelveBorder,
+                cardBackground: Delve.Bg,
+                accentBar: Delve.Bar,
+                cardBorder: Delve.Border,
                 papChipBackground: PapMutedChip,
                 papChipForeground: PapMutedFg,
                 isDelveHelp: true,

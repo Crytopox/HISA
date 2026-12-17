@@ -103,7 +103,7 @@ public sealed class ThemeTests
             await Task.Delay(120, TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(Color.Parse("#ABCDEF"), ((ISolidColorBrush)preview.Resources["Map.Canvas"]!).Color);
-            Assert.Equal("#06111B", ThemeResources.Current["Map.Canvas"]);
+            Assert.Equal(ThemeCatalog.Tokens["Map.Canvas"].Dark, ThemeResources.Current["Map.Canvas"]);
             Click("DiscardButton");
             Assert.Equal(3, library.ItemCount);
             var custom = new ThemeEntry(Guid.NewGuid().ToString("N"), new(1,"Polar",ThemeCatalog.Light,new()), false);

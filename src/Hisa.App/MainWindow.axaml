@@ -646,7 +646,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Border BorderBrush="{DynamicResource Text.Secondary}" BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,4,0,0">
+            <Border Margin="0,4,0,0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Canvas Width="14" Height="14">
                   <Ellipse Width="12" Height="12"
@@ -657,7 +657,7 @@
                            Canvas.Left="1"
                            Canvas.Top="1" />
                 </Canvas>
-                <TextBlock Foreground="{DynamicResource Text.Primary}" Text="Dotted ring = jump-range source system" />
+                <TextBlock Foreground="{DynamicResource Text.Primary}" Text="Dotted ring: range origin" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -668,29 +668,23 @@
                     Margin="10"
                     Spacing="6"
                     ZIndex="20">
-          <Border Background="{DynamicResource Surface.Secondary}"
-                  BorderBrush="{DynamicResource Text.Secondary}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="2"
-                  Opacity="0.92"
-                  HorizontalAlignment="Right"
-                  IsVisible="{Binding HasFollowableCharacters}">
-            <ComboBox Width="118"
-                      MinHeight="22"
-                      Padding="4,1"
-                      FontSize="10"
-                      ItemsSource="{Binding FollowCharacterOptions}"
-                      SelectedItem="{Binding FollowedCharacter, Mode=TwoWay}"
-                      DropDownOpened="OnFollowCharacterDropDownOpened"
-                      ToolTip.Tip="Center the map when this character changes systems">
-              <ComboBox.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </Border>
+          <ComboBox Width="118"
+                    MinHeight="22"
+                    Padding="4,1"
+                    FontSize="10"
+                    Opacity="0.92"
+                    HorizontalAlignment="Right"
+                    IsVisible="{Binding HasFollowableCharacters}"
+                    ItemsSource="{Binding FollowCharacterOptions}"
+                    SelectedItem="{Binding FollowedCharacter, Mode=TwoWay}"
+                    DropDownOpened="OnFollowCharacterDropDownOpened"
+                    ToolTip.Tip="Center the map when this character changes systems">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
           <Button Width="28"
                   Height="28"
                   Padding="0"
@@ -708,12 +702,7 @@
                   ToolTip.ShowDelay="80"
                   ToolTip.Placement="Bottom">
             <ToolTip.Tip>
-              <Border Background="{DynamicResource Surface.Menu}"
-                      BorderBrush="{DynamicResource Border.Default}"
-                      BorderThickness="1"
-                      CornerRadius="5"
-                      Padding="8"
-                      MaxWidth="320">
+              <Border MaxWidth="320">
                 <StackPanel Spacing="4">
                   <TextBlock Text="Map Legend"
                              Foreground="{DynamicResource Text.Primary}"
@@ -727,52 +716,52 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Border Width="12" Height="12" Background="{DynamicResource Map.Default}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" VerticalAlignment="Center" />
-                      <TextBlock Text="NPC station present"
+                      <TextBlock Text="NPC station"
                                  Foreground="{DynamicResource Text.Secondary}"
                                  VerticalAlignment="Center" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Border Width="18" Height="2" Background="{DynamicResource Connections.Constellation}" VerticalAlignment="Center" />
-                    <TextBlock Text="Link: same constellation"
+                    <TextBlock Text="Same constellation"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Border Width="18" Height="2" Background="{DynamicResource Connections.Region}" VerticalAlignment="Center" />
-                    <TextBlock Text="Link: same region, different constellation"
+                    <TextBlock Text="Same region"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Border Width="18" Height="2" Background="{DynamicResource Connections.CrossRegion}" VerticalAlignment="Center" />
-                    <TextBlock Text="Link: across regions"
+                    <TextBlock Text="Cross-region"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Spacing="4" IsVisible="{Binding IsAnsiblexLegendVisible}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#3DDC97" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 1 · 0–5 LY · free" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone1}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 1 · 0–5 LY · free" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#4C9AFF" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 2 · 5–10 LY · 2x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone2}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 2 · 5–10 LY · 2x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#F5C06A" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 3 · 10–15 LY · 6x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone3}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 3 · 10–15 LY · 6x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#F08A3C" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 4 · 15–20 LY · 9x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone4}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 4 · 15–20 LY · 9x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#E85D5D" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 5 · 20 LY+ · 15x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone5}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 5 · 20+ LY · 15x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Canvas Width="16" Height="16" VerticalAlignment="Center">
@@ -784,12 +773,12 @@
                       <Border Width="18" Height="3" VerticalAlignment="Center" CornerRadius="1">
                         <Border.Background>
                           <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <GradientStop Color="#4C9AFF" Offset="0" />
-                            <GradientStop Color="#F08A3C" Offset="1" />
+                            <GradientStop Color="{DynamicResource Ansiblex.Zone2.Color}" Offset="0" />
+                            <GradientStop Color="{DynamicResource Ansiblex.Zone4.Color}" Offset="1" />
                           </LinearGradientBrush>
                         </Border.Background>
                       </Border>
-                      <TextBlock Text="Ansiblex link across zones" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <TextBlock Text="Bridge between zones" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsRegionMode}">
@@ -801,7 +790,7 @@
                                Canvas.Left="2"
                                Canvas.Top="2" />
                     </Canvas>
-                    <TextBlock Text="Region: hidden links outside current map"
+                    <TextBlock Text="Link to another region"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
@@ -824,7 +813,7 @@
                         <Ellipse Width="10" Height="10" Fill="{DynamicResource Map.Default}" Stroke="{DynamicResource Map.Outline}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
                       </Grid>
                     </Grid>
-                    <TextBlock Text="Thera/Turnur marker shown on connected systems"
+                    <TextBlock Text="Thera/Turnur connection"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
@@ -833,7 +822,7 @@
                     <Border Width="16" Height="16" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1" CornerRadius="3">
                       <Image Source="avares://HISA/Assets/Icons/incursion.png" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="Incursion badge shown on active systems"
+                    <TextBlock Text="Active incursion"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
@@ -842,7 +831,7 @@
                     <Border Width="16" Height="16" Background="{DynamicResource Status.Info}" BorderBrush="{DynamicResource Overlay.Attacker}" BorderThickness="1" CornerRadius="3">
                       <Image Source="avares://HISA/Assets/Icons/sov_campaign.png" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="SOV campaign rings (blue defender / red attacker)"
+                    <TextBlock Text="SOV campaign (blue defends, red attacks)"
                                Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
@@ -882,6 +871,24 @@
                   ToolTip.ShowDelay="80"
                   ToolTip.Placement="Left">
             <Image Source="avares://HISA/Assets/Icons/expand.png"
+                   Width="15"
+                   Height="15"
+                   Stretch="Uniform" />
+          </Button>
+          <Button Width="27"
+                  Height="27"
+                  Padding="0"
+                  CornerRadius="7"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Status.Info}"
+                  BorderThickness="1"
+                  HorizontalAlignment="Right"
+                  IsVisible="{Binding FollowedCharacter.CharacterId, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                  Click="OnCenterOnFollowedCharacterClicked"
+                  ToolTip.Tip="Center on followed character"
+                  ToolTip.ShowDelay="80"
+                  ToolTip.Placement="Left">
+            <Image Source="avares://HISA/Assets/Icons/crosshair.png"
                    Width="15"
                    Height="15"
                    Stretch="Uniform" />

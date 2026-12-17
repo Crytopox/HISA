@@ -984,6 +984,85 @@ public sealed partial class XmppClientService : BackgroundService
         PresenceChanged?.Invoke();
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, XmppPresenceShow> _peerPresence =
+        new(StringComparer.Ordinal);
+
+    /// <summary>Presence of someone who is not on the roster but sent us presence directly.</summary>
+    internal void SetPeerPresence(string jid, XmppPresenceShow show)
+    {
+        var changed = show == XmppPresenceShow.Offline
+            ? _peerPresence.TryRemove(jid, out _)
+            : !_peerPresence.TryGetValue(jid, out var previous) || previous != show;
+        if (show != XmppPresenceShow.Offline) _peerPresence[jid] = show;
+        if (changed) PresenceChanged?.Invoke();
+    }
+
+    internal void ClearPeerPresence()
+    {
+        if (_peerPresence.IsEmpty) return;
+        _peerPresence.Clear();
+        PresenceChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Best known presence for a bare or room-occupant JID: our own status for our account, a room
+    /// occupant's status for a private room chat, the roster, presence sent to us directly, and then the
+    /// rooms we share with them. Offline only when none of those has seen them.
+    /// </summary>
+    public XmppPresenceShow ShowFor(string? jid)
+    {
+        if (string.IsNullOrWhiteSpace(jid)) return XmppPresenceShow.Offline;
+        var bare = XmppAddresses.Bare(jid) ?? jid;
+        if (Account is { } account && string.Equals(bare, XmppAddresses.Bare(account.Jid) ?? account.Jid, StringComparison.Ordinal))
+            return Online
+                ? OwnPresencePreferences.Show is XmppPresenceShow.Offline ? XmppPresenceShow.Online : OwnPresencePreferences.Show
+                : XmppPresenceShow.Offline;
+        if (!Online) return XmppPresenceShow.Offline;
+        var slash = jid.IndexOf('/');
+        if (slash > 0 && slash < jid.Length - 1 && _occupants.TryGetValue(bare, out var room))
+        {
+            var nick = jid[(slash + 1)..];
+            return room.FirstOrDefault(occupant => occupant.Nick == nick)?.Show ?? XmppPresenceShow.Offline;
+        }
+        var contact = Contacts.FirstOrDefault(item => item.Jid == bare);
+        if (contact is { Online: true }) return contact.EffectiveShow;
+        if (_peerPresence.TryGetValue(bare, out var peer)) return peer;
+        return SharedRoomShow(bare) ?? XmppPresenceShow.Offline;
+    }
+
+    private XmppPresenceShow? SharedRoomShow(string bare)
+    {
+        var at = bare.IndexOf('@');
+        var local = at > 0 ? NickKey(bare[..at]) : null;
+        XmppPresenceShow? best = null;
+        foreach (var occupants in _occupants.Values)
+        {
+            foreach (var occupant in occupants)
+            {
+                // Rooms that reveal real JIDs match exactly. Anonymous rooms hide them, so fall back to a
+                // nickname equal to the account name (the alliance's rooms use account names as nicks).
+                var match = occupant.Jid is { } real
+                    ? string.Equals(XmppAddresses.Bare(real) ?? real, bare, StringComparison.Ordinal)
+                    : local is not null && NickKey(occupant.Nick) == local;
+                if (match && (best is null || PresenceRank(occupant.Show) > PresenceRank(best.Value)))
+                    best = occupant.Show;
+            }
+        }
+        return best;
+    }
+
+    private static string NickKey(string value) => value.Trim().Replace(' ', '_').ToLowerInvariant();
+
+    private static int PresenceRank(XmppPresenceShow show) => show switch
+    {
+        XmppPresenceShow.Chat => 5,
+        XmppPresenceShow.Online => 4,
+        XmppPresenceShow.Away => 3,
+        XmppPresenceShow.ExtendedAway => 2,
+        XmppPresenceShow.DoNotDisturb => 1,
+        _ => 0
+    };
+
     internal void SetOccupants(string room, IReadOnlyList<XmppOccupant> occupants)
     {
         _occupants[room] = XmppOccupantOrder.Sort(occupants).ToArray();
@@ -1059,6 +1138,9 @@ public sealed partial class XmppClientService : BackgroundService
         if (!await _history.InsertAsync(account, message, token, delivery, readAtJoin)) return;
         MessageReceived?.Invoke(message);
         if (message.Recovered || message.Outgoing) return;
+        // Do Not Disturb silences every Jabber alert: no sound, no popup. Messages still arrive, count as
+        // unread and show in the feed; rule cooldowns are left untouched so nothing is used up while muted.
+        if (OwnPresencePreferences.Show == XmppPresenceShow.DoNotDisturb) return;
 
         var now = DateTimeOffset.UtcNow;
         var notificationRules = matched

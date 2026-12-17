@@ -32,6 +32,9 @@ public partial class IntelHistoryWindow : Window
     public IntelHistoryWindow()
     {
         InitializeComponent();
+        // The rounded border is drawn by the app; stop Windows 11 from clipping it with its own larger radius.
+        if (OperatingSystem.IsWindows())
+            Win32Properties.SetWindowCornerPreference(this, Win32Properties.WindowCornerPreference.DoNotRound);
         AddHandler(PointerMovedEvent, OnResizePointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnResizePointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => SubscribeToModel(DataContext as IntelHistoryViewModel);
