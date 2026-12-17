@@ -68,7 +68,9 @@ public static class XmppTopicAge
         return value.Length == 0 ? null : value;
     }
 }
-public sealed record XmppOccupant(string Nick, string? Jid, string Affiliation, string Role);
+/// <param name="Show">The occupant's &lt;show/&gt; from their room presence (online when absent).</param>
+public sealed record XmppOccupant(string Nick, string? Jid, string Affiliation, string Role,
+    XmppPresenceShow Show = XmppPresenceShow.Online);
 public sealed record XmppContactProfile(string Jid, byte[]? AvatarBytes = null, string? AvatarType = null,
     DateTimeOffset? LastSeenUtc = null, string? StatusText = null, bool Online = false,
     XmppPresenceShow Show = XmppPresenceShow.Offline);

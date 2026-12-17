@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Hisa.App"
         x:Class="Hisa.App.XmppWindow" Title="HISA · Jabber" Width="960" Height="620"
-        MinWidth="490" MinHeight="380" Background="{DynamicResource Jabber.Window}" FontFamily="{DynamicResource Typography.Family}"
+        MinWidth="490" MinHeight="380" Background="Transparent" TransparencyLevelHint="Transparent" FontFamily="{DynamicResource Typography.Family}"
         WindowDecorations="Full" CanResize="True" ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="0" WindowDrawnDecorations.TitleBarDecorations="None"
         Icon="avares://HISA/Assets/Brand/HISA-app.ico">
@@ -64,7 +64,8 @@
       <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="Button.window.close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+      <Setter Property="Background" Value="{DynamicResource Button.Danger}" />
+      <Setter Property="Foreground" Value="{DynamicResource Button.DangerText}" />
     </Style>
     <Style Selector="ToggleButton.icon">
       <Setter Property="Padding" Value="4,2" />
@@ -206,7 +207,7 @@
     </Style>
   </Window.Styles>
   <Grid x:Name="WindowRoot">
-  <Border x:Name="ChromeBorder" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="0"
+  <Border x:Name="ChromeBorder" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6"
           Background="{DynamicResource Jabber.Window}" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4,4,4,2" RowSpacing="2">
       <Grid x:Name="TitleBar" ColumnDefinitions="*,Auto" PointerPressed="OnTitleBarPressed">
@@ -389,7 +390,8 @@
               </Button>
             </Grid>
 
-            <Border x:Name="TopicPanel" Grid.Row="1" Background="{DynamicResource Surface.Secondary}" CornerRadius="3"
+            <Border x:Name="TopicPanel" Grid.Row="1" Background="{DynamicResource Surface.Elevated}" CornerRadius="3,3,0,0"
+                    BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1"
                     IsVisible="False" Padding="6,3">
               <Grid>
                 <Grid x:Name="TopicCollapsed" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
@@ -398,9 +400,9 @@
                                       Foreground="{DynamicResource Text.Primary}"
                                       VerticalAlignment="Center" LinkActivated="OnLinkActivated" />
                   <Button Grid.Column="1" Classes="icon" Click="ToggleTopic" ToolTip.Tip="Expand topic"
-                          MinWidth="18" MinHeight="18" Padding="2">
-                    <PathIcon Data="{StaticResource IconChevronRight}" Width="9" Height="9"
-                              Foreground="{DynamicResource Text.Muted}" />
+                          MinWidth="22" MinHeight="22" Padding="3">
+                    <PathIcon Data="{StaticResource IconChevronRight}" Width="12" Height="12"
+                              Foreground="{DynamicResource Text.Secondary}" />
                   </Button>
                   <TextBlock x:Name="TopicAgeCollapsed" Grid.Row="1" Grid.ColumnSpan="2"
                              FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}"
@@ -413,12 +415,12 @@
                                         LinkActivated="OnLinkActivated" />
                     <TextBlock x:Name="TopicAge" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}"
-                               Background="{DynamicResource Surface.Secondary}" Padding="6,0,0,0" />
+                               Background="{DynamicResource Surface.Elevated}" Padding="6,0,0,0" />
                   </Grid>
                   <Button Grid.Column="1" Classes="icon" Click="ToggleTopic" ToolTip.Tip="Collapse topic"
-                          MinWidth="18" MinHeight="18" Padding="2" VerticalAlignment="Top">
-                    <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="9"
-                              Foreground="{DynamicResource Text.Muted}" />
+                          MinWidth="22" MinHeight="22" Padding="3" VerticalAlignment="Top">
+                    <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
+                              Foreground="{DynamicResource Text.Secondary}" />
                   </Button>
                 </Grid>
               </Grid>
@@ -666,7 +668,8 @@
                   <TextBlock x:Name="SplitEmptyHint" Grid.Row="1" FontSize="12" TextWrapping="Wrap"
                              Foreground="{DynamicResource Text.Muted}"
                              Text="Right-click a tab and choose Move to split view." />
-                  <Border x:Name="SplitTopicPanel" Grid.Row="2" Background="{DynamicResource Surface.Secondary}" CornerRadius="3"
+                  <Border x:Name="SplitTopicPanel" Grid.Row="2" Background="{DynamicResource Surface.Elevated}" CornerRadius="3,3,0,0"
+                          BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1"
                           IsVisible="False" Padding="6,3">
                     <Grid>
                       <Grid x:Name="SplitTopicCollapsed" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
@@ -675,9 +678,9 @@
                                             Foreground="{DynamicResource Text.Primary}"
                                             VerticalAlignment="Center" LinkActivated="OnLinkActivated" />
                         <Button Grid.Column="1" Classes="icon" Click="ToggleTopic" Tag="split" ToolTip.Tip="Expand topic"
-                                MinWidth="18" MinHeight="18" Padding="2">
-                          <PathIcon Data="{StaticResource IconChevronRight}" Width="9" Height="9"
-                                    Foreground="{DynamicResource Text.Muted}" />
+                                MinWidth="22" MinHeight="22" Padding="3">
+                          <PathIcon Data="{StaticResource IconChevronRight}" Width="12" Height="12"
+                                    Foreground="{DynamicResource Text.Secondary}" />
                         </Button>
                         <TextBlock x:Name="SplitTopicAgeCollapsed" Grid.Row="1" Grid.ColumnSpan="2"
                                    FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}"
@@ -690,12 +693,12 @@
                                               LinkActivated="OnLinkActivated" />
                           <TextBlock x:Name="SplitTopicAge" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                      FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Jabber.Highlight}"
-                                     Background="{DynamicResource Surface.Secondary}" Padding="6,0,0,0" />
+                                     Background="{DynamicResource Surface.Elevated}" Padding="6,0,0,0" />
                         </Grid>
                         <Button Grid.Column="1" Classes="icon" Click="ToggleTopic" Tag="split" ToolTip.Tip="Collapse topic"
-                                MinWidth="18" MinHeight="18" Padding="2" VerticalAlignment="Top">
-                          <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="9"
-                                    Foreground="{DynamicResource Text.Muted}" />
+                                MinWidth="22" MinHeight="22" Padding="3" VerticalAlignment="Top">
+                          <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
+                                    Foreground="{DynamicResource Text.Secondary}" />
                         </Button>
                       </Grid>
                     </Grid>

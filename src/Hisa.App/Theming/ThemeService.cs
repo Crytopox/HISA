@@ -112,6 +112,7 @@ internal static class ThemeResources
         Current = theme;
         lock (Shared)
             foreach (var (key, brush) in Shared) brush.Color = Color.Parse(theme[key.Key]);
+        XmppColors.Refresh(theme);
         Populate(resources, theme, mapChanged);
     }
 
@@ -153,9 +154,16 @@ internal static class ThemeResources
         resources["TextControlBorderBrushFocused"] = resources["Focus.Ring"];
         resources["SystemAccentColor"] = Color.Parse(theme["Accent.Primary"]);
         resources["SystemControlHighlightAccentBrush"] = resources["Accent.Primary"];
+        // Checked toggles (map mode, toolbar toggles) get their own fill instead of Fluent's accent-derived one.
+        resources["ToggleButtonBackgroundChecked"] = resources["Button.Checked"];
+        resources["ToggleButtonBackgroundCheckedPointerOver"] = resources["Button.CheckedHover"];
+        resources["ToggleButtonBackgroundCheckedPressed"] = resources["Button.CheckedPressed"];
         resources["TextControlSelectionHighlightColor"] = resources["Surface.Selected"];
         resources["SystemControlFocusVisualPrimaryBrush"] = resources["Focus.Ring"];
         resources["SystemControlForegroundBaseHighBrush"] = resources["Text.Primary"];
+        // Gradient stops take a Color, not a brush: the map legend blends two zone colors.
+        for (var zone = 1; zone <= 5; zone++)
+            resources[$"Ansiblex.Zone{zone}.Color"] = Color.Parse(theme[$"Ansiblex.Zone{zone}"]);
         if (mapChanged || !resources.ContainsKey("Map.Appearance"))
             resources["Map.Appearance"] = new MapControl.MapRenderTheme(theme);
     }

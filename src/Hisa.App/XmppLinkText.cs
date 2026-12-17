@@ -419,8 +419,10 @@ public sealed partial class XmppLinkText : SelectableTextBlock
         }
     }
 
+    private static readonly FontFeatureCollection TabularDigits = [FontFeature.Parse("tnum")];
+
     private void AppendRun(string text, bool bold, bool italic, bool underline, double size, Uri? url,
-        List<Link> links, StringBuilder full, IBrush? foreground = null)
+        List<Link> links, StringBuilder full, IBrush? foreground = null, bool tabularDigits = false)
     {
         if (text.Length == 0) return;
         var run = new Run(text)
@@ -430,6 +432,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
             FontStyle = italic ? FontStyle.Italic : FontStyle.Normal,
             FontSize = size
         };
+        if (tabularDigits) run.FontFeatures = TabularDigits;
         if (underline && (url is null || UnderlineLinks))
             run.TextDecorations = new TextDecorationCollection { new TextDecoration { Location = TextDecorationLocation.Underline } };
         if (url is not null)
@@ -440,7 +443,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
 
     private Point TextPoint(Point point) => new(point.X - Padding.Left, point.Y - Padding.Top);
 
-    private static readonly IBrush DividerBrush = ThemeResources.Brush("Border.Default");
+    private static readonly IBrush DividerBrush = ThemeResources.Brush("Border.Subtle");
     private static readonly IBrush UnreadDividerBrush = ThemeResources.Brush("Status.Error");
     private static readonly IBrush DateRuleBrush = ThemeResources.Brush("Text.Muted");
     private static readonly IBrush DateTextBrush = ThemeResources.Brush("Text.Secondary");
@@ -640,7 +643,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
             var start = full.Length;
             var size = run.FontSize ?? (LayoutFontSize > 1 ? LayoutFontSize : FontSize);
             AppendRun(run.Text, run.Bold, run.Italic, run.Underline || run.Link is not null, size,
-                run.Link, links, full, run.Foreground);
+                run.Link, links, full, run.Foreground, run.TabularDigits);
             var length = full.Length - start;
             if (length <= 0) continue;
             if (!string.IsNullOrEmpty(run.SenderJid))
@@ -771,6 +774,8 @@ public sealed record XmppTranscriptRun
     public bool Italic { get; init; }
     public bool Underline { get; init; }
     public double? FontSize { get; init; }
+    /// <summary>Equal-width digits (OpenType tnum) so timestamps line up from row to row.</summary>
+    public bool TabularDigits { get; init; }
     public Uri? Link { get; init; }
     public string? SenderJid { get; init; }
     public string? Action { get; init; }

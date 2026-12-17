@@ -127,7 +127,7 @@ public partial class XmppWindow
             RenderTranscriptDocument(rows);
             CollectUnresolvedSenders(rows);
         }
-        OlderButton.IsVisible = tab.HasEarlier;
+        UpdateOlderButton();
         NewMessagesButton.IsVisible = tab.NewMessages;
         QueueTranscriptScroll(anchor, follow, scrollToId);
     }
@@ -201,7 +201,7 @@ public partial class XmppWindow
         tab.Follow = follow;
         TranscriptText.AppendDocument(BuildDocument(rows));
         CollectUnresolvedSenders(rows);
-        OlderButton.IsVisible = tab.HasEarlier;
+        UpdateOlderButton();
         NewMessagesButton.IsVisible = tab.NewMessages;
         QueueTranscriptScroll(null, follow, null);
         return true;
@@ -458,8 +458,13 @@ public partial class XmppWindow
         if (_restoringScroll) return;
         _active.Follow = NearBottom();
         if (_active.Follow) NewMessagesButton.IsVisible = _active.NewMessages = false;
+        UpdateOlderButton();
         VisibleRowsChanged();
     }
+
+    /// <summary>"Earlier messages" only appears once the reader has scrolled back to the top of what is loaded.</summary>
+    private void UpdateOlderButton() =>
+        OlderButton.IsVisible = _active.HasEarlier && TranscriptScroll.Offset.Y <= 36;
 
     private void ObserveVisibleRows()
     {
@@ -690,7 +695,7 @@ public partial class XmppWindow
                 runs.Add(new() { Text = "\n", Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId });
             }
             if (!string.IsNullOrEmpty(row.Time))
-                runs.Add(new() { Text = $"[{row.Time}] ", Foreground = timestamp, Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId });
+                runs.Add(new() { Text = $"[{row.Time}] ", Foreground = timestamp, TabularDigits = true, Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId });
             if (row.Message.RoomNotice)
             {
                 runs.Add(new()

@@ -435,7 +435,7 @@ public sealed partial class MapControl
         const double height = 18;
         parts.Add((new Size(chip.Width + 8, height), (context, rect) =>
         {
-            context.FillRectangle(GetCachedBrush(ParsedColors.Color(AnsiblexZones.ColorHex(line.Zone))), rect, 3);
+            context.FillRectangle(GetCachedBrush(Appearance.AnsiblexZone(line.Zone)), rect, 3);
             context.DrawText(chip, new Point(rect.X + 4, rect.Y + (height - chip.Height) / 2));
         }));
         void AddTextPart(FormattedText? text)

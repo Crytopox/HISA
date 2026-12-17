@@ -53,16 +53,8 @@ public partial class XmppWindow
     private static readonly IBrush UnreadBg = ThemeResources.Brush("Button.Danger");
     private static readonly IBrush UnreadCaption = ThemeResources.Brush("Status.Error");
     private static readonly IBrush TabCaption = ThemeResources.Brush("Text.Primary");
-    private static readonly IBrush AltRow = ThemeResources.Brush("Surface.Secondary");
-    private static readonly IBrush OwnerIcon = ThemeResources.Brush("Jabber.Away");
-    private static readonly IBrush AdminIcon = ThemeResources.Brush("Status.Info");
-    private static readonly IBrush ParticipantIcon = ThemeResources.Brush("Text.Muted");
-    private static readonly IBrush[] SenderPalette =
-    [
-        ThemeResources.Brush("Text.Secondary"), ThemeResources.Brush("Status.Success"), ThemeResources.Brush("Jabber.Away"),
-        ThemeResources.Brush("Status.Critical"), ThemeResources.Brush("Status.Error"), ThemeResources.Brush("Text.Secondary"),
-        ThemeResources.Brush("Status.Success"), ThemeResources.Brush("Status.Warning")
-    ];
+    // A faint tint of the text color, so alternate rows read on whatever surface the transcript sits on.
+    private static readonly IBrush AltRow = ThemeResources.Brush("Text.Primary", 0.045);
     private static readonly StreamGeometry ChevronRight = StreamGeometry.Parse("M9,6 L15,12 L9,18");
     private static readonly StreamGeometry ChevronDown = StreamGeometry.Parse("M6,9 L12,15 L18,9");
     // Filled glyphs sized for a 24×24 viewbox so they stay crisp at ~14px.
@@ -410,6 +402,15 @@ public partial class XmppWindow
         catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
     }
 
+    /// <summary>
+    /// A room tab comes back only if the room auto-joins or is still joined (the window was closed and
+    /// reopened while the app kept running). Otherwise it would reopen empty until left and joined again.
+    /// </summary>
+    private bool KeepRestoredTab(XmppConversation conversation) =>
+        conversation.Kind != XmppConversationKind.Room ||
+        _client.JoinedRooms.Contains(conversation.Jid) ||
+        _client.Rooms.Any(room => room.Jid == conversation.Jid && room.AutoJoin);
+
     private async Task RestoreWorkspaceAsync()
     {
         _saveAfter = default;
@@ -424,7 +425,8 @@ public partial class XmppWindow
         _tabs.Add(new(null));
         if (saved is not null)
         {
-            _tabs.AddRange(saved.Tabs.Distinct().Select(conversation => new ConversationTab(conversation)));
+            _tabs.AddRange(saved.Tabs.Distinct().Where(KeepRestoredTab)
+                .Select(conversation => new ConversationTab(conversation)));
             Width = Math.Clamp(saved.Width, MinWidth, 4000);
             Height = Math.Clamp(saved.Height, MinHeight, 3000);
             if (saved is { X: { } x, Y: { } y } &&
@@ -562,7 +564,7 @@ public partial class XmppWindow
             tab.Messages = messages;
             RenderTranscript(tab, anchor, follow);
         }
-        OlderButton.IsVisible = tab.HasEarlier;
+        UpdateOlderButton();
         NewMessagesButton.IsVisible = tab.NewMessages;
         await RefreshSplitAsync();
     }
@@ -851,6 +853,11 @@ public partial class XmppWindow
         var allContacts = contacts.Keys.Concat(recent.Select(source => source.Jid)).Distinct()
             .Select(jid => contacts.GetValueOrDefault(jid) ?? new(jid, ShortName(jid), false))
             .Where(contact => Match(contact.Name, contact.Jid))
+            // Contacts added by hand often have no presence subscription, so the server never sends their
+            // status; ShowFor also uses the rooms we share with them and presence sent to us directly.
+            .Select(contact => _client.ShowFor(contact.Jid) is var show && show != XmppPresenceShow.Offline
+                ? contact with { Online = true, Show = show }
+                : contact with { Online = false, Show = XmppPresenceShow.Offline })
             .OrderByDescending(contact => contact.Online)
             .ThenBy(contact => contact.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -960,7 +967,7 @@ public partial class XmppWindow
         {
             ConversationAddress.Text = jid;
             ConversationAddress.IsVisible = true;
-            ApplyConversationPresence(contact?.EffectiveShow ?? XmppPresenceShow.Offline, null, contact?.StatusText);
+            ApplyConversationPresence(_client.ShowFor(jid), null, contact?.StatusText);
             _ = RefreshConversationPresenceAsync(jid, contact);
         }
         else
@@ -1017,17 +1024,25 @@ public partial class XmppWindow
         {
             var profile = await _client.EnsureProfileAsync(jid);
             if (generation != _headerProfileGeneration || _selected?.Jid != jid) return;
-            var show = profile.Online ? profile.Show == XmppPresenceShow.Offline ? XmppPresenceShow.Online : profile.Show
-                : XmppPresenceShow.Offline;
-            if (contact is not null) show = contact.EffectiveShow;
+            var show = LiveShow(jid, profile);
             var detail = PresenceDetail(show, profile.LastSeenUtc, FormatLastSeen);
             ApplyConversationPresence(show, detail, profile.StatusText ?? contact?.StatusText);
         }
         catch
         {
             if (generation == _headerProfileGeneration && _selected?.Jid == jid)
-                ApplyConversationPresence(contact?.EffectiveShow ?? XmppPresenceShow.Offline, null, contact?.StatusText);
+                ApplyConversationPresence(_client.ShowFor(jid), null, contact?.StatusText);
         }
+    }
+
+    /// <summary>Live presence when we have any, otherwise what the profile lookup reported.</summary>
+    private XmppPresenceShow LiveShow(string jid, XmppContactProfile profile)
+    {
+        var live = _client.ShowFor(jid);
+        if (live != XmppPresenceShow.Offline) return live;
+        return profile.Online
+            ? profile.Show == XmppPresenceShow.Offline ? XmppPresenceShow.Online : profile.Show
+            : XmppPresenceShow.Offline;
     }
 
     private void UpdateTopic(string? jid, string? topic) =>
@@ -1148,13 +1163,15 @@ public partial class XmppWindow
 
     private static (StreamGeometry Icon, IBrush Brush) OccupantGlyph(XmppOccupant occupant)
     {
-        // Pidgin-style MUC tiers: owner = flag, admin/moderator = star, everyone else = person.
+        // Pidgin-style MUC tiers set the shape: owner = flag, admin/moderator = star, everyone else = person.
+        // The colour is the occupant's presence, like the dots elsewhere.
+        var brush = PresenceBrush(occupant.Show);
         var affiliation = occupant.Affiliation.ToLowerInvariant();
-        if (affiliation == "owner") return (IconFlag, AdminIcon);
+        if (affiliation == "owner") return (IconFlag, brush);
         if (affiliation == "admin" ||
             occupant.Role.Equals("moderator", StringComparison.OrdinalIgnoreCase))
-            return (IconStar, OwnerIcon);
-        return (IconParticipant, ParticipantIcon);
+            return (IconStar, brush);
+        return (IconParticipant, brush);
     }
 
     private void RenderTabs()
@@ -1170,8 +1187,7 @@ public partial class XmppWindow
             {
                 if (tab.Conversation is { Kind: XmppConversationKind.Direct } direct)
                 {
-                    var contact = _client.Contacts.FirstOrDefault(item => item.Jid == direct.Jid);
-                    pip.Background = PresenceBrush(contact?.EffectiveShow ?? XmppPresenceShow.Offline);
+                    pip.Background = PresenceBrush(_client.ShowFor(direct.Jid));
                     pip.IsVisible = true;
                 }
                 else
@@ -1650,58 +1666,40 @@ public partial class XmppWindow
         if (available <= 0) return;
 
         var wasOverflow = overflow.IsVisible;
-        var previousVisible = new bool[tabs.Count];
-        var previousCaptions = new double[tabs.Count];
-        for (var i = 0; i < tabs.Count; i++)
-        {
-            previousVisible[i] = tabs[i].Header!.IsVisible;
-            previousCaptions[i] = tabs[i].Caption?.MaxWidth ?? TabCaptionMaxWidth;
-        }
-
         // Headers must be measurable; Avalonia skips measure when IsVisible is false.
         // SizeChanged during this pass is ignored via _tabLayoutRunning.
         foreach (var tab in tabs)
             tab.Header!.IsVisible = true;
 
-        double MeasureTotal(double captionWidth)
+        // Measure each tab once, untrimmed, and split it into caption text and the rest (padding, presence
+        // pip, unread badge). Header.Measure returns its cached size while the header itself is still
+        // valid, even after a caption's MaxWidth changes, so the old per-candidate re-measuring read stale
+        // widths and the strip flipped between trimmed and full captions on every pass. The fit below is
+        // pure arithmetic on these numbers, so the same inputs always give the same layout.
+        var chrome = new double[tabs.Count];
+        var natural = new double[tabs.Count];
+        for (var i = 0; i < tabs.Count; i++)
         {
-            var total = 0d;
-            for (var index = 0; index < tabs.Count; index++)
-            {
-                if (tabs[index].Caption is { } caption) caption.MaxWidth = captionWidth;
-                var header = tabs[index].Header!;
-                header.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                total += header.DesiredSize.Width;
-                if (index > 0) total += TabStripSpacing;
-            }
-            return total;
+            var header = tabs[i].Header!;
+            var caption = tabs[i].Caption;
+            if (caption is not null) caption.MaxWidth = double.PositiveInfinity;
+            InvalidateMeasureUpTo(caption ?? (Control)header, header);
+            header.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            natural[i] = caption?.DesiredSize.Width ?? 0;
+            chrome[i] = Math.Max(0, header.DesiredSize.Width - natural[i]);
         }
 
-        double WidthOf(ConversationTab tab, double captionWidth)
-        {
-            if (tab.Caption is { } caption) caption.MaxWidth = captionWidth;
-            tab.Header!.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            return tab.Header.DesiredSize.Width;
-        }
-
-        var maxTotal = MeasureTotal(TabCaptionMaxWidth);
-        var minTotal = MeasureTotal(TabCaptionMinWidth);
+        var minTotal = XmppTabStripOverflow.TotalWidth(chrome, natural, TabStripSpacing, TabCaptionMinWidth);
 
         bool useOverflow;
         double captionWidth;
         bool[] nextVisible;
 
-        if (maxTotal <= available)
+        if (!XmppTabStripOverflow.ShouldUseOverflow(wasOverflow, minTotal, available, TabOverflowExitSlack))
         {
             useOverflow = false;
-            captionWidth = TabCaptionMaxWidth;
-            nextVisible = Enumerable.Repeat(true, tabs.Count).ToArray();
-        }
-        else if (!XmppTabStripOverflow.ShouldUseOverflow(wasOverflow, minTotal, available, TabOverflowExitSlack))
-        {
-            useOverflow = false;
-            captionWidth = XmppTabStripOverflow.FitCaptionWidth(
-                MeasureTotal, TabCaptionMinWidth, TabCaptionMaxWidth, available);
+            captionWidth = XmppTabStripOverflow.FitCaptionCap(
+                chrome, natural, TabStripSpacing, TabCaptionMinWidth, TabCaptionMaxWidth, available);
             nextVisible = Enumerable.Repeat(true, tabs.Count).ToArray();
         }
         else
@@ -1712,40 +1710,14 @@ public partial class XmppWindow
             var reserve = Math.Max(
                 TabOverflowButtonWidth,
                 overflow.DesiredSize.Width + overflow.Margin.Left + overflow.Margin.Right);
-            if (reserve <= 0) reserve = TabOverflowButtonWidth;
             var budget = Math.Max(0, available - reserve);
-            var widths = tabs.Select(tab => WidthOf(tab, TabCaptionMinWidth)).ToArray();
+            var widths = tabs.Select((_, i) => chrome[i] + Math.Min(natural[i], TabCaptionMinWidth)).ToArray();
             var active = split ? _splitTab : _active;
             var activeIndex = active is null ? -1 : tabs.IndexOf(active);
             var keep = XmppTabStripOverflow.SelectVisibleIndices(widths, TabStripSpacing, budget, activeIndex);
             nextVisible = new bool[tabs.Count];
             foreach (var index in keep)
                 nextVisible[index] = true;
-        }
-
-        var visibilityChanged = wasOverflow != useOverflow;
-        for (var i = 0; i < tabs.Count && !visibilityChanged; i++)
-            visibilityChanged = previousVisible[i] != nextVisible[i];
-
-        var captionChanged = false;
-        for (var i = 0; i < tabs.Count; i++)
-        {
-            if (Math.Abs(previousCaptions[i] - captionWidth) > 0.5)
-            {
-                captionChanged = true;
-                break;
-            }
-        }
-
-        if (!visibilityChanged && !captionChanged)
-        {
-            for (var i = 0; i < tabs.Count; i++)
-            {
-                if (tabs[i].Caption is { } caption)
-                    caption.MaxWidth = previousCaptions[i];
-                tabs[i].Header!.IsVisible = previousVisible[i];
-            }
-            return;
         }
 
         if (overflow.IsVisible != useOverflow)
@@ -1755,7 +1727,18 @@ public partial class XmppWindow
         {
             if (tabs[i].Caption is { } caption)
                 caption.MaxWidth = captionWidth;
-            tabs[i].Header!.IsVisible = nextVisible[i];
+            if (tabs[i].Header!.IsVisible != nextVisible[i])
+                tabs[i].Header!.IsVisible = nextVisible[i];
+        }
+    }
+
+    /// <summary>Marks <paramref name="from"/> and each visual ancestor up to <paramref name="to"/> for re-measure.</summary>
+    private static void InvalidateMeasureUpTo(Control from, Control to)
+    {
+        for (Visual? visual = from; visual is not null; visual = visual.GetVisualParent())
+        {
+            if (visual is Layoutable layoutable) layoutable.InvalidateMeasure();
+            if (ReferenceEquals(visual, to)) break;
         }
     }
 
@@ -2173,7 +2156,7 @@ public partial class XmppWindow
         previousAvatar?.Dispose();
         ContactCardAvatar.IsVisible = false;
         ContactCardInitials.IsVisible = true;
-        var initialShow = contact?.EffectiveShow ?? XmppPresenceShow.Offline;
+        var initialShow = _client.ShowFor(source.Jid);
         ApplyContactCardPresence(contact?.SubscriptionRequested == true, initialShow,
             PresenceDetail(initialShow, null, FormatLastSeen) ?? (initialShow == XmppPresenceShow.Offline ? "Loading…" : null),
             contact?.StatusText);
@@ -2183,12 +2166,9 @@ public partial class XmppWindow
         {
             var profile = await _client.EnsureProfileAsync(source.Jid);
             if (generation != _cardGeneration || !ContactCardPopup.IsOpen) return;
-            var show = profile.Online
-                ? (profile.Show == XmppPresenceShow.Offline ? XmppPresenceShow.Online : profile.Show)
-                : XmppPresenceShow.Offline;
-            if (contact is not null) show = contact.EffectiveShow;
+            var show = LiveShow(source.Jid, profile);
             var detail = PresenceDetail(show, profile.LastSeenUtc, FormatLastSeen);
-            ApplyContactCardPresence(false, show, detail, profile.StatusText);
+            ApplyContactCardPresence(false, show, detail, profile.StatusText ?? contact?.StatusText);
             if (profile.AvatarBytes is { Length: > 0 } bytes)
             {
                 await using var stream = new MemoryStream(bytes);
@@ -2305,6 +2285,8 @@ public partial class XmppWindow
         var maximized = WindowState == WindowState.Maximized;
         // A maximized native frame overhangs the screen edges; keep the content inside the work area.
         WindowRoot.Margin = maximized ? OffScreenMargin : default;
+        // Rounded only while floating; a maximized window sits flush with the screen edges.
+        ChromeBorder.CornerRadius = new CornerRadius(maximized ? 0 : 6);
         MaximizeButton.Content = maximized ? "❐" : "□";
         foreach (var grip in new Control[]
                  {
@@ -2495,16 +2477,8 @@ public partial class XmppWindow
         return string.Concat(parts[0].AsSpan(0, 1), parts[^1].AsSpan(0, 1)).ToUpperInvariant();
     }
 
-    internal static IBrush SenderColor(string sender)
-    {
-        unchecked
-        {
-            var hash = 2166136261;
-            foreach (var c in sender)
-                hash = (hash ^ c) * 16777619;
-            return SenderPalette[(int)(hash % (uint)SenderPalette.Length)];
-        }
-    }
+    /// <summary>XEP-0392 consistent color, so a nick matches what other Jabber clients show.</summary>
+    internal static IBrush SenderColor(string sender) => XmppColors.Nick(sender);
 
     private string FormatMessageTime(DateTimeOffset stamp)
     {

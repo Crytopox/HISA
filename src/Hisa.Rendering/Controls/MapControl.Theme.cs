@@ -53,6 +53,8 @@ public sealed partial class MapControl
         private readonly Dictionary<string, ImmutableSolidColorBrush> _brushes;
         internal IBrush B(string key) => _brushes[key];
         internal Color C(string key) => _brushes[key].Color;
+        // Zones 1 to 4 have their own color; zone 5 covers 20 LY and beyond, like AnsiblexZones.ColorHex.
+        internal Color AnsiblexZone(int zone) => C($"Ansiblex.Zone{(zone is >= 1 and <= 4 ? zone : 5)}");
         private readonly Dictionary<Color, Color> _readable = [];
         internal Color Readable(Color color)
         {
@@ -197,8 +199,8 @@ public sealed partial class MapControl
             AnsiblexHighlightedLinkPen = new(
             B("Connections.AnsiblexActive"), 3.1 * scale,
                 dashStyle: new DashStyle([4.2, 2.8], 0));
-            AnsiblexZonePens = CreateAnsiblexZonePens(2.2 * scale, 0);
-            AnsiblexZoneHighlightPens = CreateAnsiblexZonePens(3.1 * scale, 0.35);
+            AnsiblexZonePens = CreateAnsiblexZonePens(this, 2.2 * scale, 0);
+            AnsiblexZoneHighlightPens = CreateAnsiblexZonePens(this, 3.1 * scale, 0.35);
             AnsiblexCapitalRingPen = new(
             B("Connections.Origin"), 1.8 * scale,
                 dashStyle: new DashStyle([2.0, 1.6], 0));

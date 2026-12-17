@@ -1207,6 +1207,16 @@ public partial class MainWindow : Window
         MainMapControl.FitToView();
     }
 
+    private async void OnCenterOnFollowedCharacterClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_boundVm?.FollowedCharacter?.CharacterId is int characterId &&
+            _boundVm.TryGetCharacterLocation(characterId, out var location) &&
+            location is not null)
+        {
+            await CenterMapOnCharacterLocationAsync(location);
+        }
+    }
+
     private async void OnSelectAllIndicatorSovFilterClicked(object? sender, RoutedEventArgs e)
     {
         if (_boundVm is null)

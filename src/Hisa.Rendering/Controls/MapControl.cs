@@ -5404,8 +5404,8 @@ public sealed partial class MapControl : Control
             return highlighted ? AnsiblexZoneHighlightPens[fromZone.Value] : AnsiblexZonePens[fromZone.Value];
         }
 
-        var start = ParsedColors.Color(AnsiblexZones.ColorHex(fromZone.Value));
-        var end = ParsedColors.Color(AnsiblexZones.ColorHex(toZone.Value));
+        var start = Appearance.AnsiblexZone(fromZone.Value);
+        var end = Appearance.AnsiblexZone(toZone.Value);
         if (highlighted)
         {
             start = BlendColors(start, Colors.White, 0.35);
@@ -5425,12 +5425,12 @@ public sealed partial class MapControl : Control
         return new Pen(brush, (highlighted ? 3.2 : 2.2) * Appearance.LineScale, dashStyle: new DashStyle([4.2, 2.8], dashOffset));
     }
 
-    private static Pen[] CreateAnsiblexZonePens(double thickness, double brighten)
+    private static Pen[] CreateAnsiblexZonePens(MapRenderTheme theme, double thickness, double brighten)
     {
         var pens = new Pen[6];
         for (var zone = 1; zone <= 5; zone++)
         {
-            var color = ParsedColors.Color(AnsiblexZones.ColorHex(zone));
+            var color = theme.AnsiblexZone(zone);
             if (brighten > 0)
             {
                 color = BlendColors(color, Colors.White, brighten);
@@ -5448,13 +5448,13 @@ public sealed partial class MapControl : Control
     private Color GetAnsiblexZoneColor(MapNode node)
     {
         var zone = TryGetAnsiblexZone(node.Id);
-        return zone is null ? ParsedColors.Color("#98A6B8") : ParsedColors.Color(AnsiblexZones.ColorHex(zone.Value));
+        return zone is null ? ParsedColors.Color("#98A6B8") : Appearance.AnsiblexZone(zone.Value);
     }
 
     private Color GetAnsiblexLinkColor(long nodeId)
     {
         var zone = TryGetAnsiblexZone(nodeId);
-        return zone is null ? AnimatedAnsiblexColor : ParsedColors.Color(AnsiblexZones.ColorHex(zone.Value));
+        return zone is null ? AnimatedAnsiblexColor : Appearance.AnsiblexZone(zone.Value);
     }
 
     private int? TryGetAnsiblexZone(long nodeId)
@@ -5598,7 +5598,7 @@ public sealed partial class MapControl : Control
     {
         var width = AnsiblexCostPillWidth(text);
         var rect = new Rect(origin.X, origin.Y, width, height);
-        context.FillRectangle(GetCachedBrush(ParsedColors.Color(AnsiblexZones.ColorHex(zone))), rect, 3);
+        context.FillRectangle(GetCachedBrush(Appearance.AnsiblexZone(zone)), rect, 3);
         var arrowTop = origin.Y + ((height - AnsiblexDirectionArrowHeight) / 2);
         using (context.PushTransform(Matrix.CreateTranslation(origin.X + 5, arrowTop)))
         {
@@ -6961,7 +6961,7 @@ public sealed partial class MapControl : Control
         if (ShowIndicatorAnsiblexZone && IsAnsiblexZoneBadgeNode(node.Id) && TryGetAnsiblexZoneInfo(node.Id, out var ansiblexZone))
         {
             zoneChipText = CreateMapText($"Z{ansiblexZone.Zone}", MapTypography.SecondarySize, ParsedColors.Brush("#0D131D"), FontWeight.SemiBold);
-            zoneChipColor = ParsedColors.Color(AnsiblexZones.ColorHex(ansiblexZone.Zone));
+            zoneChipColor = Appearance.AnsiblexZone(ansiblexZone.Zone);
             zoneChipWidth = zoneChipText.Width + 8;
         }
 
