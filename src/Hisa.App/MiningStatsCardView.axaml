@@ -25,12 +25,12 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="Border.metric-divider">
-      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}" />
       <Setter Property="BorderThickness" Value="0,1,0,0" />
       <Setter Property="Padding" Value="0,8,0,0" />
     </Style>
   </UserControl.Styles>
-  <Border Padding="14,12" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="10">
+  <Border Padding="14,12" Background="{DynamicResource Surface.Secondary}" CornerRadius="6">
     <StackPanel Spacing="8">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <Border Width="36" Height="36" Margin="0,0,10,0" IsVisible="{Binding IsCharacter}"

@@ -18,78 +18,80 @@
         <TextBlock Classes="subtitle" Text="Cards shown on screen when an alert rule fires." />
       </StackPanel>
 
-      <StackPanel Grid.Row="1" Spacing="10">
-        <Border Classes="card">
-          <StackPanel Spacing="8">
-            <TextBlock Classes="card-title" Text="Behavior" />
-            <CheckBox x:Name="PopupEnabledCheckBox" Content="Show alert popups" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-              <StackPanel Spacing="3">
-                <TextBlock Classes="label" Text="Max cards on screen" />
-                <TextBox x:Name="PopupMaxCardsTextBox" PlaceholderText="8" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3">
-                <TextBlock Classes="label" Text="Auto-dismiss (seconds)" />
-                <TextBox x:Name="PopupAutoDismissTextBox" PlaceholderText="18" />
-              </StackPanel>
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <Border Classes="card">
-          <StackPanel Spacing="8">
-            <TextBlock Classes="card-title" Text="Size and opacity" />
-            <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="12">
-              <StackPanel Spacing="3">
-                <TextBlock Classes="label" Text="Width (px)" />
-                <TextBox x:Name="PopupWidthTextBox" PlaceholderText="250" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3">
-                <TextBlock Classes="label" Text="Height (px)" />
-                <TextBox x:Name="PopupHeightTextBox" PlaceholderText="320" />
-              </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="3">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="label" Text="Opacity" />
-                  <TextBlock Grid.Column="1" Classes="label"
-                             Text="{Binding #PopupOpacitySlider.Value, StringFormat={}{0:0}%}" />
-                </Grid>
-                <Slider x:Name="PopupOpacitySlider" Minimum="20" Maximum="100" Value="95" Margin="0,-6,0,-6" />
-              </StackPanel>
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <Border Classes="card">
-          <StackPanel Spacing="8">
-            <TextBlock Classes="card-title" Text="Position" />
-            <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="12">
-              <StackPanel Spacing="3">
-                <TextBlock Classes="label" Text="Anchor corner" />
-                <ComboBox x:Name="PopupAnchorComboBox" HorizontalAlignment="Stretch" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3">
-                <TextBlock Classes="label" Text="Offset X (px)" />
-                <TextBox x:Name="PopupOffsetXTextBox" PlaceholderText="12" />
-              </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="3">
-                <TextBlock Classes="label" Text="Offset Y (px)" />
-                <TextBox x:Name="PopupOffsetYTextBox" PlaceholderText="56" />
-              </StackPanel>
-            </Grid>
-            <Border Classes="card-inset">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="2">
-                  <TextBlock x:Name="PlacementStatusTextBlock" Classes="value" FontWeight="SemiBold" Text="Placement mode: Off" />
-                  <TextBlock Classes="hint" Text="Start placement, drag the sample popup where you want it, then stop. Offsets update automatically." />
+      <Border Grid.Row="1" Classes="sections">
+        <StackPanel>
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="card-title" Text="Behavior" />
+              <CheckBox x:Name="PopupEnabledCheckBox" Content="Show alert popups" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="3">
+                  <TextBlock Classes="label" Text="Max cards on screen" />
+                  <TextBox x:Name="PopupMaxCardsTextBox" PlaceholderText="8" />
                 </StackPanel>
-                <Button Grid.Column="1" x:Name="PlacementToggleButton" VerticalAlignment="Center" MinWidth="124"
-                        Content="Start placement" Click="OnPlacementToggleClicked" />
+                <StackPanel Grid.Column="1" Spacing="3">
+                  <TextBlock Classes="label" Text="Auto-dismiss (seconds)" />
+                  <TextBox x:Name="PopupAutoDismissTextBox" PlaceholderText="18" />
+                </StackPanel>
               </Grid>
-            </Border>
-          </StackPanel>
-        </Border>
-      </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="card-title" Text="Size and opacity" />
+              <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="12">
+                <StackPanel Spacing="3">
+                  <TextBlock Classes="label" Text="Width (px)" />
+                  <TextBox x:Name="PopupWidthTextBox" PlaceholderText="250" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3">
+                  <TextBlock Classes="label" Text="Height (px)" />
+                  <TextBox x:Name="PopupHeightTextBox" PlaceholderText="320" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="3">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="label" Text="Opacity" />
+                    <TextBlock Grid.Column="1" Classes="label"
+                               Text="{Binding #PopupOpacitySlider.Value, StringFormat={}{0:0}%}" />
+                  </Grid>
+                  <Slider x:Name="PopupOpacitySlider" Minimum="20" Maximum="100" Value="95" Margin="0,-6,0,-6" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="card-title" Text="Position" />
+              <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="12">
+                <StackPanel Spacing="3">
+                  <TextBlock Classes="label" Text="Anchor corner" />
+                  <ComboBox x:Name="PopupAnchorComboBox" HorizontalAlignment="Stretch" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3">
+                  <TextBlock Classes="label" Text="Offset X (px)" />
+                  <TextBox x:Name="PopupOffsetXTextBox" PlaceholderText="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="3">
+                  <TextBlock Classes="label" Text="Offset Y (px)" />
+                  <TextBox x:Name="PopupOffsetYTextBox" PlaceholderText="56" />
+                </StackPanel>
+              </Grid>
+              <Border Classes="card-inset">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="2">
+                    <TextBlock x:Name="PlacementStatusTextBlock" Classes="value" FontWeight="SemiBold" Text="Placement mode: Off" />
+                    <TextBlock Classes="hint" Text="Start placement, drag the sample popup where you want it, then stop. Offsets update automatically." />
+                  </StackPanel>
+                  <Button Grid.Column="1" x:Name="PlacementToggleButton" VerticalAlignment="Center" MinWidth="124"
+                          Content="Start placement" Click="OnPlacementToggleClicked" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
 
       <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Button Classes="primary footer" Content="Save" Click="OnSaveClicked" />

@@ -12,6 +12,15 @@ public partial class MiningSitesWindow : Window
     private readonly ObservableCollection<MiningSiteReportRow> _rows = [];
     private readonly List<MiningSiteReportRow> _allRows = [];
     private readonly long? _systemId;
+    private readonly Dictionary<string, Avalonia.Media.Imaging.Bitmap?> _icons = new(StringComparer.OrdinalIgnoreCase);
+
+    private Avalonia.Media.Imaging.Bitmap? UpgradeIcon(string upgradeName, int tier)
+    {
+        var key = $"{upgradeName}|{tier}";
+        if (!_icons.TryGetValue(key, out var icon))
+            _icons[key] = icon = SovUpgradesWindow.LoadSovUpgradeIcon(upgradeName, tier);
+        return icon;
+    }
 
     public MiningSitesWindow() { InitializeComponent(); _vm = null!; }
     public MiningSitesWindow(MainWindowViewModel vm, long? systemId = null) : this()
@@ -50,10 +59,10 @@ public partial class MiningSitesWindow : Window
         {
             var key = $"{item.System.SolarSystemId}|{item.Upgrade.UpgradeName}|{item.Upgrade.Tier}";
             reportByKey.TryGetValue(key, out var report);
-            _allRows.Add(new MiningSiteReportRow { SolarSystemId = item.System.SolarSystemId, SystemName = item.System.SolarSystemName, UpgradeName = item.Upgrade.UpgradeName, Tier = item.Upgrade.Tier, Status = report?.Status ?? MiningSiteStatus.Available, AvailableAtUtc = report?.AvailableAtUtc });
+            _allRows.Add(new MiningSiteReportRow { SolarSystemId = item.System.SolarSystemId, SystemName = item.System.SolarSystemName, UpgradeName = item.Upgrade.UpgradeName, Tier = item.Upgrade.Tier, Status = report?.Status ?? MiningSiteStatus.Available, AvailableAtUtc = report?.AvailableAtUtc, Icon = UpgradeIcon(item.Upgrade.UpgradeName, item.Upgrade.Tier) });
         }
         foreach (var report in reports.Where(x => (!_systemId.HasValue || x.SolarSystemId == _systemId.Value) && !_allRows.Any(r => r.SolarSystemId == x.SolarSystemId && r.UpgradeName.Equals(x.UpgradeName, StringComparison.OrdinalIgnoreCase) && r.Tier == x.Tier)))
-            _allRows.Add(new MiningSiteReportRow { SolarSystemId = report.SolarSystemId, SystemName = report.SolarSystemName, UpgradeName = report.UpgradeName, Tier = report.Tier, Status = report.Status, AvailableAtUtc = report.AvailableAtUtc });
+            _allRows.Add(new MiningSiteReportRow { SolarSystemId = report.SolarSystemId, SystemName = report.SolarSystemName, UpgradeName = report.UpgradeName, Tier = report.Tier, Status = report.Status, AvailableAtUtc = report.AvailableAtUtc, Icon = UpgradeIcon(report.UpgradeName, report.Tier) });
         ApplyFilter();
     }
 
