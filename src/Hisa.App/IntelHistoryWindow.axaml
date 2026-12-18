@@ -4,16 +4,20 @@
         x:Class="Hisa.App.IntelHistoryWindow"
         x:DataType="vm:IntelHistoryViewModel"
         Title="Intel History" Width="380" Height="520" MinWidth="280" MinHeight="160"
-        SystemDecorations="None" CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False"
-        ShowInTaskbar="False" Background="#101722">
+        WindowDecorations="None" CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False"
+        ShowInTaskbar="False" Background="Transparent" TransparencyLevelHint="Transparent">
   <Window.Styles>
     <Style Selector="Button.compact">
       <Setter Property="Padding" Value="4,1" />
       <Setter Property="MinHeight" Value="18" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#B9CCE3" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Button.Danger}" />
+      <Setter Property="Foreground" Value="{DynamicResource Button.DangerText}" />
     </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="Padding" Value="0" />
@@ -22,12 +26,13 @@
     </Style>
   </Window.Styles>
   <Grid>
-  <Border BorderBrush="#304057" BorderThickness="1" CornerRadius="6">
+  <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6"
+          Background="{DynamicResource Surface.Application}" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto">
-      <Border Grid.Row="0" x:Name="DragHandle" Background="#172232" BorderBrush="#29394E" BorderThickness="0,0,0,1" Padding="7,3,4,3" Cursor="SizeAll" PointerPressed="OnHeaderPointerPressed">
+      <Border Grid.Row="0" x:Name="DragHandle" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1" CornerRadius="5,5,0,0" Padding="7,3,4,3" Cursor="SizeAll" PointerPressed="OnHeaderPointerPressed">
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" Background="Transparent">
           <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsHitTestVisible="False">
-            <TextBlock Text="INTEL HISTORY" FontSize="11" FontWeight="SemiBold" Foreground="#E1EBF7" />
+            <TextBlock Text="INTEL HISTORY" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
           </StackPanel>
           <Button Grid.Column="1" Classes="compact" Content="Channels" ToolTip.Tip="Choose channels for this overlay">
             <Button.Flyout>
@@ -35,7 +40,7 @@
                 <StackPanel Width="230" Spacing="8">
                   <TextBlock Text="CHANNELS" FontSize="11" FontWeight="SemiBold" />
                   <CheckBox Content="Follow all channels" IsChecked="{Binding FollowAllChannels, Mode=TwoWay}" />
-                  <Border Height="1" Background="#304057" />
+                  <Border Height="1" Background="{DynamicResource Surface.Selected}" />
                   <ScrollViewer MaxHeight="260">
                     <ItemsControl ItemsSource="{Binding Channels}">
                       <ItemsControl.ItemTemplate>
@@ -45,14 +50,14 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </ScrollViewer>
-                  <TextBlock Text="Channel sources are configured in Intel Settings." TextWrapping="Wrap" FontSize="11" Foreground="#8B9DB5" />
+                  <TextBlock Text="Channel sources are configured in Intel Settings." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource Text.Muted}" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>
           </Button>
           <ToggleButton Grid.Column="2" x:Name="AlwaysOnTopToggle" Content="Always on top"
                         IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" FontSize="11" Padding="6,1" MinHeight="18" />
-          <Button Grid.Column="3" Classes="compact" Content="×" FontSize="17" Click="OnHideClicked" ToolTip.Tip="Hide history" />
+          <Button Grid.Column="3" Classes="compact close" Content="✕" Padding="6,1" Margin="2,0,0,0" Click="OnHideClicked" ToolTip.Tip="Hide history" />
         </Grid>
       </Border>
       <ListBox Grid.Row="1" x:Name="HistoryList" ItemsSource="{Binding VisibleRows}" Background="Transparent"
@@ -60,29 +65,29 @@
         <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:IntelHistoryRow">
-            <Border BorderBrush="#263346" BorderThickness="0,0,0,1" Padding="6,4">
+            <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1" Padding="6,4">
               <StackPanel Spacing="2">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
                   <TextBlock Text="{Binding EventIcon}" Foreground="{Binding Accent}" FontSize="10" ToolTip.Tip="{Binding EventLabel}" />
                   <TextBlock Grid.Column="1" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Report.ChannelName}">
-                    <Run Text="{Binding Report.ReporterName}" FontWeight="SemiBold" Foreground="#C9D8EC" />
-                    <Run Text=" · " Foreground="#617791" /><Run Text="{Binding Report.ChannelName}" Foreground="#7FA3CA" />
+                    <Run Text="{Binding Report.ReporterName}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                    <Run Text=" · " Foreground="{DynamicResource Text.Muted}" /><Run Text="{Binding Report.ChannelName}" Foreground="{DynamicResource Text.Muted}" />
                   </TextBlock>
-                  <TextBlock Grid.Column="2" Text="{Binding Age}" Foreground="#90A3BC" FontSize="10" ToolTip.Tip="{Binding TimestampLabel}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Age}" Foreground="{DynamicResource Text.Muted}" FontSize="10" ToolTip.Tip="{Binding TimestampLabel}" />
                 </Grid>
-                <SelectableTextBlock Text="{Binding Report.MessageText}" TextWrapping="Wrap" FontSize="11" LineHeight="14" Foreground="#E1E8F2" />
+                <SelectableTextBlock Text="{Binding Report.MessageText}" TextWrapping="Wrap" FontSize="11" LineHeight="14" Foreground="{DynamicResource Text.Primary}" />
                 <ItemsControl ItemsSource="{Binding Metadata}" IsVisible="{Binding HasMetadata}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.DataTemplates>
                     <DataTemplate DataType="{x:Type vm:IntelHistorySystem}" x:DataType="vm:IntelHistorySystem">
-                      <Button Classes="compact" Content="{Binding Name}" FontSize="9" Foreground="#91C5FC" Background="#17283C" Margin="0,0,3,0"
+                      <Button Classes="compact" Content="{Binding Name}" FontSize="9" Foreground="{DynamicResource Accent.Secondary}" Background="{DynamicResource Surface.Secondary}" Margin="0,0,3,0"
                               IsEnabled="{Binding CanNavigate}" Click="OnSystemClicked" ToolTip.Tip="Show system on the map" />
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type vm:IntelHistoryShipToken}" x:DataType="vm:IntelHistoryShipToken">
-                      <Border Background="#192537" CornerRadius="2" Padding="3,0" Margin="0,0,3,0" ToolTip.Tip="{Binding Tooltip}">
+                      <Border Background="{DynamicResource Surface.Secondary}" CornerRadius="2" Padding="3,0" Margin="0,0,3,0" ToolTip.Tip="{Binding Tooltip}">
                         <StackPanel Orientation="Horizontal" Spacing="2" Height="18">
                           <Image Source="{Binding Ship.ShipBitmap}" Width="15" Height="15" IsVisible="{Binding Ship.HasShipBitmap}" />
-                          <TextBlock Text="◇" Foreground="#91A7C4" VerticalAlignment="Center" IsVisible="{Binding Ship.HasNoShipBitmap}" />
+                          <TextBlock Text="◇" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" IsVisible="{Binding Ship.HasNoShipBitmap}" />
                           <TextBlock FontSize="9" Foreground="{Binding Foreground}" VerticalAlignment="Center">
                             <Run Text="{Binding Ship.Count}" /><Run Text="× " /><Run Text="{Binding Ship.ShipName}" />
                           </TextBlock>
@@ -90,15 +95,21 @@
                       </Border>
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type vm:IntelOverlayHostileCard}" x:DataType="vm:IntelOverlayHostileCard">
-                      <Button Classes="compact" Click="OnPilotClicked" ToolTip.Tip="{Binding TooltipText}" Margin="0,0,3,0" Padding="1,0" Background="#192537">
-                        <Grid Width="18" Height="18">
-                          <Image Source="{Binding PortraitBitmap}" Width="18" Height="18" IsVisible="{Binding HasPortraitBitmap}" />
-                          <TextBlock Text="{Binding PortraitFallbackText}" Foreground="#91A7C4" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
-                        </Grid>
+                      <Button Classes="compact" Click="OnPilotClicked" ToolTip.Tip="{Binding TooltipText}" Margin="0,0,3,0" Padding="1,0" Background="{DynamicResource Surface.Secondary}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Border Classes="report-pill compact" MinWidth="16"
+                                  IsVisible="{Binding HasThreatChip}" ToolTip.Tip="{Binding ThreatChipTooltip}" BorderBrush="{Binding ThreatChipBrush}">
+                            <TextBlock Text="{Binding ThreatChipText}" FontSize="8" HorizontalAlignment="Center" />
+                          </Border>
+                          <Grid Width="18" Height="18">
+                            <Image Source="{Binding PortraitBitmap}" Width="18" Height="18" IsVisible="{Binding HasPortraitBitmap}" />
+                            <TextBlock Text="{Binding PortraitFallbackText}" Foreground="{DynamicResource Text.Secondary}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
+                          </Grid>
+                        </StackPanel>
                       </Button>
                     </DataTemplate>
                     <DataTemplate DataType="{x:Type vm:IntelHistoryOverflowToken}" x:DataType="vm:IntelHistoryOverflowToken">
-                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Tooltip}" FontSize="9" Foreground="#90A3BC" Margin="2,2" />
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Tooltip}" FontSize="9" Foreground="{DynamicResource Text.Muted}" Margin="2,2" />
                     </DataTemplate>
                   </ItemsControl.DataTemplates>
                 </ItemsControl>
@@ -107,14 +118,14 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock Grid.Row="1" Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" Foreground="#90A3BC"
+      <TextBlock Grid.Row="1" Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" Foreground="{DynamicResource Text.Muted}"
                  TextWrapping="Wrap" Margin="22" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
-      <Border Grid.Row="2" BorderBrush="#29394E" BorderThickness="0,1,0,0" Padding="6,1,2,1">
+      <Border Grid.Row="2" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,1,0,0" Padding="6,1,2,1">
         <Grid ColumnDefinitions="*,Auto,Auto">
-          <TextBlock Text="{Binding Summary}" Foreground="#7F93AE" FontSize="10" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Text.Muted}" FontSize="10" VerticalAlignment="Center" />
           <Button Grid.Column="1" x:Name="NewReportsButton" Classes="compact" Content="↑ New reports" Click="OnNewReportsClicked" IsVisible="False" />
           <Border Grid.Column="2" Width="18" Background="Transparent" Tag="SouthEast" Cursor="BottomRightCorner" PointerPressed="OnResizePointerPressed" ToolTip.Tip="Resize history">
-            <TextBlock Text="◢" FontSize="12" Foreground="#687F9E" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
+            <TextBlock Text="◢" FontSize="12" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
           </Border>
         </Grid>
       </Border>

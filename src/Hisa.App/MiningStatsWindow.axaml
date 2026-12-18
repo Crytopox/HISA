@@ -7,17 +7,17 @@
         Title="Mining Stats"
         Width="920" Height="480"
         MinWidth="840" MinHeight="440"
-        Background="#0D131D">
+        Background="{DynamicResource Surface.Application}">
   <Window.Resources>
     <converters:MiningRangeModeDisplayConverter x:Key="MiningRangeModeDisplayConverter" />
     <converters:MiningOverlayRangeModeDisplayConverter x:Key="MiningOverlayRangeModeDisplayConverter" />
   </Window.Resources>
   <Grid Margin="12" RowDefinitions="Auto,*" RowSpacing="10">
-    <Border Padding="14,12" CornerRadius="10" Background="#131D2B" BorderBrush="#32425C" BorderThickness="1">
+    <Border Padding="2,0,2,12" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="10">
         <StackPanel Spacing="2">
-          <TextBlock Text="Live Mining Sessions" FontSize="20" FontWeight="SemiBold" Foreground="#F3F7FF" />
-          <TextBlock Text="{Binding MiningWindowStatus}" Foreground="#A4B7CE" TextWrapping="Wrap" />
+          <TextBlock Text="Live Mining Sessions" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+          <TextBlock Text="{Binding MiningWindowStatus}" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
         </StackPanel>
         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="16">
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -40,8 +40,7 @@
           </StackPanel>
           <Button Grid.Column="3" Content="Character Breakdown" Click="OnOpenCharacterBreakdownClicked" />
         </Grid>
-        <Border BorderBrush="#2A3C53" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-          <StackPanel Orientation="Horizontal" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Overlay range" VerticalAlignment="Center" Margin="0,0,4,0" />
             <ComboBox Width="144"
                       AutomationProperties.Name="Overlay range"
@@ -79,7 +78,6 @@
               </Button.Flyout>
             </Button>
           </StackPanel>
-        </Border>
       </StackPanel>
     </Border>
 
@@ -88,10 +86,9 @@
         <Panel IsVisible="{Binding HasAggregateMiningStats}">
           <vm:MiningStatsCardView DataContext="{Binding AggregateMiningStatsCard}" VerticalAlignment="Top" />
         </Panel>
-        <Border IsVisible="{Binding HasNoMiningStats}" VerticalAlignment="Top" Padding="14" CornerRadius="10"
-                Background="#101826" BorderBrush="#243247" BorderThickness="1">
+        <Border IsVisible="{Binding HasNoMiningStats}" VerticalAlignment="Top" Padding="2,4">
           <TextBlock Text="No mining stats are available for the selected range yet."
-                     Foreground="#A4B7CE" TextWrapping="Wrap" />
+                     Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
         </Border>
       </Panel>
     </ScrollViewer>

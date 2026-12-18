@@ -847,6 +847,29 @@ public sealed class XmppHistoryTests
     }
 
     [Fact]
+    public async Task LatestReadsCanStartAtATimeAndTakeALimit()
+    {
+        using var database = new TestDatabase();
+        using var history = new XmppHistoryStore(database.ConnectionString);
+        const string account = "pilot@example.org";
+        var token = CancellationToken.None;
+        await history.InitializeAsync(token);
+        var start = DateTimeOffset.UtcNow.AddDays(-3);
+        foreach (var number in Enumerable.Range(1, 10))
+            Assert.True(await history.InsertAsync(account, CreateMessage($"m{number}", $"since-{number}") with
+            {
+                Timestamp = start.AddHours(number * 6), IsFleetPing = false
+            }, token));
+        var conversation = CreateMessage("", "").Conversation;
+
+        var recent = await history.ReadAsync(account, conversation, false, null, token, since: start.AddHours(48));
+        Assert.Equal(new[] { "m8", "m9", "m10" }, recent.Select(message => message.Body));
+        var latest = await history.ReadAsync(account, conversation, false, null, token, limit: 4);
+        Assert.Equal(new[] { "m7", "m8", "m9", "m10" }, latest.Select(message => message.Body));
+        Assert.Equal(10, (await history.ReadAsync(account, conversation, false, null, token)).Count);
+    }
+
+    [Fact]
     public async Task PruneCapsTheSessionArchivePerConversationAndFeedReadsUseStoredColumns()
     {
         using var database = new TestDatabase();

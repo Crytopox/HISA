@@ -16,6 +16,7 @@ public partial class FleetBoostSettingsWindow : Window
         if (_settings is not null) ChannelsText.Text = string.Join(Environment.NewLine,
             await _settings.GetAsync<string[]>("FleetBoost.Channels") ?? []);
     }
+    private void OnClose(object? sender, RoutedEventArgs e) => Close();
     private async void OnSave(object? sender, RoutedEventArgs e)
     {
         if (_settings is null || _tracker is null) return;

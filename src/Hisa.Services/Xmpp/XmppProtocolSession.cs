@@ -588,7 +588,9 @@ internal sealed partial class XmppProtocolSession(
         var contact = _contacts.GetValueOrDefault(jid);
         var online = contact?.Online == true ||
             (_presentResources.TryGetValue(jid, out var live) && live.Count > 0);
-        var show = contact?.EffectiveShow ?? (online ? XmppPresenceShow.Online : XmppPresenceShow.Offline);
+        var show = contact is { Online: true } ? contact.EffectiveShow
+            : _presentResources.TryGetValue(jid, out var resources) && resources.Count > 0 ? BestShow(resources.Values)
+            : XmppPresenceShow.Offline;
         DateTimeOffset? lastSeen = online ? DateTimeOffset.UtcNow : null;
         string? statusText = online ? contact?.StatusText : null;
         if (!online)
@@ -661,7 +663,8 @@ internal sealed partial class XmppProtocolSession(
                 PublishPresence();
             }
 
-            ApplyOccupantPresence(from, fullFrom, type, extension);
+            ApplyOccupantPresence(from, fullFrom, type, extension, self, PresenceStatus(stanza),
+                ParseShow(ClientChildValue(stanza, "show")));
             return;
         }
 
@@ -685,7 +688,12 @@ internal sealed partial class XmppProtocolSession(
         }
         else if (type == "unavailable") resources.Remove(fullFrom);
         if (resources.Count == 0) _presentResources.Remove(from);
-        if (!_contacts.TryGetValue(from, out var contact)) return;
+        if (!_contacts.TryGetValue(from, out var contact))
+        {
+            // Not on our roster (a direct chat with someone we never added): still let the UI colour them.
+            client.SetPeerPresence(from, resources.Count > 0 ? BestShow(resources.Values) : XmppPresenceShow.Offline);
+            return;
+        }
         var nowOnline = resources.Count > 0;
         var show = BestShow(resources.Values);
         var statusText = BestStatus(resources.Values);
@@ -749,7 +757,8 @@ internal sealed partial class XmppProtocolSession(
 
     private readonly record struct ResourcePresence(XmppPresenceShow Show, string? StatusText);
 
-    private void ApplyOccupantPresence(string roomJid, string fullFrom, string? type, XElement? extension)
+    private void ApplyOccupantPresence(string roomJid, string fullFrom, string? type, XElement? extension,
+        bool self = false, string? statusText = null, XmppPresenceShow show = XmppPresenceShow.Online)
     {
         var separator = fullFrom.IndexOf('/');
         if (separator < 0 || separator == fullFrom.Length - 1) return;
@@ -758,7 +767,19 @@ internal sealed partial class XmppProtocolSession(
             _occupants[roomJid] = roomOccupants = new(StringComparer.Ordinal);
 
         var item = extension?.Element(MucUser + "item");
-        var nickChange = extension?.Elements(MucUser + "status").Any(status => Attr(status, "code") == "303") == true;
+        var codes = extension?.Elements(MucUser + "status").Select(status => Attr(status, "code"))
+            .OfType<string>().ToArray() ?? [];
+        var nickChange = codes.Contains("303");
+        // The roster the room sends while we join ends with our own presence (status 110); only
+        // changes after that are announced, and never our own.
+        if (!self && _joined.ContainsKey(roomJid) &&
+            XmppOccupantChange.Classify(type, codes, roomOccupants.ContainsKey(nick), Attr(item, "nick")) is { } kind)
+        {
+            var reason = item?.Element(MucUser + "reason")?.Value;
+            client.EnqueueOccupantChange(new XmppOccupantChange(roomJid, nick, kind,
+                kind == XmppOccupantChangeKind.NickChanged ? Attr(item, "nick") : null,
+                string.IsNullOrWhiteSpace(reason) ? statusText : reason.Trim()));
+        }
         if (type == "unavailable")
         {
             if (nickChange && Attr(item, "nick") is { Length: > 0 } newNick)
@@ -775,7 +796,7 @@ internal sealed partial class XmppProtocolSession(
         var affiliation = Attr(item, "affiliation") ?? "none";
         var role = Attr(item, "role") ?? "participant";
         var jid = XmppAddresses.Bare(Attr(item, "jid"));
-        roomOccupants[nick] = new(nick, jid, affiliation, role);
+        roomOccupants[nick] = new(nick, jid, affiliation, role, show);
         client.SetOccupants(roomJid, roomOccupants.Values.ToArray());
     }
 
@@ -984,6 +1005,7 @@ internal sealed partial class XmppProtocolSession(
         if (!stream.StreamEstablished) return;
         // Preserve roster JIDs for the next refresh, but drop stale online state.
         client.PublishPresence(_contacts.Values.Select(contact => contact with { Online = false }), []);
+        client.ClearPeerPresence();
     }
 }
 

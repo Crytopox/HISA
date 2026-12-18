@@ -37,6 +37,7 @@ public static class ServiceCollectionExtensions
             client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
         });
         services.AddSingleton<IEveCharacterResolver,EveCharacterResolver>();
+        services.AddSingleton<IEveCorporationResolver, Clients.EveCorporationResolver>();
         services.AddHttpClient<IEsiAuthService, EsiAuthService>((sp, client) =>
         {
             ApplyCommonHeaders(sp, client);
@@ -50,6 +51,13 @@ public static class ServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(30);
             ApplyCommonHeaders(sp, client);
         });
+
+        services.AddHttpClient(EveServerStatusClient.ClientName, (sp, client) =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+            ApplyCommonHeaders(sp, client);
+        });
+        services.AddSingleton<IEveServerStatusClient, EveServerStatusClient>();
 
         return services;
     }

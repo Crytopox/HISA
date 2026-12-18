@@ -35,15 +35,18 @@ public partial class MainWindow
             Add("Quit", () => desktop.Shutdown());
 
             var icon = new TrayIcon { Icon = Icon, ToolTipText = "HISA", Menu = menu };
+            // Avalonia 12 creates the platform tray icon (and its menu exporter) only once the icon is attached to the
+            // app, so attach first; no exporter then means this platform has no tray.
+            TrayIcon.SetIcons(app, new TrayIcons { icon });
             if (icon.NativeMenuExporter is null)
             {
+                TrayIcon.SetIcons(app, null);
                 icon.Dispose();
                 return;
             }
 
             icon.Clicked += (_, _) => Dispatcher.UIThread.Post(RestoreFromTray);
             _trayIcon = icon;
-            TrayIcon.SetIcons(app, new TrayIcons { icon });
         }
 
         if (!OperatingSystem.IsLinux())
@@ -92,7 +95,7 @@ public partial class MainWindow
 
     // The probe runs every 3 s on the UI thread (never concurrently), so one session-bus connection
     // is kept and reused; it is dropped and reopened after any failure.
-    private static Connection? _trayProbeConnection;
+    private static DBusConnection? _trayProbeConnection;
     private static string? _trayProbeAddress;
 
     private static void DropTrayProbeConnection()
@@ -107,7 +110,7 @@ public partial class MainWindow
         const string watcher = "org.kde.StatusNotifierWatcher";
         try
         {
-            if (Address.Session is not { Length: > 0 } address)
+            if (DBusAddress.Session is not { Length: > 0 } address)
             {
                 DropTrayProbeConnection();
                 return null;
@@ -117,7 +120,7 @@ public partial class MainWindow
             if (_trayProbeConnection is null || _trayProbeAddress != address)
             {
                 DropTrayProbeConnection();
-                var created = new Connection(address);
+                var created = new DBusConnection(address);
                 _trayProbeConnection = created;
                 _trayProbeAddress = address;
                 await created.ConnectAsync().AsTask().WaitAsync(timeout.Token);
@@ -152,12 +155,12 @@ public partial class MainWindow
             }).WaitAsync(timeout.Token);
             return available ? owner : null;
         }
-        catch (DBusException)
+        catch (DBusErrorReplyException)
         {
             // A method error (e.g. no watcher owns the name) leaves the connection usable.
             return null;
         }
-        catch (Exception ex) when (ex is ConnectException or DisconnectedException or ProtocolException
+        catch (Exception ex) when (ex is DBusExceptionBase
             or IOException or OperationCanceledException or InvalidOperationException or System.Net.Sockets.SocketException)
         {
             DropTrayProbeConnection();

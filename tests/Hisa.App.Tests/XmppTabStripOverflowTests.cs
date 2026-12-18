@@ -65,4 +65,44 @@ public sealed class XmppTabStripOverflowTests
         Assert.True(Measure(fitted) <= 300);
         Assert.True(Measure(Math.Min(140, fitted + 1)) > 300 || fitted >= 139);
     }
+
+    [Fact]
+    public void FitCaptionCap_ShrinksLongestCaptionsFirst()
+    {
+        // Chrome 20px each, captions 30 / 90 / 140 wide, 2px spacing: untrimmed total is 60 + 260 + 4 = 324.
+        double[] chrome = [20, 20, 20];
+        double[] natural = [30, 90, 140];
+        var cap = XmppTabStripOverflow.FitCaptionCap(chrome, natural, 2, minWidth: 48, maxWidth: 140, available: 284);
+        // Trimming the 140px caption to 100 saves exactly 40px; the short ones are untouched.
+        Assert.Equal(100, cap);
+        Assert.True(XmppTabStripOverflow.TotalWidth(chrome, natural, 2, cap) <= 284);
+        Assert.True(XmppTabStripOverflow.TotalWidth(chrome, natural, 2, cap + 1) > 284);
+    }
+
+    [Fact]
+    public void FitCaptionCap_IsStableForTheSameInputs()
+    {
+        double[] chrome = [24, 38, 24, 24];
+        double[] natural = [120, 64, 133, 51];
+        var first = XmppTabStripOverflow.FitCaptionCap(chrome, natural, 2, 48, 140, 300);
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(first, XmppTabStripOverflow.FitCaptionCap(chrome, natural, 2, 48, 140, 300));
+        Assert.Equal(Math.Floor(first), first);
+    }
+
+    [Fact]
+    public void FitCaptionCap_KeepsFullWidthWhenEverythingFits()
+    {
+        double[] chrome = [20, 20];
+        double[] natural = [60, 80];
+        Assert.Equal(140, XmppTabStripOverflow.FitCaptionCap(chrome, natural, 2, 48, 140, 500));
+    }
+
+    [Fact]
+    public void FitCaptionCap_ReturnsMinimumWhenEvenTheMinimumDoesNotFit()
+    {
+        double[] chrome = [20, 20, 20];
+        double[] natural = [100, 100, 100];
+        Assert.Equal(48, XmppTabStripOverflow.FitCaptionCap(chrome, natural, 2, 48, 140, 150));
+    }
 }

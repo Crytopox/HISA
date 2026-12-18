@@ -25,7 +25,7 @@ public sealed record IntelHistorySystem(string Name, long Id)
 
 public sealed record IntelHistoryShipToken(IntelOverlayShipSummaryCard Ship, bool Friendly = false)
 {
-    public string Foreground => Friendly ? "#9ADAB0" : "#C7D7EB";
+    public Avalonia.Media.IBrush Foreground => ThemeResources.Brush(Friendly ? "Status.Success" : "Text.Secondary");
     public string Tooltip => Friendly ? $"Friendly: {Ship.ShipName}" : Ship.ShipName;
 }
 public sealed record IntelHistoryOverflowToken(string Label, string Tooltip);

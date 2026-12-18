@@ -339,6 +339,21 @@ public sealed class IntelHistoryTests
     }
 
     [AvaloniaFact]
+    public void LiveKillmailResolvesLocationOutsideTheOpenMap()
+    {
+        using var fixture = new MainFixture();
+        var vm = fixture.Vm;
+        vm.LimitZkillmailsToCurrentRegion = false;
+        fixture.Feed.Publish(Report("external-kill", DateTime.UtcNow, channel: "zKillboard", system: "Jita"));
+        Dispatcher.UIThread.RunJobs();
+
+        var card = Assert.Single(vm.ZkillmailCardsForView);
+        Assert.Equal(30000142, card.SolarSystemId);
+        Assert.Equal("Kimotoro", card.ConstellationName);
+        Assert.Equal("The Forge", card.RegionName);
+    }
+
+    [AvaloniaFact]
     public async Task OverlayPlacementAndSizeRoundTripAndHiddenWindowCanReopen()
     {
         using var fixture = new MainFixture();
@@ -404,10 +419,10 @@ public sealed class IntelHistoryTests
         Report = Report(key, time, channel, text), Systems = []
     };
 
-    private static IntelChatReport Report(string key, DateTime time, string channel = "Intel", string text = "status?", IReadOnlyList<IntelAlertType>? alerts = null, bool clear = false) => new()
+    private static IntelChatReport Report(string key, DateTime time, string channel = "Intel", string text = "status?", IReadOnlyList<IntelAlertType>? alerts = null, bool clear = false, string system = "E-JCUS") => new()
     {
         DedupeKey = key, TimestampUtc = time, ChannelName = channel, ReporterName = "Scout",
-        MessageText = text, SourceFilePath = "Intel.txt", Systems = ["E-JCUS"], ShipClasses = [],
+        MessageText = text, SourceFilePath = "Intel.txt", Systems = [system], ShipClasses = [],
         ReportedShipNames = [], ReportedShipTypeIds = [], Alerts = alerts ?? [], ReportedHostileNames = [], IsClear = clear
     };
 
@@ -417,9 +432,42 @@ public sealed class IntelHistoryTests
         SystemName = "E-JCUS", ConstellationName = "", RegionName = "", ChannelName = report.ChannelName,
         ReporterName = report.ReporterName, AgeSummary = "", MessageText = report.MessageText,
         Hostiles = [new() { Name = "A pilot" }], ShipsSummary = [new() { ShipName = "Sabre", Count = 3 }],
-        ShipClassSummary = "Destroyer", HostileCount = 3, ShipBadgeBackgroundHex = "#000000",
-        ShipBadgeBorderHex = "#000000", HostileBadgeBackgroundHex = "#000000", HostileBadgeBorderHex = "#000000", AccentHex = "#FFB347"
+        ShipClassSummary = "Destroyer", HostileCount = 3,
+        ShipBadgeBorderHex = "#000000", HostileBadgeBorderHex = "#000000"
     };
+
+    [AvaloniaFact]
+    public void MiningOverlay_WithNoMiningData_BindsWithoutErrors()
+    {
+        using var fixture = new MainFixture();
+        Assert.Null(fixture.Vm.OverlayAggregateMiningStatsCard);
+        Assert.Null(fixture.Vm.AggregateMiningStatsCard);
+        var sink = new BindingErrorSink();
+        var previous = Avalonia.Logging.Logger.Sink;
+        Avalonia.Logging.Logger.Sink = sink;
+        var window = new MiningOverlayWindow(fixture.Vm);
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+        }
+        finally
+        {
+            window.Close();
+            Avalonia.Logging.Logger.Sink = previous;
+        }
+
+        Assert.DoesNotContain(sink.Errors, e => e.Contains("MiningStatsCard", StringComparison.Ordinal));
+    }
+
+    private sealed class BindingErrorSink : Avalonia.Logging.ILogSink
+    {
+        public List<string> Errors { get; } = [];
+        public bool IsEnabled(Avalonia.Logging.LogEventLevel level, string area) => area == Avalonia.Logging.LogArea.Binding;
+        public void Log(Avalonia.Logging.LogEventLevel level, string area, object? source, string messageTemplate) => Errors.Add(messageTemplate);
+        public void Log(Avalonia.Logging.LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues) =>
+            Errors.Add(messageTemplate + " " + string.Join(" | ", propertyValues));
+    }
 
     private sealed class MainFixture : IDisposable
     {
@@ -432,7 +480,8 @@ public sealed class IntelHistoryTests
                 Stub<ISovUpgradeStateService>(), Stub<IMiningSiteTrackerService>(), Stub<IAnsiblexNetworkStateService>(),
                 Stub<IPharoluxCynoBeaconStateService>(),
                 Stub<IIncursionStateService>(), Stub<ISovCampaignStateService>(), Stub<ISystemActivityStateService>(), Stub<ILocalCharacterLocationFeed>(),
-                Feed, Stub<IMiningSessionFeed>(), new AlertRuleEngine(new DijkstraRouteDistanceService()));
+                Feed, Stub<IMiningSessionFeed>(), new AlertRuleEngine(new DijkstraRouteDistanceService()),
+                Stub<IHostileTracker>(), Stub<IPilotProfileService>());
             typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.CurrentGraph))!.SetValue(Vm,
                 new MapGraph { Nodes = [new() { Id = 1, Name = "E-JCUS", X = 0, Y = 0 }], Links = [] });
             typeof(MainWindowViewModel).GetField("_alertRules", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Vm,
@@ -469,6 +518,17 @@ public sealed class IntelHistoryTests
         protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
         {
             "GetRegionsAsync" => new TaskCompletionSource<IReadOnlyList<RegionOption>>().Task,
+            "SearchAsync" when Equals(args?[0], "Jita") => Task.FromResult<IReadOnlyList<MapSearchCandidate>>(
+                [new() { Kind = MapSearchKind.SolarSystem, Name = "Jita", SolarSystemId = 30000142 }]),
+            "GetSystemMetadataByIdsAsync" => Task.FromResult<IReadOnlyDictionary<long, MapSystemMetadata>>(
+                new Dictionary<long, MapSystemMetadata>
+                {
+                    [30000142] = new()
+                    {
+                        SolarSystemId = 30000142, SolarSystemName = "Jita",
+                        ConstellationName = "Kimotoro", RegionName = "The Forge"
+                    }
+                }),
             "get_CurrentLinks" => Array.Empty<AnsiblexLinkEntry>(),
             "get_Current" when method.ReturnType == typeof(SovCampaignSnapshot) => SovCampaignSnapshot.Empty,
             "get_Current" when method.ReturnType == typeof(IncursionSnapshot) => IncursionSnapshot.Empty,

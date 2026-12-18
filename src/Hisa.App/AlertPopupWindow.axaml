@@ -7,7 +7,7 @@
         mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="320"
         x:Class="Hisa.App.AlertPopupWindow"
         Title="Alerts"
-        SystemDecorations="None"
+        WindowDecorations="None"
         CanResize="False"
         Topmost="True"
         Background="Transparent"
@@ -24,12 +24,12 @@
         <DataTemplate x:DataType="vm:AlertPopupCard">
           <StackPanel Spacing="0" Margin="0,0,0,5">
             <Grid ColumnDefinitions="3,*" IsVisible="{Binding HasIntelCard}">
-              <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding IntelCard.AccentHex}" />
+              <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding IntelCard.AccentBrush}" />
               <Border Grid.Column="1"
                       Padding="6,5"
-                      Background="#D01A2232"
+                      Background="{DynamicResource Alert.Card}"
                       BorderThickness="1"
-                      BorderBrush="#2F4566"
+                      BorderBrush="{DynamicResource Border.Default}"
                       CornerRadius="0,7,7,0">
                 <StackPanel Spacing="3">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
@@ -40,23 +40,21 @@
                             Padding="0"
                             Cursor="Hand"
                             ClickMode="Press"
-                            Click="OnIntelCardSystemClicked">
-                      <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="12">
+                            Click="OnIntelCardSystemClicked" VerticalAlignment="Center">
+                      <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="12">
                         <Run Text="{Binding IntelCard.SystemName}" />
-                        <Run Text=" | " Foreground="#7F779C" />
+                        <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                         <Run Text="{Binding IntelCard.RegionName}" FontWeight="SemiBold" FontSize="9" />
                       </TextBlock>
                     </Button>
-                    <Border Grid.Column="1" Padding="5,1" CornerRadius="4" BorderBrush="#5D83B5" BorderThickness="1" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
-                      <Border.Background>#192838</Border.Background>
-                      <TextBlock Text="{Binding JumpCountLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                    <Border Classes="report-pill age" Grid.Column="1" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
+                      <TextBlock Text="{Binding JumpCountLabel}" FontSize="9" />
                     </Border>
-                    <Border Grid.Column="2" Background="{Binding IntelCard.HostileBadgeBackgroundHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" BorderBrush="{Binding IntelCard.HostileBadgeBorderHex}">
-                      <TextBlock Text="{Binding IntelCard.HostileCount, StringFormat='Hostiles: {0}'}" Foreground="#FFFFFF" FontSize="9" FontWeight="SemiBold" />
+                    <Border Classes="report-pill" Grid.Column="2" BorderBrush="{Binding IntelCard.HostileBadgeBorderHex}">
+                      <TextBlock Text="{Binding IntelCard.HostileCount, StringFormat='Hostiles: {0}'}" FontSize="9" />
                     </Border>
-                    <Border Grid.Column="3" Padding="5,1" CornerRadius="4" BorderBrush="#5D83B5" BorderThickness="1">
-                      <Border.Background>#192838</Border.Background>
-                      <TextBlock Text="{Binding IntelCard.AgeSummary}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                    <Border Classes="report-pill age" Grid.Column="3">
+                      <TextBlock Text="{Binding IntelCard.AgeSummary}" FontSize="9" />
                     </Border>
                   </Grid>
                   <ItemsControl ItemsSource="{Binding IntelCard.PopupVisibleShips}">
@@ -67,13 +65,13 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Border HorizontalAlignment="Left" Margin="0,0,4,4" Background="#172234" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="3,1" Width="88">
+                        <Border HorizontalAlignment="Left" Margin="0,0,4,4" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4" Padding="3,1" Width="88">
                           <StackPanel Orientation="Horizontal" Spacing="3">
                             <Image Width="16" Height="16" Stretch="UniformToFill" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" />
-                            <Border Width="16" Height="16" Background="#101927" BorderBrush="#2A3C58" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}">
-                              <TextBlock Text="?" Foreground="#BFD8FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="16" Height="16" Background="{DynamicResource Surface.Input}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}">
+                              <TextBlock Text="?" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Foreground="#EAF2FF" FontSize="8" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="62">
+                            <TextBlock Foreground="{DynamicResource Text.Primary}" FontSize="8" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="62">
                               <Run Text="{Binding Count}" />
                               <Run Text="x " />
                               <Run Text="{Binding ShipName}" />
@@ -85,16 +83,16 @@
                   </ItemsControl>
                   <Border HorizontalAlignment="Left"
                           Margin="0,0,4,4"
-                          Background="#223248"
-                          BorderBrush="#3A5776"
+                          Background="{DynamicResource Surface.Elevated}"
+                          BorderBrush="{DynamicResource Border.Default}"
                           BorderThickness="1"
                           CornerRadius="4"
                           Padding="5,1"
                           IsVisible="{Binding IntelCard.PopupHasHiddenShipSummary}">
-                    <TextBlock Text="{Binding IntelCard.PopupHiddenShipSummaryLabel}" Foreground="#CDE1F8" FontSize="8" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding IntelCard.PopupHiddenShipSummaryLabel}" Foreground="{DynamicResource Text.Secondary}" FontSize="8" FontWeight="SemiBold" />
                   </Border>
                   <TextBlock Text="Friendly"
-                             Foreground="#8FDCB0"
+                             Foreground="{DynamicResource Status.Success}"
                              FontSize="8"
                              FontWeight="Bold"
                              IsVisible="{Binding IntelCard.HasFriendlyShips}" />
@@ -106,13 +104,13 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Border HorizontalAlignment="Left" Margin="0,0,4,4" Background="#172A22" BorderBrush="#2A5840" BorderThickness="1" CornerRadius="4" Padding="3,1" Width="88">
+                        <Border HorizontalAlignment="Left" Margin="0,0,4,4" Background="{DynamicResource Status.SuccessSurface}" BorderBrush="{DynamicResource Status.Success}" BorderThickness="1" CornerRadius="4" Padding="3,1" Width="88">
                           <StackPanel Orientation="Horizontal" Spacing="3">
                             <Image Width="16" Height="16" Stretch="UniformToFill" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" />
-                            <Border Width="16" Height="16" Background="#101927" BorderBrush="#2A5840" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}">
-                              <TextBlock Text="?" Foreground="#C8F0D4" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="16" Height="16" Background="{DynamicResource Surface.Input}" BorderBrush="{DynamicResource Status.Success}" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}">
+                              <TextBlock Text="?" Foreground="{DynamicResource Status.Success}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Foreground="#C8F0D4" FontSize="8" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="62">
+                            <TextBlock Foreground="{DynamicResource Status.Success}" FontSize="8" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="62">
                               <Run Text="{Binding Count}" />
                               <Run Text="x " />
                               <Run Text="{Binding ShipName}" />
@@ -124,23 +122,27 @@
                   </ItemsControl>
                   <Border HorizontalAlignment="Left"
                           Margin="0,0,4,4"
-                          Background="#1B3A2A"
-                          BorderBrush="#2A5840"
+                          Background="{DynamicResource Status.SuccessSurface}"
+                          BorderBrush="{DynamicResource Status.Success}"
                           BorderThickness="1"
                           CornerRadius="4"
                           Padding="5,1"
                           IsVisible="{Binding IntelCard.PopupHasHiddenFriendlyShipSummary}">
-                    <TextBlock Text="{Binding IntelCard.PopupHiddenFriendlyShipSummaryLabel}" Foreground="#C8F0D4" FontSize="8" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding IntelCard.PopupHiddenFriendlyShipSummaryLabel}" Foreground="{DynamicResource Status.Success}" FontSize="8" FontWeight="SemiBold" />
                   </Border>
                   <ItemsControl ItemsSource="{Binding IntelCard.PopupVisibleHostiles}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="3,2" Margin="0,0,0,2" ToolTip.Tip="{Binding TooltipText}">
+                        <Border Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4" Padding="3,2" Margin="0,0,0,2" ToolTip.Tip="{Binding TooltipText}">
                           <StackPanel Orientation="Horizontal" Spacing="3">
-                            <Button Width="24" Height="24" Padding="0" Background="#202F43" BorderThickness="0" Click="OnIntelHostilePortraitClicked">
+                            <Border Classes="report-pill compact" MinWidth="18"
+                                    IsVisible="{Binding HasThreatChip}" ToolTip.Tip="{Binding ThreatChipTooltip}" BorderBrush="{Binding ThreatChipBrush}">
+                              <TextBlock Text="{Binding ThreatChipText}" FontSize="9" HorizontalAlignment="Center" />
+                            </Border>
+                            <Button Width="24" Height="24" Padding="0" Background="{DynamicResource Surface.Elevated}" BorderThickness="0" Click="OnIntelHostilePortraitClicked">
                               <Grid>
                                 <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding PortraitBitmap}" IsVisible="{Binding HasPortraitBitmap}" />
-                                <TextBlock Text="{Binding PortraitFallbackText}" Foreground="#DDEAFF" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
+                                <TextBlock Text="{Binding PortraitFallbackText}" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
                               </Grid>
                             </Button>
                             <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileCorporationClicked" IsVisible="{Binding HasCorporation}">
@@ -150,25 +152,25 @@
                               <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
                             </Button>
                             <StackPanel Spacing="0" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}" Foreground="#FFFFFF" FontSize="9" FontWeight="SemiBold" />
-                              <TextBlock Text="{Binding MembershipTickerSummary}" Foreground="#9DB8D8" FontSize="8" />
+                              <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Text.Primary}" FontSize="9" FontWeight="SemiBold" />
+                              <TextBlock Text="{Binding MembershipTickerSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="8" />
                             </StackPanel>
                           </StackPanel>
                         </Border>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <Border HorizontalAlignment="Left" Background="#241C35" BorderBrush="#5D83B5" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,0,2" IsVisible="{Binding IntelCard.PopupHasHiddenHostiles}">
-                    <TextBlock Text="{Binding IntelCard.PopupHiddenHostilesSummary}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                  <Border HorizontalAlignment="Left" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,0,2" IsVisible="{Binding IntelCard.PopupHasHiddenHostiles}">
+                    <TextBlock Text="{Binding IntelCard.PopupHiddenHostilesSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" FontWeight="Bold" />
                   </Border>
-                  <TextBlock Text="{Binding IntelCard.MessageText}" Foreground="#C9D7EA" FontSize="9" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding IntelCard.MessageText}" Foreground="{DynamicResource Text.Primary}" FontSize="9" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
             </Grid>
 
             <Grid ColumnDefinitions="3,*" IsVisible="{Binding HasZkillmailCard}">
-              <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="#FFB347" />
-              <Border Grid.Column="1" Padding="6,5" Background="#D01A2232" BorderThickness="1" BorderBrush="#3B4262" CornerRadius="0,7,7,0">
+              <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding ZkillmailCard.IskLostBorderHex}" />
+              <Border Grid.Column="1" Padding="6,5" Background="{DynamicResource Alert.Card}" BorderThickness="1" BorderBrush="{DynamicResource Border.Default}" CornerRadius="0,7,7,0">
                 <StackPanel Spacing="3">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                     <Button Grid.Column="0"
@@ -178,140 +180,138 @@
                             Padding="0"
                             Cursor="Hand"
                             ClickMode="Press"
-                            Click="OnZkillCardSystemClicked">
-                      <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="12">
+                            Click="OnZkillCardSystemClicked" VerticalAlignment="Center">
+                      <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="12">
                         <Run Text="{Binding ZkillmailCard.SystemName}" />
-                        <Run Text=" | " Foreground="#7F779C" />
+                        <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                         <Run Text="{Binding ZkillmailCard.RegionName}" FontWeight="SemiBold" FontSize="9" />
                       </TextBlock>
                     </Button>
-                    <Border Grid.Column="1" Padding="5,1" CornerRadius="4" BorderBrush="#5D83B5" BorderThickness="1" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
-                      <Border.Background>#192838</Border.Background>
-                      <TextBlock Text="{Binding JumpCountLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                    <Border Classes="report-pill age" Grid.Column="1" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
+                      <TextBlock Text="{Binding JumpCountLabel}" FontSize="9" />
                     </Border>
-                    <Border Grid.Column="2" Background="#3A2A2A" BorderThickness="1" CornerRadius="4" Padding="5,1" BorderBrush="#8A4C4C">
-                      <TextBlock Text="{Binding ZkillmailCard.HostileCount, StringFormat='Hostiles: {0}'}" Foreground="#FFFFFF" FontSize="9" FontWeight="SemiBold" />
+                    <Border Classes="report-pill hostile" Grid.Column="2">
+                      <TextBlock Text="{Binding ZkillmailCard.HostileCount, StringFormat='Hostiles: {0}'}" FontSize="9" />
                     </Border>
-                    <Border Grid.Column="3" Padding="5,1" CornerRadius="4" Background="#241C35" BorderThickness="1" BorderBrush="#5D83B5">
-                      <TextBlock Text="{Binding ZkillmailCard.AgeSummary}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                    <Border Classes="report-pill age" Grid.Column="3">
+                      <TextBlock Text="{Binding ZkillmailCard.AgeSummary}" FontSize="9" />
                     </Border>
                   </Grid>
-                  <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="3,2">
-                    <StackPanel Orientation="Horizontal" Spacing="3">
-                      <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillmailLinkClicked" ToolTip.Tip="Open killmail on zKillboard">
-                        <Image Source="avares://HISA/Assets/Icons/killmail.png" Width="24" Height="24" />
-                      </Button>
-                      <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.ShipBitmap}" IsVisible="{Binding ZkillmailCard.Victim.HasShipBitmap}" ToolTip.Tip="{Binding ZkillmailCard.Victim.ShipDisplayName}" />
-                      <Border Width="24" Height="24" Background="#172234" BorderBrush="#2A3C58" BorderThickness="1" IsVisible="{Binding ZkillmailCard.Victim.HasNoShipBitmap}" ToolTip.Tip="{Binding ZkillmailCard.Victim.ShipDisplayName}">
-                        <TextBlock Text="?" Foreground="#BFD8FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      </Border>
-                      <Button Width="24" Height="24" Padding="0" Background="#202F43" BorderThickness="0" Click="OnZkillVictimPortraitClicked" ToolTip.Tip="{Binding ZkillmailCard.Victim.Name}">
-                        <Grid>
-                          <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.PortraitBitmap}" IsVisible="{Binding ZkillmailCard.Victim.HasPortraitBitmap}" />
-                          <TextBlock Text="{Binding ZkillmailCard.Victim.PortraitFallbackText}" Foreground="#DDEAFF" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ZkillmailCard.Victim.HasNoPortraitBitmap}" />
-                        </Grid>
-                      </Button>
-                      <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimCorporationClicked" IsVisible="{Binding ZkillmailCard.Victim.HasCorporation}" ToolTip.Tip="{Binding ZkillmailCard.Victim.CorporationTicker}">
-                        <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.CorporationBitmap}" />
-                      </Button>
-                      <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimAllianceClicked" IsVisible="{Binding ZkillmailCard.Victim.HasAlliance}" ToolTip.Tip="{Binding ZkillmailCard.Victim.AllianceTicker}">
-                        <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.AllianceBitmap}" />
-                      </Button>
-                      <StackPanel Spacing="0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ZkillmailCard.Victim.Name}" Foreground="#FFFFFF" FontSize="9" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding ZkillmailCard.Victim.MembershipTickerSummary}" Foreground="#9DB8D8" FontSize="8" />
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
-                  <ItemsControl ItemsSource="{Binding ZkillmailCard.VisibleAttackers}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="3,2" Margin="0,0,0,2">
-                          <StackPanel Orientation="Horizontal" Spacing="3">
-                            <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}" />
-                            <Border Width="20" Height="20" Background="#172234" BorderBrush="#2A3C58" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}">
-                              <TextBlock Text="?" Foreground="#BFD8FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Button Width="20" Height="20" Padding="0" Background="#202F43" BorderThickness="0" Click="OnIntelHostilePortraitClicked" ToolTip.Tip="{Binding Name}">
-                              <Grid>
-                                <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding PortraitBitmap}" IsVisible="{Binding HasPortraitBitmap}" />
-                                <TextBlock Text="{Binding PortraitFallbackText}" Foreground="#DDEAFF" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
-                              </Grid>
-                            </Button>
-                            <Button Width="20" Height="20" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileCorporationClicked" IsVisible="{Binding HasCorporation}" ToolTip.Tip="{Binding CorporationTicker}">
-                              <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding CorporationBitmap}" />
-                            </Button>
-                            <Button Width="20" Height="20" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileAllianceClicked" IsVisible="{Binding HasAlliance}" ToolTip.Tip="{Binding AllianceTicker}">
-                              <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
-                            </Button>
-                            <StackPanel Spacing="0" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}" Foreground="#EAF2FF" FontSize="9" FontWeight="SemiBold" />
-                              <TextBlock Text="{Binding MembershipTickerSummary}" Foreground="#9DB8D8" FontSize="8" />
-                            </StackPanel>
-                          </StackPanel>
+                  <StackPanel>
+                    <Border Padding="3,2">
+                      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="3">
+                        <Button MinHeight="0" Grid.Column="0" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillmailLinkClicked" ToolTip.Tip="Open killmail on zKillboard">
+                          <Image Source="avares://HISA/Assets/Icons/killmail.png" Width="24" Height="24" />
+                        </Button>
+                        <Image Grid.Column="1" Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.ShipBitmap}" IsVisible="{Binding ZkillmailCard.Victim.HasShipBitmap}" ToolTip.Tip="{Binding ZkillmailCard.Victim.ShipDisplayName}" />
+                        <Border Grid.Column="1" Width="24" Height="24" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" IsVisible="{Binding ZkillmailCard.Victim.HasNoShipBitmap}" ToolTip.Tip="{Binding ZkillmailCard.Victim.ShipDisplayName}">
+                          <TextBlock Text="?" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <Border HorizontalAlignment="Left" Background="#241C35" BorderBrush="#5D83B5" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,0,2" IsVisible="{Binding ZkillmailCard.HasHiddenAttackers}">
-                    <TextBlock Text="{Binding ZkillmailCard.HiddenAttackersSummary}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                        <Button MinHeight="0" Grid.Column="2" Width="24" Height="24" Padding="0" Background="{DynamicResource Surface.Elevated}" BorderThickness="0" Click="OnZkillVictimPortraitClicked" ToolTip.Tip="{Binding ZkillmailCard.Victim.Name}">
+                          <Grid>
+                            <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.PortraitBitmap}" IsVisible="{Binding ZkillmailCard.Victim.HasPortraitBitmap}" />
+                            <TextBlock Text="{Binding ZkillmailCard.Victim.PortraitFallbackText}" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ZkillmailCard.Victim.HasNoPortraitBitmap}" />
+                          </Grid>
+                        </Button>
+                        <Button MinHeight="0" Grid.Column="3" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimCorporationClicked" IsVisible="{Binding ZkillmailCard.Victim.HasCorporation}" ToolTip.Tip="{Binding ZkillmailCard.Victim.CorporationTicker}">
+                          <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.CorporationBitmap}" />
+                        </Button>
+                        <Button MinHeight="0" Grid.Column="4" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimAllianceClicked" IsVisible="{Binding ZkillmailCard.Victim.HasAlliance}" ToolTip.Tip="{Binding ZkillmailCard.Victim.AllianceTicker}">
+                          <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ZkillmailCard.Victim.AllianceBitmap}" />
+                        </Button>
+                        <StackPanel Grid.Column="5" Spacing="0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding ZkillmailCard.Victim.Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ZkillmailCard.Victim.Name}" Foreground="{DynamicResource Text.Primary}" FontSize="9" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding ZkillmailCard.Victim.MembershipTickerSummary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ZkillmailCard.Victim.MembershipTickerSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="8" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding ZkillmailCard.VisibleAttackers}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="3,2">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="3">
+                              <Image Grid.Column="0" Width="20" Height="20" Stretch="UniformToFill" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}" />
+                              <Border Grid.Column="0" Width="20" Height="20" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}">
+                                <TextBlock Text="?" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                              <Button MinHeight="0" Grid.Column="1" Width="20" Height="20" Padding="0" Background="{DynamicResource Surface.Elevated}" BorderThickness="0" Click="OnIntelHostilePortraitClicked" ToolTip.Tip="{Binding Name}">
+                                <Grid>
+                                  <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding PortraitBitmap}" IsVisible="{Binding HasPortraitBitmap}" />
+                                  <TextBlock Text="{Binding PortraitFallbackText}" Foreground="{DynamicResource Text.Primary}" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
+                                </Grid>
+                              </Button>
+                              <Button MinHeight="0" Grid.Column="2" Width="20" Height="20" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileCorporationClicked" IsVisible="{Binding HasCorporation}" ToolTip.Tip="{Binding CorporationTicker}">
+                                <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding CorporationBitmap}" />
+                              </Button>
+                              <Button MinHeight="0" Grid.Column="3" Width="20" Height="20" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileAllianceClicked" IsVisible="{Binding HasAlliance}" ToolTip.Tip="{Binding AllianceTicker}">
+                                <Image Width="20" Height="20" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
+                              </Button>
+                              <StackPanel Grid.Column="4" Spacing="0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Foreground="{DynamicResource Text.Primary}" FontSize="9" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding MembershipTickerSummary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MembershipTickerSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="8" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <Border HorizontalAlignment="Left" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,0,2" IsVisible="{Binding ZkillmailCard.HasHiddenAttackers}">
+                    <TextBlock Text="{Binding ZkillmailCard.HiddenAttackersSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" FontWeight="Bold" />
                   </Border>
-                  <!-- <TextBlock Text="{Binding ZkillmailCard.MessageText, StringFormat='Report: {0}'}" Foreground="#E4ECF8" FontSize="10" TextWrapping="Wrap" /> -->
                 </StackPanel>
               </Border>
             </Grid>
             <Grid ColumnDefinitions="4,*" IsVisible="{Binding IsMiningSiteAlert}">
-              <Border Grid.Column="0" Background="{Binding MiningSiteAccentHex}" CornerRadius="5,0,0,5" />
-              <Border Grid.Column="1" Padding="8,7" Background="#E012211B" BorderBrush="{Binding MiningSiteAccentHex}" BorderThickness="1" CornerRadius="0,7,7,0">
+              <Border Grid.Column="0" Background="{Binding MiningSiteAccentRole, Converter={StaticResource IndicatorBrush}}" CornerRadius="5,0,0,5" />
+              <Border Grid.Column="1" Padding="8,7" Background="{DynamicResource Status.SuccessSurface}" BorderBrush="{Binding MiningSiteAccentRole, Converter={StaticResource IndicatorBrush}}" BorderThickness="1" CornerRadius="0,7,7,0">
                 <Grid ColumnDefinitions="42,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
-                  <Border Grid.RowSpan="2" Width="38" Height="38" Background="{Binding MiningSiteAccentBackgroundHex}" BorderBrush="{Binding MiningSiteAccentHex}" BorderThickness="1" CornerRadius="6" Padding="4">
+                  <Border Grid.RowSpan="2" Width="38" Height="38" Background="{Binding MiningSiteAccentBackgroundRole, Converter={StaticResource IndicatorBrush}}" BorderBrush="{Binding MiningSiteAccentRole, Converter={StaticResource IndicatorBrush}}" BorderThickness="1" CornerRadius="6" Padding="4">
                     <Image Source="{Binding MiningSiteIcon}" Stretch="Uniform" />
                   </Border>
                   <StackPanel Grid.Column="1" Spacing="1">
-                    <TextBlock Text="{Binding MiningSiteLabel}" Foreground="{Binding MiningSiteAccentHex}" FontSize="9" FontWeight="Bold" />
-                    <TextBlock Text="{Binding MiningSiteSystemName}" Foreground="#F0FFF5" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding MiningSiteLabel}" Foreground="{Binding MiningSiteAccentRole, Converter={StaticResource IndicatorBrush}}" FontSize="9" FontWeight="Bold" />
+                    <TextBlock Text="{Binding MiningSiteSystemName}" Foreground="{DynamicResource Text.Primary}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
-                  <Border Grid.Column="2" Padding="5,1" CornerRadius="4" BorderBrush="#5D83B5" BorderThickness="1" VerticalAlignment="Top" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
-                    <Border.Background>#192838</Border.Background>
-                    <TextBlock Text="{Binding JumpCountLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                  <Border Classes="report-pill age" Grid.Column="2" VerticalAlignment="Top" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
+                    <TextBlock Text="{Binding JumpCountLabel}" FontSize="9" />
                   </Border>
-                  <Border Grid.Column="3" Background="{Binding MiningSiteAccentBackgroundHex}" BorderBrush="{Binding MiningSiteAccentHex}" BorderThickness="1" CornerRadius="4" Padding="5,2" VerticalAlignment="Top">
-                    <TextBlock Text="{Binding TimestampLabel}" Foreground="#FFF4C8" FontSize="9" FontWeight="Bold" />
+                  <Border Grid.Column="3" Background="{Binding MiningSiteAccentBackgroundRole, Converter={StaticResource IndicatorBrush}}" BorderBrush="{Binding MiningSiteAccentRole, Converter={StaticResource IndicatorBrush}}" BorderThickness="1" CornerRadius="4" Padding="5,2" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding TimestampLabel}" Foreground="{DynamicResource Status.Warning}" FontSize="9" FontWeight="Bold" />
                   </Border>
                   <StackPanel Grid.Column="1" Grid.Row="1" Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="{Binding MiningSiteUpgradeLabel}" Foreground="#D4E8DB" FontSize="10" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding MiningSiteUpgradeLabel}" Foreground="{DynamicResource Text.Secondary}" FontSize="10" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Grid>
               </Border>
             </Grid>
             <Grid ColumnDefinitions="4,*" IsVisible="{Binding HasEnvironmentalCard}">
-              <Border Grid.Column="0" Background="{Binding EnvironmentalCard.AccentHex}" CornerRadius="5,0,0,5" />
-              <Border Grid.Column="1" Padding="8,7" Background="#E012211B" BorderBrush="{Binding EnvironmentalCard.AccentHex}" BorderThickness="1" CornerRadius="0,7,7,0">
+              <Border Grid.Column="0" Background="{Binding EnvironmentalCard.AccentRole, Converter={StaticResource IndicatorBrush}}" CornerRadius="5,0,0,5" />
+              <Border Grid.Column="1" Padding="8,7" Background="{DynamicResource Status.SuccessSurface}" BorderBrush="{Binding EnvironmentalCard.AccentRole, Converter={StaticResource IndicatorBrush}}" BorderThickness="1" CornerRadius="0,7,7,0">
                 <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                     <StackPanel Spacing="1">
-                      <TextBlock Text="{Binding EnvironmentalCard.CategoryLabel}" Foreground="{Binding EnvironmentalCard.AccentHex}" FontSize="9" FontWeight="Bold" />
+                      <TextBlock Text="{Binding EnvironmentalCard.CategoryLabel}" Foreground="{Binding EnvironmentalCard.AccentRole, Converter={StaticResource IndicatorBrush}}" FontSize="9" FontWeight="Bold" />
                       <Button HorizontalAlignment="Left" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" ClickMode="Press" Click="OnEnvironmentalCardSystemClicked">
-                        <TextBlock Foreground="#F0FFF5" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis">
+                        <TextBlock Foreground="{DynamicResource Text.Primary}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis">
                           <Run Text="{Binding EnvironmentalCard.SystemName}" />
-                          <Run Text=" | " Foreground="#7F779C" />
+                          <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                           <Run Text="{Binding EnvironmentalCard.RegionName}" FontSize="9" FontWeight="SemiBold" />
                         </TextBlock>
                       </Button>
                     </StackPanel>
-                    <Border Grid.Column="1" Padding="5,1" CornerRadius="4" BorderBrush="#5D83B5" BorderThickness="1" VerticalAlignment="Top" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
-                      <Border.Background>#192838</Border.Background>
-                      <TextBlock Text="{Binding JumpCountLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                    <Border Classes="report-pill age" Grid.Column="1" VerticalAlignment="Top" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
+                      <TextBlock Text="{Binding JumpCountLabel}" FontSize="9" />
                     </Border>
-                    <Border Grid.Column="2" Background="{Binding EnvironmentalCard.AccentBackgroundHex}" BorderBrush="{Binding EnvironmentalCard.AccentHex}" BorderThickness="1" CornerRadius="4" Padding="5,2" VerticalAlignment="Top">
-                      <TextBlock Text="{Binding EnvironmentalCard.TimestampLabel}" Foreground="#FFF4C8" FontSize="9" FontWeight="Bold" />
+                    <Border Classes="report-pill" Grid.Column="2" Background="{Binding EnvironmentalCard.AccentBackgroundRole, Converter={StaticResource IndicatorBrush}}" BorderBrush="{Binding EnvironmentalCard.AccentRole, Converter={StaticResource IndicatorBrush}}" VerticalAlignment="Top">
+                      <TextBlock Text="{Binding EnvironmentalCard.TimestampLabel}" Foreground="{DynamicResource Status.Warning}" FontSize="9" FontWeight="Bold" />
                     </Border>
                   </Grid>
-                  <TextBlock Grid.Row="1" Text="{Binding EnvironmentalCard.Headline}" Foreground="#D4E8DB" FontSize="10" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="1" Text="{Binding EnvironmentalCard.Headline}" Foreground="{DynamicResource Text.Secondary}" FontSize="10" FontWeight="SemiBold" />
                   <StackPanel Grid.Row="2" Spacing="2">
-                    <TextBlock Text="{Binding EnvironmentalCard.DetailOne}" Foreground="#BFD8FF" FontSize="9" />
-                    <TextBlock Text="{Binding EnvironmentalCard.DetailTwo}" Foreground="#BFD8FF" FontSize="9" />
-                    <TextBlock Text="{Binding EnvironmentalCard.DetailThree}" Foreground="#FFF4C8" FontSize="9" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding EnvironmentalCard.DetailOne}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" />
+                    <TextBlock Text="{Binding EnvironmentalCard.DetailTwo}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" />
+                    <TextBlock Text="{Binding EnvironmentalCard.DetailThree}" Foreground="{DynamicResource Status.Warning}" FontSize="9" FontWeight="SemiBold" />
                   </StackPanel>
                 </Grid>
               </Border>
@@ -332,22 +332,21 @@
                           IsVisible="{Binding FeedCard.HasMapSystem}"
                           Tag="{Binding FeedCard.MapSystem}" />
                 </StackPanel>
-                <TextBlock Text="{Binding TimestampLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold"/>
+                <TextBlock Text="{Binding TimestampLabel}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" FontWeight="Bold"/>
               </StackPanel>
             </Border>
-            <Border IsVisible="{Binding HasGenericAlert}" Padding="6" Background="#182434" BorderBrush="#364D6D" BorderThickness="1" CornerRadius="6">
+            <Border IsVisible="{Binding HasGenericAlert}" Padding="6" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6">
               <StackPanel Spacing="2">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                  <TextBlock Text="{Binding Title}" Foreground="#F1E8FF" FontSize="10" FontWeight="Bold"/>
-                  <Border Grid.Column="1" Padding="5,1" CornerRadius="4" BorderBrush="#5D83B5" BorderThickness="1" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
-                    <Border.Background>#192838</Border.Background>
-                    <TextBlock Text="{Binding JumpCountLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold" />
+                  <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="Bold"/>
+                  <Border Classes="report-pill age" Grid.Column="1" IsVisible="{Binding HasJumpCount}" ToolTip.Tip="{Binding JumpCountTooltip}">
+                    <TextBlock Text="{Binding JumpCountLabel}" FontSize="9" />
                   </Border>
                 </Grid>
-                <TextBlock Text="{Binding Details}" Foreground="#E4ECF8" FontSize="10" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource Text.Primary}" FontSize="10" TextWrapping="Wrap"/>
                 <Button IsVisible="{Binding HasConversation}" Content="Open conversation" Click="OnConversationClicked"
                         FontSize="11" Padding="5,2" />
-                <TextBlock Text="{Binding TimestampLabel}" Foreground="#BFD8FF" FontSize="9" FontWeight="Bold"/>
+                <TextBlock Text="{Binding TimestampLabel}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" FontWeight="Bold"/>
               </StackPanel>
             </Border>
 

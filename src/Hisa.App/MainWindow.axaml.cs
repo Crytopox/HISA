@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -41,6 +42,9 @@ public partial class MainWindow : Window
     private AlertPopupSettingsWindow? _alertPopupSettingsWindow;
     private AlertPopupWindow? _alertPopupWindow;
     private IntelHistoryWindow? _intelHistoryWindow;
+    private ThreatTrackerWindow? _threatTrackerWindow;
+    private double? _threatTrackerResizeStartX;
+    private double _threatTrackerResizeStartWidth;
     private AlertPopupSettings _alertPopupSettings = new();
     private bool _isAlertPopupDragMode;
     private CharactersWindow? _charactersWindow;
@@ -208,6 +212,8 @@ public partial class MainWindow : Window
         Activated += (_, _) => UpdateMapAnimationSuspension();
         Deactivated += (_, _) => UpdateMapAnimationSuspension();
         PropertyChanged += OnMainWindowPropertyChanged;
+        PositionChanged += (_, _) => RefreshRelativeAlertPopupPlacement();
+        SizeChanged += (_, _) => RefreshRelativeAlertPopupPlacement();
         Closing += OnMainWindowClosing;
     }
 
@@ -220,12 +226,23 @@ public partial class MainWindow : Window
         DataContext = vm;
         _boundVm = vm;
         _services = services;
+        StartRenderStatsLog();
+        StartServerStatus(services);
         _updateService = updateService;
         _killmailAppService = killmailAppService;
         _lastKnownViewMode = vm.SelectedViewMode;
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.AlertTriggered += OnAlertTriggered;
         vm.CharacterSystemChanged += OnCharacterSystemChanged;
+        vm.ThreatTrackerModeChanged += (_, _) => SyncThreatTrackerWindow();
+        vm.ThreatWatchlistEditorRequested += (_, _) => OpenThreatWatchlistWindow();
+        vm.ThreatTracker.SystemNavigationRequested += (_, systemId) => OnAlertPopupSystemNavigationRequested(systemId);
+        DockedThreatTracker.DockRequested += floating =>
+        {
+            if (floating) vm.DockThreatTracker();
+            else vm.PopOutThreatTracker();
+        };
+        DockedThreatTracker.HideRequested += vm.HideThreatTracker;
         _alertPopupSettings = vm.GetAlertPopupSettingsSnapshot();
         _alertPopupCleanupTimer.Tick += (_, _) => CleanupExpiredAlertPopupCards();
         Opened += OnCheckForUpdatesOnStartup;
@@ -279,6 +296,15 @@ public partial class MainWindow : Window
 
         _debugWindow.Show();
         _debugWindow.Activate();
+    }
+
+    private ThemesWindow? _themes;
+    private void OnOpenThemesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_themes is not null) { _themes.Activate(); return; }
+        _themes = new ThemesWindow(Program.Host!.Services.GetRequiredService<ThemeService>());
+        _themes.Closed += (_, _) => _themes = null;
+        _themes.Show(this);
     }
 
     private void OnOpenPreferencesClicked(object? sender, RoutedEventArgs e)
@@ -713,7 +739,9 @@ public partial class MainWindow : Window
         _alertPopupCleanupTimer.Start();
         while (_alertPopupCards.Count > _alertPopupSettings.MaxCards)
             _alertPopupCards.RemoveAt(_alertPopupCards.Count - 1);
+        if (!_isAlertPopupDragMode) PositionAlertPopupWindow();
         _alertPopupWindow!.Show();
+        if (!_isAlertPopupDragMode) PositionAlertPopupWindow();
         UpdateAlertPopupClickThrough();
     }
 
@@ -729,11 +757,11 @@ public partial class MainWindow : Window
         {
             var (typeLabel, accent, accentBackground) = stormType switch
             {
-                StormType.Electrical => ("Electrical", "#4AA8FF", "#172D45"),
-                StormType.Gamma => ("Gamma", "#E69138", "#3A2B19"),
-                StormType.Exotic => ("Exotic", "#78C5A0", "#263D33"),
-                StormType.Plasma => ("Plasma", "#DE5B52", "#3A2024"),
-                _ => ("Unknown", "#9BA8B8", "#27313D")
+                StormType.Electrical => ("Electrical", "Overlay.Electrical", "Status.InfoSurface"),
+                StormType.Gamma => ("Gamma", "Overlay.Gamma", "Status.WarningSurface"),
+                StormType.Exotic => ("Exotic", "Overlay.Exotic", "Status.SuccessSurface"),
+                StormType.Plasma => ("Plasma", "Overlay.Plasma", "Status.ErrorSurface"),
+                _ => ("Unknown", "Status.Unknown", "Status.InfoSurface")
             };
 
             return new EnvironmentalAlertPopupCard
@@ -744,8 +772,8 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = "METALIMINAL STORM",
                 Headline = $"{typeLabel} storm center detected",
-                AccentHex = accent,
-                AccentBackgroundHex = accentBackground,
+                AccentRole = accent,
+                AccentBackgroundRole = accentBackground,
                 DetailOne = $"Coverage: {source.StormAffectedSystemCount ?? 0} systems affected",
                 DetailTwo = $"Strength: {source.StormStrongSystemCount ?? 0} strong | {source.StormWeakSystemCount ?? 0} weak",
                 DetailThree = "Center system",
@@ -756,7 +784,7 @@ public partial class MainWindow : Window
         if (source.EventType == AlertEventType.HubWormholeSpawn && source.HubWormholeConnection is { } wormhole)
         {
             var isThera = wormhole.HubType == WormholeHubType.Thera;
-            var accent = isThera ? "#44D19D" : "#FFB34D";
+            var accent = isThera ? "Status.Success" : "Status.Warning";
             var hubName = isThera ? "Thera" : "Turnur";
             var inSignature = string.IsNullOrWhiteSpace(wormhole.InSignature) ? "?" : wormhole.InSignature.Trim().ToUpperInvariant();
             var outSignature = string.IsNullOrWhiteSpace(wormhole.OutSignature) ? "?" : wormhole.OutSignature.Trim().ToUpperInvariant();
@@ -775,11 +803,39 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = $"{hubName.ToUpperInvariant()} WORMHOLE",
                 Headline = $"New connection to {hubName}",
-                AccentHex = accent,
-                AccentBackgroundHex = isThera ? "#183A2B" : "#3A2C19",
+                AccentRole = accent,
+                AccentBackgroundRole = isThera ? "Status.SuccessSurface" : "Status.WarningSurface",
                 DetailOne = $"Signatures: In {inSignature} | Out {outSignature}",
                 DetailTwo = $"Max ship size: {shipSize}",
                 DetailThree = expires,
+                TimestampLabel = timestampLabel
+            };
+        }
+
+        if (source.EventType is AlertEventType.ThreatSighting or AlertEventType.ThreatScore)
+        {
+            var accent = source.ThreatLevel switch
+            {
+                ThreatLevel.Critical => "Threat.Critical",
+                ThreatLevel.High => "Threat.High",
+                ThreatLevel.Medium => "Threat.Medium",
+                ThreatLevel.Low => "Threat.Low",
+                _ => "Text.Muted"
+            };
+            var label = string.IsNullOrWhiteSpace(source.ThreatLabel) ? string.Empty : $" ({source.ThreatLabel})";
+            return new EnvironmentalAlertPopupCard
+            {
+                SolarSystemId = source.SolarSystemId,
+                SystemName = systemName,
+                ConstellationName = constellationName,
+                RegionName = regionName,
+                CategoryLabel = source.ThreatWatchlisted ? "★ WATCHLIST PILOT" : "HIGH THREAT PILOT",
+                Headline = $"{source.ThreatPilotName}{label}",
+                AccentRole = accent,
+                AccentBackgroundRole = "Status.ErrorSurface",
+                DetailOne = source.ThreatScore > 0 ? $"Threat {source.ThreatScore} · {source.ThreatLevel}" : "Threat score pending",
+                DetailTwo = source.Summary,
+                DetailThree = $"{systemName} · {regionName}",
                 TimestampLabel = timestampLabel
             };
         }
@@ -796,8 +852,8 @@ public partial class MainWindow : Window
                 RegionName = regionName,
                 CategoryLabel = "SANSHA INCURSION",
                 Headline = $"{incursion.Type} — {state}",
-                AccentHex = "#A77BFF",
-                AccentBackgroundHex = "#31223F",
+                AccentRole = "Overlay.Incursion",
+                AccentBackgroundRole = "Status.CriticalSurface",
                 DetailOne = $"Staging system | Constellation: {constellationName}",
                 DetailTwo = $"Influence: {incursion.Influence:P0} | Systems: {incursion.InfestedSolarSystems.Count}",
                 DetailThree = incursion.HasBoss ? "Mothership present" : "Mothership not present",
@@ -932,6 +988,26 @@ public partial class MainWindow : Window
             _alertPopupWindow.MaxHeight = _alertPopupSettings.Height;
         }
 
+        PositionAlertPopupWindow();
+    }
+
+    private static IntelHistoryScreen PopupScreen(Avalonia.Platform.Screen screen) =>
+        new(screen.DisplayName, screen.WorkingArea, screen.Scaling, screen.IsPrimary);
+
+    private void PositionAlertPopupWindow()
+    {
+        if (_alertPopupWindow is not { } popup) return;
+
+        if (_alertPopupSettings.MonitorPlacement is { } saved)
+        {
+            var ownerScreen = Screens.ScreenFromWindow(this);
+            popup.PlaceAt(AlertPopupPlacement.Restore(saved, Screens.All.Select(PopupScreen).ToArray(),
+                new Size(_alertPopupSettings.Width, _alertPopupSettings.Height), Position,
+                ownerScreen is null ? null : PopupScreen(ownerScreen)));
+            return;
+        }
+
+        // Existing offsets were saved relative to the main window with this coordinate convention.
         var width = (int)Math.Max(0, _alertPopupSettings.Width);
         var height = (int)Math.Max(0, _alertPopupSettings.Height);
         var x = Position.X;
@@ -957,8 +1033,14 @@ public partial class MainWindow : Window
                 break;
         }
 
-        _alertPopupWindow.Position = new PixelPoint(x, y);
-        UpdateAlertPopupClickThrough();
+        popup.PlaceAt(new PixelPoint(x, y));
+    }
+
+    private void RefreshRelativeAlertPopupPlacement()
+    {
+        if (!_isAlertPopupDragMode && _alertPopupSettings.MonitorPlacement is null &&
+            _alertPopupWindow is { IsVisible: true } && WindowState != WindowState.Minimized)
+            PositionAlertPopupWindow();
     }
 
     private void UpdateAlertPopupClickThrough()
@@ -990,6 +1072,7 @@ public partial class MainWindow : Window
         EnsureAlertPopupWindow();
         ApplyAlertPopupWindowSettings();
         _alertPopupWindow!.Show();
+        PositionAlertPopupWindow();
         UpdateAlertPopupClickThrough();
         _alertPopupSettingsWindow?.SetPlacementModeState(true);
     }
@@ -1053,19 +1136,15 @@ public partial class MainWindow : Window
                 break;
         }
 
-        _alertPopupSettings = new AlertPopupSettings
+        var screen = Screens.All.FirstOrDefault(candidate => candidate.Bounds.Contains(popupPosition))
+                     ?? Screens.ScreenFromWindow(_alertPopupWindow);
+        _alertPopupSettings = _alertPopupSettings with
         {
-            Enabled = _alertPopupSettings.Enabled,
-            MaxCards = _alertPopupSettings.MaxCards,
-            AutoDismissSeconds = _alertPopupSettings.AutoDismissSeconds,
-            Opacity = _alertPopupSettings.Opacity,
-            Width = _alertPopupSettings.Width,
-            Height = _alertPopupSettings.Height,
-            Anchor = _alertPopupSettings.Anchor,
             OffsetX = offsetX,
-            OffsetY = offsetY
+            OffsetY = offsetY,
+            MonitorPlacement = screen is null ? null : AlertPopupPlacement.Capture(PopupScreen(screen), popupPosition)
         };
-        _alertPopupSettingsWindow?.UpdateOffsetsFromPlacement(offsetX, offsetY);
+        _alertPopupSettingsWindow?.UpdateOffsetsFromPlacement(_alertPopupSettings);
     }
 
     private void OnMainWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -1078,6 +1157,7 @@ public partial class MainWindow : Window
         if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
         {
             (DataContext as MainWindowViewModel)?.SetMainWindowShown(IsVisible && WindowState != WindowState.Minimized);
+            UpdateHiddenMemoryTrim();
         }
     }
 
@@ -1125,6 +1205,16 @@ public partial class MainWindow : Window
     private void OnFitCenterClicked(object? sender, RoutedEventArgs e)
     {
         MainMapControl.FitToView();
+    }
+
+    private async void OnCenterOnFollowedCharacterClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_boundVm?.FollowedCharacter?.CharacterId is int characterId &&
+            _boundVm.TryGetCharacterLocation(characterId, out var location) &&
+            location is not null)
+        {
+            await CenterMapOnCharacterLocationAsync(location);
+        }
     }
 
     private async void OnSelectAllIndicatorSovFilterClicked(object? sender, RoutedEventArgs e)
@@ -1246,7 +1336,7 @@ public partial class MainWindow : Window
         await ExecuteSearchAsync(picked);
     }
 
-    private void OnSearchBoxGotFocus(object? sender, GotFocusEventArgs e)
+    private void OnSearchBoxGotFocus(object? sender, FocusChangedEventArgs e)
     {
         if (!_clearSearchOnNextFocus || DataContext is not MainWindowViewModel vm)
         {
@@ -1961,7 +2051,7 @@ public partial class MainWindow : Window
             Data = geometry,
             Width = 12,
             Height = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#C9D9EE"))
+            Foreground = ThemeResources.Brush("Text.Primary")
         };
     }
 
@@ -2261,6 +2351,7 @@ public partial class MainWindow : Window
         }
 
         await _boundVm.InitialLoadTask;
+        if (!_isAlertPopupDragMode) _alertPopupSettings = _boundVm.GetAlertPopupSettingsSnapshot();
         await _boundVm.RestoreSelectedViewModeAsync();
 
         var placement = await _boundVm.GetWindowPlacementAsync();
@@ -2283,6 +2374,8 @@ public partial class MainWindow : Window
             }
         }
 
+        if (!_isAlertPopupDragMode) ApplyAlertPopupWindowSettings();
+
         await RestoreViewportForCurrentModeAsync(fallbackToFit: true);
 
         if (_boundVm.FollowedCharacter?.CharacterId is int characterId &&
@@ -2294,6 +2387,59 @@ public partial class MainWindow : Window
 
         Dispatcher.UIThread.Post(RestoreMiningOverlayOnStartup, DispatcherPriority.Background);
         if (_boundVm.ShouldRestoreIntelHistoryVisible) await ShowIntelHistoryAsync();
+        SyncThreatTrackerWindow();
+    }
+
+    private ThreatWatchlistWindow? _threatWatchlistWindow;
+
+    private void OpenThreatWatchlistWindow()
+    {
+        if (_boundVm is null) return;
+        if (_threatWatchlistWindow is not null)
+        {
+            _threatWatchlistWindow.Activate();
+            return;
+        }
+
+        _threatWatchlistWindow = new ThreatWatchlistWindow(_boundVm);
+        _threatWatchlistWindow.Closed += (_, _) => _threatWatchlistWindow = null;
+        _threatWatchlistWindow.Show(this);
+    }
+
+    private async void SyncThreatTrackerWindow()
+    {
+        if (_boundVm is null || _isClosingApp) return;
+        if (_boundVm.ThreatTrackerMode == ThreatTrackerMode.Floating)
+        {
+            _threatTrackerWindow ??= new ThreatTrackerWindow(_boundVm);
+            await _threatTrackerWindow.ShowTrackerAsync();
+        }
+        else
+        {
+            _threatTrackerWindow?.Hide();
+        }
+    }
+
+    private void OnThreatTrackerResizePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_boundVm is null || sender is not Control handle) return;
+        _threatTrackerResizeStartX = e.GetPosition(this).X;
+        _threatTrackerResizeStartWidth = _boundVm.ThreatTrackerDockWidth;
+        e.Pointer.Capture(handle);
+        e.Handled = true;
+    }
+
+    private void OnThreatTrackerResizeMoved(object? sender, PointerEventArgs e)
+    {
+        if (_boundVm is null || _threatTrackerResizeStartX is not { } startX) return;
+        _boundVm.ThreatTrackerDockWidth = _threatTrackerResizeStartWidth + (e.GetPosition(this).X - startX);
+    }
+
+    private void OnThreatTrackerResizeReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_threatTrackerResizeStartX is not null) _boundVm?.PersistThreatTrackerDockWidth();
+        _threatTrackerResizeStartX = null;
+        e.Pointer.Capture(null);
     }
 
     private void RestoreMiningOverlayOnStartup()
@@ -2489,6 +2635,7 @@ public partial class MainWindow : Window
     private void CloseAuxiliaryWindows()
     {
         _intelHistoryWindow?.Shutdown();
+        _threatTrackerWindow?.Shutdown();
         static void TryClose(Window? window)
         {
             if (window is null)

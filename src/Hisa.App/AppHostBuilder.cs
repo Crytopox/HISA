@@ -33,6 +33,8 @@ internal static class AppHostBuilder
         builder.Logging.AddProvider(new InMemoryLoggerProvider(appLogStore));
 
         builder.Services.AddSingleton(appLogStore);
+        builder.Services.AddSingleton<Hisa.Services.Theming.ThemeRepository>();
+        builder.Services.AddSingleton<ThemeService>();
         builder.Services.AddSingleton<IAppLogFileService, AppLogFileService>();
         builder.Services.AddSingleton<GitHubUpdateService>();
         builder.Services.AddSingleton<KillmailAppService>();

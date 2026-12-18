@@ -66,6 +66,7 @@ internal partial class XmppPreferencesWindow : Window
         TlsBox.SelectedIndex = (int)(account?.TlsMode ?? XmppTlsMode.Automatic);
 
         var display = _client.DisplayPreferences;
+        FollowThemeBox.IsChecked = display.FollowTheme;
         if (!string.IsNullOrWhiteSpace(display.FontFamily) &&
             !_fonts.Contains(display.FontFamily, StringComparer.OrdinalIgnoreCase))
             _fonts.Insert(0, display.FontFamily);
@@ -84,6 +85,9 @@ internal partial class XmppPreferencesWindow : Window
             display.ScrollToLatestOnTabSwitch);
         LeaveRoomOnCloseBox.IsChecked = XmppDisplayPreferences.NormalizeLeaveRoomOnTabClose(
             display.LeaveRoomOnTabClose);
+        RoomPresenceBox.IsChecked = XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(
+            display.ShowRoomPresenceNotices);
+        HideFeedTabBox.IsChecked = display.HideNotificationsTab;
         MessageHistoryDaysBox.Text = XmppDisplayPreferences.NormalizeMessageHistoryDays(
             display.MessageHistoryDays).ToString();
         FeedAutoClearDaysBox.Text = XmppDisplayPreferences.NormalizeFeedAutoClearDays(
@@ -348,7 +352,10 @@ internal partial class XmppPreferencesWindow : Window
             ScrollLatestBox.IsChecked == true,
             LeaveRoomOnCloseBox.IsChecked == true,
             historyDays,
-            feedDays));
+            feedDays,
+            RoomPresenceBox.IsChecked == true,
+            HideFeedTabBox.IsChecked == true,
+            FollowThemeBox.IsChecked == true));
         await _client.SaveAlertSoundPreferencesAsync(new(
             DirectPingBox.IsChecked == true,
             DirectVolume.Value / 100,
@@ -540,7 +547,7 @@ internal static class XmppAvatarImage
                 Math.Max(1, (int)Math.Round(height * scale)));
             using var scaled = source.CreateScaledBitmap(target);
             using var stream = new MemoryStream();
-            scaled.Save(stream);
+            scaled.Save(stream, PngBitmapEncoderOptions.Default);
             if (stream.Length <= XmppProfileParsing.MaxAvatarBytes)
                 return (stream.ToArray(), "image/png");
         }

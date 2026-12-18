@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Hisa.App"
+        x:Class="Hisa.App.ThreatTrackerWindow"
+        x:DataType="vm:ThreatTrackerViewModel"
+        Title="Threat Tracker" Width="340" Height="620" MinWidth="260" MinHeight="200"
+        WindowDecorations="None" CanResize="True" Topmost="{Binding AlwaysOnTop}" ShowActivated="False" ShowInTaskbar="False"
+        Background="{DynamicResource Surface.Application}">
+  <!-- Own chrome: the panel header drags the window, the thin edges resize it (same as Intel History). -->
+  <Grid>
+    <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="6">
+      <vm:ThreatTrackerPanel x:Name="Panel" IsFloating="True" />
+    </Border>
+    <Border x:Name="ResizeNorth" Tag="North" Background="Transparent" Height="5" VerticalAlignment="Top" Margin="12,0" Cursor="TopSide" />
+    <Border x:Name="ResizeSouth" Tag="South" Background="Transparent" Height="5" VerticalAlignment="Bottom" Margin="12,0" Cursor="BottomSide" />
+    <Border x:Name="ResizeWest" Tag="West" Background="Transparent" Width="5" HorizontalAlignment="Left" Margin="0,12" Cursor="LeftSide" />
+    <Border x:Name="ResizeEast" Tag="East" Background="Transparent" Width="5" HorizontalAlignment="Right" Margin="0,12" Cursor="RightSide" />
+    <Border x:Name="ResizeNorthWest" Tag="NorthWest" Background="Transparent" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="TopLeftCorner" />
+    <Border x:Name="ResizeNorthEast" Tag="NorthEast" Background="Transparent" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="TopRightCorner" />
+    <Border x:Name="ResizeSouthWest" Tag="SouthWest" Background="Transparent" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="BottomLeftCorner" />
+    <Border x:Name="ResizeSouthEast" Tag="SouthEast" Background="Transparent" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="BottomRightCorner" />
+  </Grid>
+</Window>

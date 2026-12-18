@@ -13,6 +13,7 @@ namespace Hisa.App;
 public partial class AlertPopupWindow : Window
 {
     private bool _isDragModeEnabled;
+    private bool _capturePlacementDrag;
     internal XmppClientService? XmppClient { get; set; }
 
     public bool IsDragModeEnabled
@@ -26,6 +27,7 @@ public partial class AlertPopupWindow : Window
             }
 
             _isDragModeEnabled = value;
+            _capturePlacementDrag = false;
             ApplyDragModeVisuals();
         }
     }
@@ -75,10 +77,10 @@ public partial class AlertPopupWindow : Window
     private void ApplyDragModeVisuals()
     {
         RootBorder.Background = IsDragModeEnabled
-            ? Brush.Parse("#B01A2232")
+            ? ThemeResources.Brush("Alert.Card")
             : null;
         RootBorder.BorderBrush = IsDragModeEnabled
-            ? Brush.Parse("#5D83B5")
+            ? ThemeResources.Brush("Status.Info")
             : null;
         RootBorder.BorderThickness = IsDragModeEnabled
             ? new Thickness(1)
@@ -88,37 +90,46 @@ public partial class AlertPopupWindow : Window
             : new CornerRadius(0);
     }
 
+    internal void PlaceAt(PixelPoint position)
+    {
+        _capturePlacementDrag = false;
+        if (Position != position) Position = position;
+    }
+
     private void OnRootPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!IsDragModeEnabled)
+        if (!IsDragModeEnabled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
 
         try
         {
+            _capturePlacementDrag = true;
             BeginMoveDrag(e);
             e.Handled = true;
         }
         catch
         {
+            _capturePlacementDrag = false;
         }
     }
 
     private void OnRootPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (!IsDragModeEnabled)
+        if (!_capturePlacementDrag)
         {
             return;
         }
 
+        _capturePlacementDrag = false;
         DragPositionCommitted?.Invoke(this, Position);
         e.Handled = true;
     }
 
     private void OnWindowPositionChanged(object? sender, PixelPointEventArgs e)
     {
-        if (!IsDragModeEnabled)
+        if (!_capturePlacementDrag)
         {
             return;
         }

@@ -3,21 +3,15 @@
         x:Class="Hisa.App.XmppAlertRuleWindow"
         Title="Alert rule"
         Width="480" Height="620" MinWidth="420" MinHeight="460"
-        Background="#0E1520" FontFamily="Inter"
-        SystemDecorations="None" CanResize="True"
+        Background="{DynamicResource Jabber.Window}" FontFamily="{DynamicResource Typography.Family}"
+        WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
   <Window.Resources>
-    <SolidColorBrush x:Key="WinBg">#0E1520</SolidColorBrush>
-    <SolidColorBrush x:Key="PanelBg">#101823</SolidColorBrush>
-    <SolidColorBrush x:Key="TextPrimary">#E8EEF7</SolidColorBrush>
-    <SolidColorBrush x:Key="TextSecondary">#9AA8BC</SolidColorBrush>
-    <SolidColorBrush x:Key="Border">#304057</SolidColorBrush>
-    <SolidColorBrush x:Key="Feedback">#E4BD7E</SolidColorBrush>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="Button.compact">
       <Setter Property="Padding" Value="8,3" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
     <Style Selector="Button.window">
       <Setter Property="Padding" Value="8,0" />
@@ -25,55 +19,55 @@
       <Setter Property="MinHeight" Value="22" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#B9CCE3" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.window:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#1C2A3C" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="Button.window.close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#B33A3A" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
     </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
     <Style Selector="TextBlock.hint">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBox">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
       <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
     <Style Selector="ComboBox">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
   </Window.Styles>
 
-  <Border Background="{StaticResource WinBg}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="0"
+  <Border Background="{DynamicResource Jabber.Window}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="0"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto" Margin="4">
       <Grid ColumnDefinitions="*,Auto" Background="Transparent" Cursor="SizeAll"
             PointerPressed="OnTitleBarPressed" Margin="4,2,2,6">
         <TextBlock x:Name="TitleText" Text="Alert rule" FontSize="13" FontWeight="SemiBold"
-                   Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"
+                   Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" Margin="6,0,0,0"
                    IsHitTestVisible="False" />
         <Button Grid.Column="1" Classes="window close" Content="×" Click="OnCancel" FontSize="15"
                 Cursor="Arrow" ToolTip.Tip="Close" />
       </Grid>
 
-      <Border Grid.Row="1" Background="{StaticResource PanelBg}" CornerRadius="4" Padding="12" Margin="2,0">
+      <Border Grid.Row="1" Background="{DynamicResource Jabber.Panel}" CornerRadius="4" Padding="12" Margin="2,0">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <Border Padding="0,0,14,0">
             <StackPanel Spacing="8">
@@ -86,13 +80,13 @@
                 <TextBlock x:Name="KindLabel" Text="Conversation type" Classes="hint" />
                 <ComboBox x:Name="KindBox" />
                 <TextBlock x:Name="AddressLabel" Text="Conversation address" Classes="hint" />
-                <TextBox x:Name="AddressBox" Watermark="name@example.org or room@conference…" />
+                <TextBox x:Name="AddressBox" PlaceholderText="name@example.org or room@conference…" />
                 <TextBlock Text="Sender filter (optional nick or JID)" Classes="hint" />
-                <TextBox x:Name="SenderBox" Watermark="Any sender" />
+                <TextBox x:Name="SenderBox" PlaceholderText="Any sender" />
                 <TextBlock Text="Body match" Classes="hint" />
                 <ComboBox x:Name="MatchBox" SelectionChanged="MatchChanged" />
                 <TextBlock x:Name="TextLabel" Text="Text to match" Classes="hint" />
-                <TextBox x:Name="TextBox" Watermark="Text or regular expression" />
+                <TextBox x:Name="TextBox" PlaceholderText="Text or regular expression" />
               </StackPanel>
 
               <TextBlock Classes="section" Text="Actions" Margin="0,8,0,0" />
@@ -102,9 +96,9 @@
                         IsCheckedChanged="FeedChanged" />
               <StackPanel x:Name="FeedFields" Spacing="8">
                 <TextBlock Text="Feed title" Classes="hint" />
-                <TextBox x:Name="FeedTitleBox" Watermark="Alert" />
+                <TextBox x:Name="FeedTitleBox" PlaceholderText="Alert" />
                 <TextBlock Text="Feed subtitle (optional)" Classes="hint" />
-                <TextBox x:Name="FeedSubtitleBox" Watermark="sender: body" />
+                <TextBox x:Name="FeedSubtitleBox" PlaceholderText="sender: body" />
                 <TextBlock Classes="hint"
                            Text="Placeholders: {sender}, {body}, {conversation}. The original message is always shown under the title." />
               </StackPanel>
@@ -114,9 +108,9 @@
               <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" />
               <Button Classes="compact" Content="Preview sound" HorizontalAlignment="Left" Click="PreviewSound" />
               <TextBlock Text="Cooldown seconds (0 = none)" Classes="hint" />
-              <TextBox x:Name="CooldownBox" Watermark="0" />
+              <TextBox x:Name="CooldownBox" PlaceholderText="0" />
 
-              <TextBlock x:Name="StatusText" Classes="hint" Foreground="{StaticResource Feedback}"
+              <TextBlock x:Name="StatusText" Classes="hint" Foreground="{DynamicResource Status.Warning}"
                          Margin="0,4,0,0" TextWrapping="Wrap" />
             </StackPanel>
           </Border>

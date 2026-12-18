@@ -14,6 +14,34 @@ public sealed class IntelOverlayHostileCard : System.ComponentModel.INotifyPrope
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 
+    private static readonly Avalonia.Media.IBrush PendingThreatBrush =
+        new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse("#3A4558"));
+    private string _threatChipText = string.Empty;
+    private Avalonia.Media.IBrush _threatChipBrush = PendingThreatBrush;
+    private string _threatChipTooltip = string.Empty;
+
+    /// <summary>Reported hostile (not a killmail victim): gets a threat chip once the tracker knows them.</summary>
+    public bool IsThreatTracked { get; init; }
+
+    /// <summary>Compact score next to the portrait: number, "…" while profiling, ★ for watchlisted pilots.</summary>
+    public string ThreatChipText => _threatChipText;
+    public Avalonia.Media.IBrush ThreatChipBrush => _threatChipBrush;
+    public string ThreatChipTooltip => _threatChipTooltip;
+    public bool HasThreatChip => _threatChipText.Length > 0;
+
+    public void SetThreatChip(string text, Avalonia.Media.IBrush? brush, string tooltip)
+    {
+        brush ??= PendingThreatBrush;
+        if (_threatChipText == text && ReferenceEquals(_threatChipBrush, brush) && _threatChipTooltip == tooltip) return;
+        _threatChipText = text;
+        _threatChipBrush = brush;
+        _threatChipTooltip = tooltip;
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatChipText)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatChipBrush)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(ThreatChipTooltip)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HasThreatChip)));
+    }
+
     public required string Name
     {
         get => _name;
@@ -190,21 +218,47 @@ public sealed class IntelOverlayShipSummaryCard : System.ComponentModel.INotifyP
     }
 }
 
-public sealed class WormholeOverlayCard
+public sealed class WormholeOverlayCard(DateTimeOffset? reportedUtc, DateTimeOffset? updatedUtc, DateTimeOffset nowUtc)
+    : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
     public required long SolarSystemId { get; init; }
     public required string SystemName { get; init; }
     public required string RegionName { get; init; }
     public required string ConstellationName { get; init; }
     public required string HubSummary { get; init; }
-    public required string HubLabelColorHex { get; init; }
+    public required string HubLabelRole { get; init; }
     public required string ShipSizeSummary { get; init; }
-    public required string SignatureSummary { get; init; }
-    public required string ReportedUpdatedSummary { get; init; }
+    public string ShipSizeColorRole => Hisa.Core.Models.WormholeSizeAppearance.For(ShipSizeSummary).TextRole;
+    public bool IsLargeShipSize => Hisa.Core.Models.WormholeSizeAppearance.For(ShipSizeSummary).Emphasized;
+    public string ShipSizeBackgroundRole => IsLargeShipSize ? ShipSizeColorRole + "Surface" : "Surface.Input";
+    public string ShipSizeBorderRole => IsLargeShipSize ? ShipSizeColorRole : "Border.Default";
+    public required string InSignature { get; init; }
+    public required string OutSignature { get; init; }
+    public string ReportedUpdatedSummary { get; private set; } = FormatTimestamps(reportedUtc, updatedUtc, nowUtc);
+
+    public void RefreshTimestamps(DateTimeOffset now)
+    {
+        var summary = FormatTimestamps(reportedUtc, updatedUtc, now);
+        if (summary == ReportedUpdatedSummary) return;
+        ReportedUpdatedSummary = summary;
+        PropertyChanged?.Invoke(this, new(nameof(ReportedUpdatedSummary)));
+    }
+
+    private static string FormatTimestamps(DateTimeOffset? reported, DateTimeOffset? updated, DateTimeOffset now) =>
+        $"Reported {FormatAge(reported, now)}  |  Updated {FormatAge(updated, now)}";
+
+    internal static string FormatAge(DateTimeOffset? timestamp, DateTimeOffset now)
+    {
+        if (timestamp is not { } value) return "n/a";
+        var age = now - value;
+        return age < TimeSpan.FromMinutes(1) ? "just now" : Hisa.Core.ReportAgeFormatter.Format(age);
+    }
     public required string ExpirySummary { get; init; }
-    public required string ExpiryColorHex { get; init; }
+    public required string ExpiryRole { get; init; }
     public required int ConnectionCount { get; init; }
-    public required string AccentHex { get; init; }
+    public required string AccentRole { get; init; }
 }
 
 public sealed class IncursionOverlayCard
@@ -213,30 +267,40 @@ public sealed class IncursionOverlayCard
     public required string StagingSystemName { get; init; }
     public required string ConstellationName { get; init; }
     public required string RegionName { get; init; }
-    public required string TypeLabel { get; init; }
     public required string StateLabel { get; init; }
-    public required string StateColorHex { get; init; }
+    public required string StateRole { get; init; }
     public required string FactionLabel { get; init; }
     public required string BossLabel { get; init; }
     public required string InfluenceLabel { get; init; }
     public required string AffectedSystemsLabel { get; init; }
-    public required string TypeColorHex { get; init; }
-    public required string BossColorHex { get; init; }
-    public required string AccentHex { get; init; }
+    public required string InfluenceBorderHex { get; init; }
+    public required string BossRole { get; init; }
 }
 
-public sealed class StormOverlayCard
+public sealed class StormOverlayCard(DateTimeOffset? reportedUtc, DateTimeOffset nowUtc)
+    : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public required long SolarSystemId { get; init; }
     public required string CenterSystemName { get; init; }
     public required string ConstellationName { get; init; }
     public required string RegionName { get; init; }
     public required string StormTypeLabel { get; init; }
-    public required string StormTypeColorHex { get; init; }
+    public required string StormTypeRole { get; init; }
     public required string CoverageSummary { get; init; }
     public required string StrengthSummary { get; init; }
-    public required string ReportedSummary { get; init; }
-    public required string AccentHex { get; init; }
+    public string ReportedSummary { get; private set; } = FormatReported(reportedUtc, nowUtc);
+
+    public void RefreshTimestamp(DateTimeOffset now)
+    {
+        var summary = FormatReported(reportedUtc, now);
+        if (summary == ReportedSummary) return;
+        ReportedSummary = summary;
+        PropertyChanged?.Invoke(this, new(nameof(ReportedSummary)));
+    }
+
+    private static string FormatReported(DateTimeOffset? reported, DateTimeOffset now) =>
+        $"Reported {WormholeOverlayCard.FormatAge(reported, now)}";
 }
 
 public sealed class IntelOverlayCard : System.ComponentModel.INotifyPropertyChanged
@@ -298,11 +362,20 @@ public sealed class IntelOverlayCard : System.ComponentModel.INotifyPropertyChan
     public string PopupHiddenFriendlyShipSummaryLabel => $"+{PopupHiddenFriendlyShipSummaryCount} more";
     public required string ShipClassSummary { get; init; }
     public required int HostileCount { get; init; }
-    public required string ShipBadgeBackgroundHex { get; init; }
     public required string ShipBadgeBorderHex { get; init; }
-    public required string HostileBadgeBackgroundHex { get; init; }
     public required string HostileBadgeBorderHex { get; init; }
-    public required string AccentHex { get; init; }
+    private Avalonia.Media.IBrush? _hostileAccentBrush;
+    public Avalonia.Media.IBrush AccentBrush => _threatAccentBrush ?? (_hostileAccentBrush ??=
+        new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.Parse(HostileBadgeBorderHex)));
+
+    private Avalonia.Media.IBrush? _threatAccentBrush;
+
+    public void SetThreatAccent(Avalonia.Media.IBrush? brush)
+    {
+        if (ReferenceEquals(_threatAccentBrush, brush)) return;
+        _threatAccentBrush = brush;
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(AccentBrush)));
+    }
 }
 
 public sealed class ZkillmailOverlayCard : System.ComponentModel.INotifyPropertyChanged
@@ -328,11 +401,9 @@ public sealed class ZkillmailOverlayCard : System.ComponentModel.INotifyProperty
     public required string SystemName { get; init; }
     public required string RegionName { get; init; }
     public required string ConstellationName { get; init; }
-    public required string ShipSummary { get; init; }
     public required int HostileCount { get; init; }
     public required string MessageText { get; init; }
     public string IskLostLabel { get; init; } = string.Empty;
-    public string IskLostBackgroundHex { get; init; } = "#1E4A2B";
     public string IskLostBorderHex { get; init; } = "#3DA35A";
     public required IntelOverlayHostileCard Victim { get; init; }
     public required IReadOnlyList<IntelOverlayHostileCard> VisibleAttackers { get; init; }
@@ -369,19 +440,19 @@ public sealed class SovCampaignOverlayCard
     public required string ConstellationName { get; init; }
     public required string RegionName { get; init; }
     public required string EventTypeLabel { get; init; }
-    public required string EventTypeColorHex { get; init; }
+    public required string EventTypeRole { get; init; }
     public required string DefenderLabel { get; init; }
     public required string DefenderScoreLabel { get; init; }
     public required string AttackersScoreLabel { get; init; }
     public required double DefenderScorePercent { get; init; }
     public required double AttackersScorePercent { get; init; }
     public required string TimingLabel { get; init; }
-    public required string TimingColorHex { get; init; }
-    public required string VulnerabilityLabel { get; init; }
+    public required string TimingRole { get; init; }
     public required string AdmLabel { get; init; }
     public required string ParticipantsLabel { get; init; }
+    public bool HasParticipants => !string.IsNullOrWhiteSpace(ParticipantsLabel);
     public required bool IsFocused { get; init; }
     public string FocusButtonLabel => IsFocused ? "Clear focus" : "Focus";
-    public required string AccentHex { get; init; }
+    public required string AccentRole { get; init; }
     public long? DefenderAllianceId { get; init; }
 }

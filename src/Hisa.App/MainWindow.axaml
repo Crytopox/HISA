@@ -9,12 +9,21 @@
         x:Class="Hisa.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="HISA - Haakario Interstellar Survey Authority"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
-        Background="#0D131D">
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
+        Background="{DynamicResource Surface.Application}">
   <Window.Resources>
     <converters:MapCoordinateModeDisplayConverter x:Key="MapCoordinateModeDisplayConverter" />
     <converters:MapNodeColorModeDisplayConverter x:Key="MapNodeColorModeDisplayConverter" />
     <converters:PercentToGridLengthConverter x:Key="PercentToGridLengthConverter" />
+    <Color x:Key="ActivityColor.Threats">#D46276</Color>
+    <Color x:Key="ActivityColor.SystemLabels">#8AA9BA</Color>
+    <Color x:Key="ActivityColor.Wormholes">#5BBCAF</Color>
+    <Color x:Key="ActivityColor.Incursions">#A578D3</Color>
+    <Color x:Key="ActivityColor.Sov">#75A4F5</Color>
+    <SolidColorBrush x:Key="ActivityAccent.Sov" Color="{StaticResource ActivityColor.Sov}" />
+    <Color x:Key="ActivityColor.Storms">#ADB55D</Color>
+    <Color x:Key="ActivityColor.Killmails">#D38B5D</Color>
+    <Color x:Key="ActivityColor.Intel">#C49D51</Color>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="ToggleButton.view-mode">
@@ -23,49 +32,65 @@
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="Height" Value="24" />
       <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Background" Value="#182333" />
-      <Setter Property="BorderBrush" Value="#2B3C55" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Foreground" Value="#C4D4EA" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="ToggleButton.view-mode:checked">
-      <Setter Property="Background" Value="#2E4664" />
-      <Setter Property="BorderBrush" Value="#5D83B5" />
-      <Setter Property="Foreground" Value="#EAF2FF" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Selected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Status.Info}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
     </Style>
     <Style Selector="ContextMenu.map-node-menu">
-      <Setter Property="Background" Value="#EC0A0D12" />
-      <Setter Property="BorderBrush" Value="#7FB8DCFF" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Menu}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="4" />
     </Style>
     <Style Selector="ContextMenu.map-node-menu MenuItem.map-node-menu-item">
-      <Setter Property="Foreground" Value="#EAF3FF" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Margin" Value="0,1" />
       <Setter Property="Padding" Value="8,4" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="ContextMenu.map-node-menu MenuItem.map-node-menu-item:pointerover">
-      <Setter Property="Background" Value="#4C8EC9FF" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
     </Style>
     <Style Selector="ContextMenu.map-node-menu MenuItem.map-node-menu-item:pressed">
-      <Setter Property="Background" Value="#6695CCFF" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Pressed}" />
+    </Style>
+    <Style Selector="Border.activity-panel">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="MaxWidth" Value="360" />
+      <Setter Property="MaxHeight" Value="400" />
+      <Setter Property="Padding" Value="6,5" />
+      <Setter Property="Background" Value="{DynamicResource Alert.Stack}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
+      <Setter Property="BorderThickness" Value="1,1,0,0" />
+      <Setter Property="CornerRadius" Value="7,0,0,0" />
+    </Style>
+    <Style Selector="Border.activity-card">
+      <Setter Property="Padding" Value="7,5" />
+    </Style>
+    <Style Selector="Button.activity-card-title">
+      <Setter Property="MinHeight" Value="20" />
     </Style>
     <Style Selector="ListBox.overlay-cards">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Focusable" Value="False" />
-      <Setter Property="MaxHeight" Value="360" />
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
       <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
     </Style>
@@ -114,8 +139,8 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.region-favorite-button:pointerover">
-      <Setter Property="Background" Value="#1B2A3D" />
-      <Setter Property="BorderBrush" Value="#355273" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="TextBox.top-toolbar-search">
@@ -135,8 +160,8 @@
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Background" Value="#121A26" />
-      <Setter Property="BorderBrush" Value="#263244" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Button.chrome-collapse">
@@ -159,16 +184,16 @@
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Background" Value="#2D2416" />
-      <Setter Property="BorderBrush" Value="#70582D" />
+      <Setter Property="Background" Value="{DynamicResource Status.WarningSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Foreground" Value="#EAC68A" />
+      <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
     </Style>
     <Style Selector="Button.update-reminder:pointerover /template/ ContentPresenter#PART_ContentPresenter,
                      Button.update-reminder:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#3D3020" />
-      <Setter Property="BorderBrush" Value="#C49A52" />
-      <Setter Property="Foreground" Value="#FFE8C4" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Status.Warning}" />
+      <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
     </Style>
     <Style Selector="ToggleButton.activity-strip">
       <Setter Property="MinWidth" Value="0" />
@@ -180,6 +205,41 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="ActivityStripChrome"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}">
+            <ContentPresenter x:Name="PART_ContentPresenter"
+                              Foreground="{DynamicResource ActivityStrip.Foreground}"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              Padding="{TemplateBinding Padding}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.activity-strip:pointerover /template/ Border#ActivityStripChrome,
+                     ToggleButton.activity-strip:pressed /template/ Border#ActivityStripChrome,
+                     ToggleButton.activity-strip:checked /template/ Border#ActivityStripChrome">
+      <Setter Property="Background" Value="{DynamicResource ActivityStrip.HighlightBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ActivityStrip.HighlightBorder}" />
+    </Style>
+    <Style Selector="ToggleButton.activity-strip:focus-visible /template/ Border#ActivityStripChrome">
+      <Setter Property="BorderBrush" Value="{DynamicResource ActivityStrip.HighlightBorder}" />
+    </Style>
+    <Style Selector="ToggleButton.activity-strip:disabled /template/ Border#ActivityStripChrome">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="ToggleButton.activity-strip /template/ ContentPresenter#PART_ContentPresenter,
+                     ToggleButton.activity-strip:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     ToggleButton.activity-strip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource ActivityStrip.Foreground}" />
     </Style>
     <Style Selector="ToggleButton.activity-strip:checked">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -210,7 +270,7 @@
   </Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto">
     <Grid Grid.Row="0" RowDefinitions="Auto,Auto">
-    <Border Grid.Row="0" Padding="6,3" Background="#121A26" BorderBrush="#263244" BorderThickness="0,0,0,1" IsVisible="{Binding IsTopNavigationVisible}">
+    <Border Grid.Row="0" Padding="6,3" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1" IsVisible="{Binding IsTopNavigationVisible}">
       <Grid x:Name="TopToolbarRootGrid"
             ColumnDefinitions="Auto,*,Auto"
             RowDefinitions="Auto,Auto"
@@ -259,7 +319,7 @@
                     <TextBlock Text="{Binding RegionName}"
                                IsVisible="{Binding IsHeader}"
                                Margin="2,2,0,2"
-                               Foreground="#8FA5C4"
+                               Foreground="{DynamicResource Text.Muted}"
                                FontSize="11"
                                FontWeight="SemiBold" />
                     <Grid ColumnDefinitions="*,Auto"
@@ -274,7 +334,7 @@
                               ToolTip.Tip="{Binding FavoriteButtonToolTip}"
                               Click="OnRegionFavoriteClicked">
                         <TextBlock Text="{Binding FavoriteGlyph}"
-                                   Foreground="{Binding FavoriteGlyphColor}"
+                                   Foreground="{Binding IsFavorite, Converter={StaticResource IndicatorBrush}}"
                                    FontSize="{Binding FavoriteGlyphFontSize}"
                                    FontWeight="SemiBold"
                                    HorizontalAlignment="Center"
@@ -293,7 +353,7 @@
                    MaxWidth="240"
                    x:Name="MapSearchBox"
                    Text="{Binding MapSearchText}"
-                   Watermark="{Binding SearchWatermark}"
+                   PlaceholderText="{Binding SearchWatermark}"
                    GotFocus="OnSearchBoxGotFocus"
                    KeyDown="OnSearchKeyDown" />
         </Grid>
@@ -303,8 +363,8 @@
                VerticalOffset="2"
                IsOpen="{Binding HasSearchSuggestions}">
           <Border Width="320"
-                  Background="#111926"
-                  BorderBrush="#2B3C55"
+                  Background="{DynamicResource Surface.Menu}"
+                  BorderBrush="{DynamicResource Border.Default}"
                   BorderThickness="1"
                   CornerRadius="4">
             <ListBox x:Name="MapSearchSuggestionsList"
@@ -314,7 +374,7 @@
                      MaxHeight="240"
                      BorderThickness="0"
                      Background="Transparent"
-                     Foreground="#D8E5F8" />
+                     Foreground="{DynamicResource Text.Primary}" />
           </Border>
         </Popup>
         <StackPanel x:Name="TopToolbarActionsHost"
@@ -341,17 +401,21 @@
             <Button Classes="top-toolbar-action" Content="Settings">
               <Button.Flyout>
                 <MenuFlyout>
-                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Preferences" Click="OnOpenPreferencesClicked" />
-                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
-                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
-                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
-                  <MenuItem Header="Alerts Settings" Click="OnOpenAlertsSettingsClicked" />
-                  <MenuItem Header="Alert Popup Settings" Click="OnOpenAlertPopupSettingsClicked" />
+                  <MenuItem Header="Themes" Click="OnOpenThemesClicked" />
                   <MenuItem Header="Characters" Click="OnOpenCharactersClicked" />
+                  <Separator />
+                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
+                  <MenuItem Header="Alert Rules" Click="OnOpenAlertsSettingsClicked" />
+                  <MenuItem Header="Alert Popups" Click="OnOpenAlertPopupSettingsClicked" />
+                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
+                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
+                  <Separator />
                   <MenuItem Header="SOV Upgrades" Click="OnOpenSovUpgradesClicked" />
                   <MenuItem Header="Ansiblex Network" Click="OnOpenAnsiblexNetworkClicked" />
                   <MenuItem Header="Pharolux Cyno Beacons" Click="OnOpenPharoluxCynoBeaconsClicked" />
+                  <Separator />
+                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Debug Window" Click="OnOpenDebugConsoleClicked" />
                   <Separator />
                   <MenuItem Header="About HISA" Click="OnOpenAboutClicked" />
@@ -380,17 +444,21 @@
 				  <MenuItem Header="Jump Route Optimizer" Click="OnOpenJumpRouteOptimizerClicked" />
                 </MenuItem>
                 <MenuItem Header="Settings">
-                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Preferences" Click="OnOpenPreferencesClicked" />
-                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
-                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
-                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
-                  <MenuItem Header="Alerts Settings" Click="OnOpenAlertsSettingsClicked" />
-                  <MenuItem Header="Alert Popup Settings" Click="OnOpenAlertPopupSettingsClicked" />
+                  <MenuItem Header="Themes" Click="OnOpenThemesClicked" />
                   <MenuItem Header="Characters" Click="OnOpenCharactersClicked" />
+                  <Separator />
+                  <MenuItem Header="Intel Settings" Click="OnOpenIntelSettingsClicked" />
+                  <MenuItem Header="Alert Rules" Click="OnOpenAlertsSettingsClicked" />
+                  <MenuItem Header="Alert Popups" Click="OnOpenAlertPopupSettingsClicked" />
+                  <MenuItem Header="Hostile Colors" Click="OnOpenHostileColorsSettingsClicked" />
+                  <MenuItem Header="Boost Tracker" Click="OnOpenFleetBoostSettingsClicked" />
+                  <Separator />
                   <MenuItem Header="SOV Upgrades" Click="OnOpenSovUpgradesClicked" />
                   <MenuItem Header="Ansiblex Network" Click="OnOpenAnsiblexNetworkClicked" />
                   <MenuItem Header="Pharolux Cyno Beacons" Click="OnOpenPharoluxCynoBeaconsClicked" />
+                  <Separator />
+                  <MenuItem Header="Map Editor" Click="OnOpenMapEditorClicked" />
                   <MenuItem Header="Debug Window" Click="OnOpenDebugConsoleClicked" />
                   <Separator />
                   <MenuItem Header="About HISA" Click="OnOpenAboutClicked" />
@@ -403,20 +471,27 @@
                   Click="OnToggleTopNavigationClicked"
                   IsVisible="{Binding IsTopNavigationCollapseButtonVisible}"
                   ToolTip.Tip="Hide top navigation"
-                  Foreground="#8A96A8"
-                  Background="#182333"
-                  BorderBrush="#2B3C55" />
+                  Foreground="{DynamicResource Text.Muted}"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Border.Default}" />
         </StackPanel>
       </Grid>
     </Border>
     <Button Grid.Row="1" Classes="chrome-handle" Content="&#x25BC; Show" Click="OnToggleTopNavigationClicked"
             IsVisible="{Binding IsTopNavigationHandleVisible}"
-            Foreground="#AFC6E2" ToolTip.Tip="Show top navigation" />
+            Foreground="{DynamicResource Text.Secondary}" ToolTip.Tip="Show top navigation" />
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-      <Grid Grid.Column="0">
-        <rendering:MapControl x:Name="MainMapControl"
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+      <Grid Grid.Column="0" ColumnDefinitions="*,Auto" IsVisible="{Binding IsThreatTrackerDocked}">
+        <vm:ThreatTrackerPanel x:Name="DockedThreatTracker" Grid.Column="0" DataContext="{Binding ThreatTracker}"
+                               Width="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ThreatTrackerDockWidth}" />
+        <Border Grid.Column="1" x:Name="ThreatTrackerResizeHandle" Width="4" Background="{DynamicResource Surface.Secondary}" Cursor="SizeWestEast"
+                PointerPressed="OnThreatTrackerResizePressed" PointerMoved="OnThreatTrackerResizeMoved"
+                PointerReleased="OnThreatTrackerResizeReleased" ToolTip.Tip="Drag to resize" />
+      </Grid>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <rendering:MapControl Grid.RowSpan="2" Appearance="{DynamicResource Map.Appearance}" x:Name="MainMapControl"
                               Focusable="True"
                               Graph="{Binding CurrentGraph}"
                               ViewMode="{Binding SelectedViewMode}"
@@ -475,9 +550,14 @@
                               ReportPopupsEnabled="{Binding MapReportPopupsEnabled}"
                               ReportPopupSeconds="{Binding MapReportPopupSeconds}"
                               ReportPopupsShowKillmails="{Binding MapReportPopupsShowKillmails}"
+                              ReportPopupsShowKillmailsInUniverse="{Binding MapReportPopupsShowKillmailsInUniverse}"
                               ReportPopupsShowInUniverse="{Binding MapReportPopupsShowInUniverse}"
                               ZkillRecentReportsByNodeId="{Binding ZkillRecentReportsByNodeIdForView}"
                               IntelHostileScoresByNodeId="{Binding IntelHostileScoresByNodeIdForView}"
+                              FriendlyIntelNodeIds="{Binding FriendlyIntelNodeIdsForView}"
+                              IntelThreatByNodeId="{Binding IntelThreatByNodeIdForView}"
+                              ShowThreatBadges="{Binding ShowThreatBadgesOnMap}"
+                              ThreatTrail="{Binding ThreatTrailForView}"
                               HostileColorSettings="{Binding HostileColorSettings}"
                               OverlaySovUpgradeFilterKeys="{Binding SelectedOverlaySovUpgradeKeys}"
                               OverlayPlanetFilterTypeIds="{Binding SelectedOverlayPlanetTypeIds}"
@@ -512,6 +592,8 @@
                               AnsiblexShipClassName="{Binding AnsiblexShipClassName}"
                               AnsiblexShipBaseCostTj="{Binding AnsiblexShipBaseCostTj}"
                               ShowIndicatorAnsiblexZone="{Binding ShowIndicatorAnsiblexZone}"
+                              ShowIndicatorSovHolder="{Binding ShowIndicatorSovHolder}"
+                              InfoBoxShowSovHolder="{Binding InfoBoxShowSovHolder}"
                               ShowAnsiblexNetwork="{Binding ShowAnsiblexNetwork}"
                               ShowAnsiblexCapitalRing="{Binding ShowAnsiblexCapitalRing}"
                               ShowAnsiblexCapitalHoverLine="{Binding ShowAnsiblexCapitalHoverLine}"
@@ -519,17 +601,17 @@
                               InfoBoxShowJumpRangeLy="{Binding InfoBoxShowJumpRangeLy}"
                               InfoBoxShowAnsiblexZone="{Binding InfoBoxShowAnsiblexZone}"
                               SelectedNodeId="{Binding SelectedNodeId, Mode=TwoWay}" />
-        <Border HorizontalAlignment="Left"
+        <Border Grid.RowSpan="2" HorizontalAlignment="Left"
                 VerticalAlignment="Bottom"
                 Margin="12"
                 Padding="8"
-                Background="#F2101724"
-                BorderBrush="#5A7AA5D6"
+                Background="{DynamicResource Alert.Panel}"
+                BorderBrush="{DynamicResource Text.Secondary}"
                 BorderThickness="1"
                 CornerRadius="6"
                 IsVisible="{Binding HasJumpRangeOverlay}">
           <StackPanel Spacing="4">
-            <TextBlock Text="Jump Ranges" FontWeight="SemiBold" Foreground="#EAF3FF" />
+            <TextBlock Text="Jump Ranges" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
             <ItemsControl ItemsSource="{Binding JumpRangeOriginsDisplayForView}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
@@ -539,9 +621,9 @@
                         <SolidColorBrush Color="{Binding ColorHex}" />
                       </Border.Background>
                     </Border>
-                    <TextBlock Foreground="{Binding ColorHex}"
+                    <TextBlock Foreground="{DynamicResource Text.Primary}"
                                Text="{Binding SystemName}" />
-                    <TextBlock Foreground="#9EB5D8"
+                    <TextBlock Foreground="{DynamicResource Text.Secondary}"
                                Text="{Binding RangeLy, StringFormat='({0:0.0} LY)'}" />
                     <Button Content="×"
                             Width="16"
@@ -550,10 +632,10 @@
                             Margin="2,0,0,0"
                             FontSize="11"
                             FontWeight="SemiBold"
-                            Background="#243247"
-                            BorderBrush="#5D83B5"
+                            Background="{DynamicResource Surface.Elevated}"
+                            BorderBrush="{DynamicResource Status.Info}"
                             BorderThickness="1"
-                            Foreground="#EAF2FF"
+                            Foreground="{DynamicResource Text.Primary}"
                             CornerRadius="3"
                             VerticalAlignment="Center"
                             HorizontalContentAlignment="Center"
@@ -564,18 +646,18 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Border BorderBrush="#6689A8CC" BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,4,0,0">
+            <Border Margin="0,4,0,0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Canvas Width="14" Height="14">
                   <Ellipse Width="12" Height="12"
-                           Stroke="#ffffff"
+                           Stroke="{DynamicResource Text.Primary}"
                            StrokeThickness="2"
                            StrokeDashArray="3,2"
                            Fill="Transparent"
                            Canvas.Left="1"
                            Canvas.Top="1" />
                 </Canvas>
-                <TextBlock Foreground="#C7D8EF" Text="Dotted ring = jump-range source system" />
+                <TextBlock Foreground="{DynamicResource Text.Primary}" Text="Dotted ring: range origin" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -586,37 +668,31 @@
                     Margin="10"
                     Spacing="6"
                     ZIndex="20">
-          <Border Background="#D0101724"
-                  BorderBrush="#5A7AA5D6"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="2"
-                  Opacity="0.92"
-                  HorizontalAlignment="Right"
-                  IsVisible="{Binding HasFollowableCharacters}">
-            <ComboBox Width="118"
-                      MinHeight="22"
-                      Padding="4,1"
-                      FontSize="10"
-                      ItemsSource="{Binding FollowCharacterOptions}"
-                      SelectedItem="{Binding FollowedCharacter, Mode=TwoWay}"
-                      DropDownOpened="OnFollowCharacterDropDownOpened"
-                      ToolTip.Tip="Center the map when this character changes systems">
-              <ComboBox.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </Border>
+          <ComboBox Width="118"
+                    MinHeight="22"
+                    Padding="4,1"
+                    FontSize="10"
+                    Opacity="0.92"
+                    HorizontalAlignment="Right"
+                    IsVisible="{Binding HasFollowableCharacters}"
+                    ItemsSource="{Binding FollowCharacterOptions}"
+                    SelectedItem="{Binding FollowedCharacter, Mode=TwoWay}"
+                    DropDownOpened="OnFollowCharacterDropDownOpened"
+                    ToolTip.Tip="Center the map when this character changes systems">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
           <Button Width="28"
                   Height="28"
                   Padding="0"
                   CornerRadius="14"
-                  Background="#C02A3A52"
-                  BorderBrush="#A05D83B5"
+                  Background="{DynamicResource Surface.Selected}"
+                  BorderBrush="{DynamicResource Status.Info}"
                   BorderThickness="1"
-                  Foreground="#EAF2FF"
+                  Foreground="{DynamicResource Text.Primary}"
                   FontWeight="Bold"
                   FontSize="16"
                   HorizontalAlignment="Right"
@@ -626,142 +702,137 @@
                   ToolTip.ShowDelay="80"
                   ToolTip.Placement="Bottom">
             <ToolTip.Tip>
-              <Border Background="#111926"
-                      BorderBrush="#2B3C55"
-                      BorderThickness="1"
-                      CornerRadius="5"
-                      Padding="8"
-                      MaxWidth="320">
+              <Border MaxWidth="320">
                 <StackPanel Spacing="4">
                   <TextBlock Text="Map Legend"
-                             Foreground="#D8E5F8"
+                             Foreground="{DynamicResource Text.Primary}"
                              FontWeight="SemiBold" />
                   <StackPanel Spacing="4" IsVisible="{Binding ShowNpcStationShapes}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Ellipse Width="12" Height="12" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" VerticalAlignment="Center" />
+                      <Ellipse Width="12" Height="12" Fill="{DynamicResource Text.Secondary}" Stroke="{DynamicResource Border.Subtle}" StrokeThickness="1.0" VerticalAlignment="Center" />
                       <TextBlock Text="System"
-                                 Foreground="#C7D6EA"
+                                 Foreground="{DynamicResource Text.Secondary}"
                                  VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="12" Height="12" Background="#93A8C0" BorderBrush="#1A2536" BorderThickness="1" VerticalAlignment="Center" />
-                      <TextBlock Text="NPC station present"
-                                 Foreground="#C7D6EA"
+                      <Border Width="12" Height="12" Background="{DynamicResource Map.Default}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" VerticalAlignment="Center" />
+                      <TextBlock Text="NPC station"
+                                 Foreground="{DynamicResource Text.Secondary}"
                                  VerticalAlignment="Center" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Border Width="18" Height="2" Background="#4D6FA2" VerticalAlignment="Center" />
-                    <TextBlock Text="Link: same constellation"
-                               Foreground="#C7D6EA"
+                    <Border Width="18" Height="2" Background="{DynamicResource Connections.Constellation}" VerticalAlignment="Center" />
+                    <TextBlock Text="Same constellation"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Border Width="18" Height="2" Background="#3E8A7E" VerticalAlignment="Center" />
-                    <TextBlock Text="Link: same region, different constellation"
-                               Foreground="#C7D6EA"
+                    <Border Width="18" Height="2" Background="{DynamicResource Connections.Region}" VerticalAlignment="Center" />
+                    <TextBlock Text="Same region"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Border Width="18" Height="2" Background="#8E5C8A" VerticalAlignment="Center" />
-                    <TextBlock Text="Link: across regions"
-                               Foreground="#C7D6EA"
+                    <Border Width="18" Height="2" Background="{DynamicResource Connections.CrossRegion}" VerticalAlignment="Center" />
+                    <TextBlock Text="Cross-region"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Spacing="4" IsVisible="{Binding IsAnsiblexLegendVisible}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#3DDC97" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 1 · 0–5 LY · free" Foreground="#C7D6EA" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone1}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 1 · 0–5 LY · free" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#4C9AFF" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 2 · 5–10 LY · 2x" Foreground="#C7D6EA" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone2}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 2 · 5–10 LY · 2x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#F5C06A" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 3 · 10–15 LY · 6x" Foreground="#C7D6EA" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone3}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 3 · 10–15 LY · 6x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#F08A3C" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 4 · 15–20 LY · 9x" Foreground="#C7D6EA" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone4}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 4 · 15–20 LY · 9x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="18" Height="10" CornerRadius="2" Background="#E85D5D" VerticalAlignment="Center" />
-                      <TextBlock Text="Ansiblex zone 5 · 20 LY+ · 15x" Foreground="#C7D6EA" VerticalAlignment="Center" />
+                      <Border Width="18" Height="10" CornerRadius="2" Background="{DynamicResource Ansiblex.Zone5}" VerticalAlignment="Center" />
+                      <TextBlock Text="Zone 5 · 20+ LY · 15x" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Canvas Width="16" Height="16" VerticalAlignment="Center">
-                        <Ellipse Width="14" Height="14" Stroke="#F4F7FF" StrokeThickness="1.6" StrokeDashArray="2,1.6" Canvas.Left="1" Canvas.Top="1" />
+                        <Ellipse Width="14" Height="14" Stroke="{DynamicResource Connections.Origin}" StrokeThickness="1.6" StrokeDashArray="2,1.6" Canvas.Left="1" Canvas.Top="1" />
                       </Canvas>
-                      <TextBlock Text="Ansiblex capital" Foreground="#C7D6EA" VerticalAlignment="Center" />
+                      <TextBlock Text="Ansiblex capital" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Border Width="18" Height="3" VerticalAlignment="Center" CornerRadius="1">
                         <Border.Background>
                           <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <GradientStop Color="#4C9AFF" Offset="0" />
-                            <GradientStop Color="#F08A3C" Offset="1" />
+                            <GradientStop Color="{DynamicResource Ansiblex.Zone2.Color}" Offset="0" />
+                            <GradientStop Color="{DynamicResource Ansiblex.Zone4.Color}" Offset="1" />
                           </LinearGradientBrush>
                         </Border.Background>
                       </Border>
-                      <TextBlock Text="Ansiblex link across zones" Foreground="#C7D6EA" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <TextBlock Text="Bridge between zones" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsRegionMode}">
                     <Canvas Width="16" Height="16">
                       <Ellipse Width="12" Height="12"
-                               Stroke="#C567D6"
+                               Stroke="{DynamicResource Status.Critical}"
                                StrokeThickness="1.5"
                                StrokeDashArray="1.2,2.4"
                                Canvas.Left="2"
                                Canvas.Top="2" />
                     </Canvas>
-                    <TextBlock Text="Region: hidden links outside current map"
-                               Foreground="#C7D6EA"
+                    <TextBlock Text="Link to another region"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding AlwaysShowHubWormholes}">
                     <Grid Width="16" Height="16">
                       <Grid IsVisible="{Binding IsWormholePreviewBadge}">
-                        <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
-                        <Border Background="#6BC1B5" BorderBrush="#0D131D" BorderThickness="1" CornerRadius="2"
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Map.Default}" Stroke="{DynamicResource Map.Outline}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
+                        <Border Background="{DynamicResource Map.RegionSelected}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="2"
                                 Padding="2,0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,-5,0,0">
-                          <TextBlock Text="T" FontSize="7" FontWeight="SemiBold" Foreground="#0D131D" />
+                          <TextBlock Text="T" FontSize="7" FontWeight="SemiBold" Foreground="{DynamicResource Surface.Application}" />
                         </Border>
                       </Grid>
                       <Grid IsVisible="{Binding IsWormholePreviewRing}">
-                        <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
-                        <Ellipse Width="15" Height="15" Stroke="#6BC1B5" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,0" />
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Map.Default}" Stroke="{DynamicResource Map.Outline}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
+                        <Ellipse Width="15" Height="15" Stroke="{DynamicResource Map.RegionSelected}" StrokeThickness="1.6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,0" />
                       </Grid>
                       <Grid IsVisible="{Binding IsWormholePreviewHalo}">
-                        <Ellipse Width="15" Height="15" Fill="#4C6BC1B5" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,0" />
-                        <Ellipse Width="10" Height="10" Fill="#93A8C0" Stroke="#1A2536" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
+                        <Ellipse Width="15" Height="15" Fill="{DynamicResource Status.Info}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,0" />
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Map.Default}" Stroke="{DynamicResource Map.Outline}" StrokeThickness="1.0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0" />
                       </Grid>
                     </Grid>
-                    <TextBlock Text="Thera/Turnur marker shown on connected systems"
-                               Foreground="#C7D6EA"
+                    <TextBlock Text="Thera/Turnur connection"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding AlwaysShowIncursions}">
-                    <Border Width="16" Height="16" Background="#B24A2E78" BorderBrush="#3A6EA8" BorderThickness="1" CornerRadius="3">
+                    <Border Width="16" Height="16" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1" CornerRadius="3">
                       <Image Source="avares://HISA/Assets/Icons/incursion.png" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="Incursion badge shown on active systems"
-                               Foreground="#C7D6EA"
+                    <TextBlock Text="Active incursion"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowSovCampaignsOnMap}">
-                    <Border Width="16" Height="16" Background="#B24C8DFF" BorderBrush="#E04545" BorderThickness="1" CornerRadius="3">
+                    <Border Width="16" Height="16" Background="{DynamicResource Status.Info}" BorderBrush="{DynamicResource Overlay.Attacker}" BorderThickness="1" CornerRadius="3">
                       <Image Source="avares://HISA/Assets/Icons/sov_campaign.png" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="SOV campaign rings (blue defender / red attacker)"
-                               Foreground="#C7D6EA"
+                    <TextBlock Text="SOV campaign (blue defends, red attacks)"
+                               Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                   </StackPanel>
@@ -773,8 +844,8 @@
                         Height="27"
                         Padding="0"
                         CornerRadius="7"
-                        Background="#B01E3147"
-                        BorderBrush="#805D83B5"
+                        Background="{DynamicResource Surface.Secondary}"
+                        BorderBrush="{DynamicResource Status.Info}"
                         BorderThickness="1"
                         HorizontalAlignment="Right"
                         IsVisible="{Binding IsSovCampaignQuickToggleVisible}"
@@ -791,8 +862,8 @@
                   Height="27"
                   Padding="0"
                   CornerRadius="7"
-                  Background="#B01E3147"
-                  BorderBrush="#805D83B5"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Status.Info}"
                   BorderThickness="1"
                   HorizontalAlignment="Right"
                   Click="OnFitCenterClicked"
@@ -804,39 +875,47 @@
                    Height="15"
                    Stretch="Uniform" />
           </Button>
+          <Button Width="27"
+                  Height="27"
+                  Padding="0"
+                  CornerRadius="7"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Status.Info}"
+                  BorderThickness="1"
+                  HorizontalAlignment="Right"
+                  IsVisible="{Binding FollowedCharacter.CharacterId, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                  Click="OnCenterOnFollowedCharacterClicked"
+                  ToolTip.Tip="Center on followed character"
+                  ToolTip.ShowDelay="80"
+                  ToolTip.Placement="Left">
+            <Image Source="avares://HISA/Assets/Icons/crosshair.png"
+                   Width="15"
+                   Height="15"
+                   Stretch="Uniform" />
+          </Button>
         </StackPanel>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="360"
-                MaxHeight="420"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel"
                 IsVisible="{Binding IsSystemMarksOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding SystemMarkOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding SystemMarkOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitSystemMarksToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding SystemMarkCardsForView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
                       <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding ColorHex}" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D0162234"
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Surface.Secondary}"
                               BorderThickness="1"
-                              BorderBrush="#2F4566"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                           <Button Grid.Column="0"
@@ -846,11 +925,11 @@
                                   Padding="0"
                                   Cursor="Hand"
                                   ClickMode="Press"
-                                  Click="OnActivityCardSystemClicked">
+                                  Classes="activity-card-title" Click="OnActivityCardSystemClicked">
                             <StackPanel Spacing="3">
-                              <TextBlock Foreground="#E9F4FF" FontWeight="Bold" FontSize="14">
+                              <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="14">
                                 <Run Text="{Binding SystemName}" FontSize="14" />
-                                <Run Text=" | " Foreground="#6F88A8" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
                               </TextBlock>
                               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -862,7 +941,7 @@
                                       IsVisible="{Binding HasIcon}"
                                       VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Label}"
-                                           Foreground="#C7D8EF"
+                                           Foreground="{DynamicResource Text.Primary}"
                                            FontSize="11"
                                            IsVisible="{Binding HasLabel}"
                                            VerticalAlignment="Center" />
@@ -886,47 +965,36 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="No system labels yet. Right-click a system to add one."
-                       Foreground="#7F93AE"
+            <TextBlock Grid.Row="2" Text="No system labels yet. Right-click a system to add one." TextWrapping="Wrap"
+                       Foreground="{DynamicResource Text.Muted}"
                        IsVisible="{Binding HasNoSystemMarkOverlayData}" />
-          </StackPanel>
+          </Grid>
         </Border>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="360"
-                MaxHeight="420"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel"
                 IsVisible="{Binding IsHubWormholesOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding HubWormholeOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding HubWormholeOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitHubWormholesToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Text="Data source: EvE-Scout (Thera/Turnur)" Foreground="#8FA5C4" FontSize="11" />
-            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding HubWormholeCardsForView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
-                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentHex}" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D0162234"
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentRole, Converter={StaticResource IndicatorBrush}}" />
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Surface.Secondary}"
                               BorderThickness="1"
-                              BorderBrush="#2F4566"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
-                        <StackPanel Spacing="5">
-                          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Left"
                                     Background="Transparent"
@@ -934,39 +1002,42 @@
                                     Padding="0"
                                     Cursor="Hand"
                                     ClickMode="Press"
-                                    Click="OnActivityCardSystemClicked">
-                              <TextBlock Foreground="#E9F4FF" FontWeight="Bold" FontSize="14" >
+                                    Classes="activity-card-title" Click="OnActivityCardSystemClicked" VerticalAlignment="Center">
+                              <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="14" >
                                 <Run Text="{Binding SystemName}" FontSize="14" />
-                                <Run Text=" | " Foreground="#6F88A8"/>
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}"/>
                                 <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
-                                <Run Text=" | " Foreground="#6F88A8" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10"/>
                               </TextBlock>
                             </Button>
-                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" BorderBrush="{Binding AccentHex}">
-                              <Border.Background>#192838</Border.Background>
-                              <Border.BorderThickness>1</Border.BorderThickness>
-                              <TextBlock Text="{Binding HubSummary}" FontSize="10" FontWeight="Bold" Foreground="{Binding HubLabelColorHex}" />
-                            </Border>
-                            <Border Grid.Column="2" Padding="6,2" CornerRadius="4" Background="#3B2F11" BorderBrush="#F3BE5E" BorderThickness="1">
-                              <TextBlock Text="{Binding ShipSizeSummary}" Foreground="#F3BE5E" FontSize="10" FontWeight="Bold" />
-                            </Border>
-                            <!-- <Border Grid.Column="3" Padding="6,2" CornerRadius="4" Background="#22354F" BorderBrush="#355277" BorderThickness="1">
-                              <TextBlock Text="{Binding ConnectionCount, StringFormat='x{0}'}" Foreground="#CAE0FA" FontSize="10" FontWeight="Bold" />
-                            </Border> -->
-                          </Grid>
-
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <Border Grid.Column="0" Background="#152337" BorderBrush="#2B3F5D" BorderThickness="1" CornerRadius="5" Padding="6,4">
-                              <TextBlock Text="{Binding SignatureSummary}" Foreground="#D2E6FF" FontSize="11" TextWrapping="Wrap" />
-                            </Border>
-                            <Border Grid.Column="1" Background="#1B2C43" BorderBrush="#2D486C" BorderThickness="1" CornerRadius="4" Padding="6,3" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding ExpirySummary}" FontSize="10" Foreground="{Binding ExpiryColorHex}" />
+                            <Border Classes="report-pill" Grid.Column="1" BorderBrush="{Binding AccentRole, Converter={StaticResource IndicatorBrush}}" Background="{DynamicResource Surface.Elevated}">
+                              <TextBlock Text="{Binding HubSummary}" Foreground="{Binding HubLabelRole, Converter={StaticResource IndicatorBrush}}" />
                             </Border>
                           </Grid>
 
-                          <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,0,4,4">
-                            <TextBlock Text="{Binding ReportedUpdatedSummary}" Foreground="#9DB8D8" FontSize="10" />
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                            <Border Grid.Column="0" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}"
+                                    BorderThickness="1" CornerRadius="5" Padding="6,4">
+                              <TextBlock FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center">
+                                <Run Text="{Binding InSignature, StringFormat='In {0}'}" Foreground="{DynamicResource Status.Success}" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
+                                <Run Text="{Binding OutSignature, StringFormat='Out {0}'}" Foreground="{DynamicResource Status.Error}" />
+                              </TextBlock>
+                            </Border>
+                            <Border Classes="report-pill" Grid.Column="1" Background="{DynamicResource Surface.Secondary}">
+                              <TextBlock Text="{Binding ExpirySummary}" Foreground="{Binding ExpiryRole, Converter={StaticResource IndicatorBrush}}" />
+                            </Border>
+                            <Border Classes="report-pill" Grid.Column="2"
+                                    Background="{Binding ShipSizeBackgroundRole, Converter={StaticResource IndicatorBrush}}"
+                                    BorderBrush="{Binding ShipSizeBorderRole, Converter={StaticResource IndicatorBrush}}">
+                              <TextBlock Classes.large-wormhole-size="{Binding IsLargeShipSize}" Text="{Binding ShipSizeSummary}"
+                                         Foreground="{Binding ShipSizeColorRole, Converter={StaticResource IndicatorBrush}}" />
+                            </Border>
+                          </Grid>
+
+                          <Border Classes="report-pill" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" Margin="0,0,4,4">
+                            <TextBlock Text="{Binding ReportedUpdatedSummary}" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" />
                           </Border>
                         </StackPanel>
                       </Border>
@@ -975,44 +1046,33 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="No wormholes available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoHubWormholeOverlayData}" />
-          </StackPanel>
+            <TextBlock Grid.Row="2" Text="No wormholes available in this view." TextWrapping="Wrap" Foreground="{DynamicResource Text.Muted}" IsVisible="{Binding HasNoHubWormholeOverlayData}" />
+          </Grid>
         </Border>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="360"
-                MaxHeight="420"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel" Width="376" MaxWidth="376"
                 IsVisible="{Binding IsIncursionsOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding IncursionOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding IncursionOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitIncursionsToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Text="Data source: ESI Incursions" Foreground="#8FA5C4" FontSize="11" />
-            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding IncursionCardsForView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
-                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentHex}" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D01A2232"
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding StateRole, Converter={StaticResource IndicatorBrush}}" />
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Alert.Card}"
                               BorderThickness="1"
-                              BorderBrush="#3B4262"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="4">
                           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Left"
@@ -1021,37 +1081,33 @@
                                     Padding="0"
                                     Cursor="Hand"
                                     ClickMode="Press"
-                                    Click="OnActivityCardSystemClicked">
-                              <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="14" >
+                                    Classes="activity-card-title" Click="OnActivityCardSystemClicked" VerticalAlignment="Center">
+                              <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="14" >
                                 <Run Text="{Binding StagingSystemName}" FontWeight="Bold" FontSize="14"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
                               </TextBlock>
                             </Button>
-                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#241C35" BorderThickness="1" BorderBrush="{Binding StateColorHex}">
-                              <TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateColorHex}" FontSize="10" FontWeight="Bold" />
+                            <Border Classes="report-pill" Grid.Column="1" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{Binding StateRole, Converter={StaticResource IndicatorBrush}}">
+                              <TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateRole, Converter={StaticResource IndicatorBrush}}" />
                             </Border>
                             
                           </Grid>
 
-                          <WrapPanel>
-                            <Border Background="#2A2340" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="{Binding TypeColorHex}">
-                              <TextBlock Text="{Binding TypeLabel}" Foreground="{Binding TypeColorHex}" FontSize="10" FontWeight="SemiBold" />
-                            </Border>
-                            <Border Background="#2A2340" BorderBrush="#4D3C73" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
-                              <TextBlock Text="{Binding AffectedSystemsLabel}" Foreground="#EBDFFF" FontSize="10" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                            <Border Grid.Column="0" VerticalAlignment="Stretch" Classes="report-pill" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{DynamicResource Border.Default}">
+                              <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding AffectedSystemsLabel}" Foreground="{DynamicResource Text.Primary}" />
                             </Border>
                             
-                            <Border Grid.Column="2" Padding="6,2" CornerRadius="4" Background="#2E2642" BorderBrush="#594D7F" BorderThickness="1">
-                              <TextBlock Text="{Binding InfluenceLabel}" Foreground="#EBDFFF" FontSize="10" FontWeight="Bold" />
+                            <Border Grid.Column="1" VerticalAlignment="Stretch" Classes="report-pill" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{Binding InfluenceBorderHex}">
+                              <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding InfluenceLabel}" Foreground="{DynamicResource Text.Primary}" />
                             </Border>
-                          </WrapPanel>
-
-                          <Border Background="#231E32" BorderThickness="1" CornerRadius="5" Padding="6,4" BorderBrush="{Binding BossColorHex}">
-                            <TextBlock Text="{Binding BossLabel}" Foreground="{Binding BossColorHex}" FontSize="10" FontWeight="SemiBold" />
-                          </Border>
+                            <Border Grid.Column="2" VerticalAlignment="Stretch" Classes="report-pill" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{Binding BossRole, Converter={StaticResource IndicatorBrush}}">
+                              <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding BossLabel}" Foreground="{Binding BossRole, Converter={StaticResource IndicatorBrush}}" />
+                            </Border>
+                          </Grid>
 
                         </StackPanel>
                       </Border>
@@ -1060,44 +1116,33 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="No incursions available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoIncursionOverlayData}" />
-          </StackPanel>
+            <TextBlock Grid.Row="2" Text="No incursions available in this view." TextWrapping="Wrap" Foreground="{DynamicResource Text.Muted}" IsVisible="{Binding HasNoIncursionOverlayData}" />
+          </Grid>
         </Border>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="380"
-                MaxHeight="460"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel"
                 IsVisible="{Binding IsSovCampaignsOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding SovCampaignOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding SovCampaignOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitSovCampaignsToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Text="Data source: ESI Sovereignty (campaigns + systems)" Foreground="#8FA5C4" FontSize="11" />
-            <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding SovCampaignCardsForView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
-                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentHex}" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D01A2232"
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{StaticResource ActivityAccent.Sov}" />
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Alert.Card}"
                               BorderThickness="1"
-                              BorderBrush="#3B4262"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="3">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Left"
@@ -1106,51 +1151,48 @@
                                     Padding="0"
                                     Cursor="Hand"
                                     ClickMode="Press"
-                                    Click="OnActivityCardSystemClicked">
-                              <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="14">
+                                    Classes="activity-card-title" Click="OnActivityCardSystemClicked" VerticalAlignment="Center">
+                              <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="14">
                                 <Run Text="{Binding SystemName}" FontWeight="Bold" FontSize="14"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
                               </TextBlock>
                             </Button>
-                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#241C35" BorderThickness="1" BorderBrush="{Binding EventTypeColorHex}">
-                              <TextBlock Text="{Binding EventTypeLabel}" Foreground="{Binding EventTypeColorHex}" FontSize="10" FontWeight="Bold" />
+                            <Border Classes="report-pill" Grid.Column="1" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{Binding EventTypeRole, Converter={StaticResource IndicatorBrush}}">
+                              <TextBlock Text="{Binding EventTypeLabel}" Foreground="{Binding EventTypeRole, Converter={StaticResource IndicatorBrush}}" />
                             </Border>
                           </Grid>
 
-                          <TextBlock Text="{Binding DefenderLabel}" Foreground="#D7E6FF" FontSize="11" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding DefenderLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text.Primary}" FontSize="11" FontWeight="SemiBold" />
 
                           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                            <Grid Grid.Column="0" Height="8" Background="#2A3344">
+                            <Grid Grid.Column="0" Height="6" Background="{DynamicResource Surface.Secondary}">
                               <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="{Binding AttackersScorePercent, Converter={StaticResource PercentToGridLengthConverter}}" />
                                 <ColumnDefinition Width="{Binding DefenderScorePercent, Converter={StaticResource PercentToGridLengthConverter}}" />
                               </Grid.ColumnDefinitions>
-                              <Border Grid.Column="0" Background="#E04545" />
-                              <Border Grid.Column="1" Background="#4C8DFF" />
+                              <Border Grid.Column="0" Background="{DynamicResource Overlay.Attacker}" />
+                              <Border Grid.Column="1" Background="{DynamicResource Overlay.Defender}" />
                             </Grid>
-                            <TextBlock Grid.Column="1" Text="{Binding AttackersScoreLabel}" Foreground="#FF8F8F" FontSize="10" FontWeight="Bold" />
-                            <TextBlock Grid.Column="2" Text="{Binding DefenderScoreLabel}" Foreground="#8FBAFF" FontSize="10" FontWeight="Bold" />
+                            <TextBlock Grid.Column="1" Text="{Binding AttackersScoreLabel}" VerticalAlignment="Center" Foreground="{DynamicResource Status.Error}" FontSize="10" FontWeight="Bold" />
+                            <TextBlock Grid.Column="2" Text="{Binding DefenderScoreLabel}" VerticalAlignment="Center" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="Bold" />
                           </Grid>
 
                           <WrapPanel>
-                            <Border Background="#2A2340" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="{Binding TimingColorHex}">
-                              <TextBlock Text="{Binding TimingLabel}" Foreground="{Binding TimingColorHex}" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Background="{DynamicResource Status.CriticalSurface}" Margin="0,0,4,2" BorderBrush="{Binding TimingRole, Converter={StaticResource IndicatorBrush}}">
+                              <TextBlock Text="{Binding TimingLabel}" Foreground="{Binding TimingRole, Converter={StaticResource IndicatorBrush}}" />
                             </Border>
-                            <Border Background="#2A2340" BorderBrush="#4D3C73" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
-                              <TextBlock Text="{Binding VulnerabilityLabel}" Foreground="#EBDFFF" FontSize="10" FontWeight="SemiBold" />
-                            </Border>
-                            <Border Background="#2E2642" BorderBrush="#594D7F" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
-                              <TextBlock Text="{Binding AdmLabel}" Foreground="#EBDFFF" FontSize="10" FontWeight="Bold" />
+                            <Border Classes="report-pill" Background="{DynamicResource Status.CriticalSurface}" BorderBrush="{DynamicResource Border.Strong}" Margin="0,0,4,2">
+                              <TextBlock Text="{Binding AdmLabel}" Foreground="{DynamicResource Text.Primary}" />
                             </Border>
                             <Button Content="{Binding FocusButtonLabel}" Click="OnSovCampaignFocusClicked"
-                                    Padding="6,2" Margin="0,0,4,4" FontSize="11" />
+                                    Padding="6,1" MinHeight="20" Margin="0,0,4,2" FontSize="10" />
                           </WrapPanel>
 
-                          <TextBlock Text="{Binding ParticipantsLabel}"
-                                     Foreground="#A9B9D2"
+                          <TextBlock IsVisible="{Binding HasParticipants}" Text="{Binding ParticipantsLabel}"
+                                     Foreground="{DynamicResource Text.Secondary}"
                                      FontSize="10"
                                      TextWrapping="Wrap" />
                         </StackPanel>
@@ -1160,44 +1202,33 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="No sovereignty campaigns available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoSovCampaignOverlayData}" />
-          </StackPanel>
+            <TextBlock Grid.Row="2" Text="No sovereignty campaigns available in this view." TextWrapping="Wrap" Foreground="{DynamicResource Text.Muted}" IsVisible="{Binding HasNoSovCampaignOverlayData}" />
+          </Grid>
         </Border>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="360"
-                MaxHeight="420"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel"
                 IsVisible="{Binding IsStormsOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding StormOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding StormOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitStormsToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Text="Data source: EvE-Scout Storm Observations" Foreground="#8FA5C4" FontSize="11" />
-            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding StormCardsForView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
-                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentHex}" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D01A2232"
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding StormTypeRole, Converter={StaticResource IndicatorBrush}}" />
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Alert.Card}"
                               BorderThickness="1"
-                              BorderBrush="#3B4262"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="4">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Left"
@@ -1206,31 +1237,31 @@
                                     Padding="0"
                                     Cursor="Hand"
                                     ClickMode="Press"
-                                    Click="OnActivityCardSystemClicked">
-                              <TextBlock Foreground="#EAF3FF" FontWeight="Bold" FontSize="14" >
+                                    Classes="activity-card-title" Click="OnActivityCardSystemClicked" VerticalAlignment="Center">
+                              <TextBlock Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="14" >
                                 <Run Text="{Binding CenterSystemName}" FontWeight="Bold" FontSize="14"/>
-                                <Run Text=" | " Foreground="#7F8EA1" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
-                                <Run Text=" | " Foreground="#7F8EA1" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
                               </TextBlock>
                             </Button>
-                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#1C2838" BorderThickness="1" BorderBrush="{Binding StormTypeColorHex}">
-                              <TextBlock Text="{Binding StormTypeLabel}" Foreground="{Binding StormTypeColorHex}" FontSize="10" FontWeight="Bold" />
+                            <Border Classes="report-pill" Grid.Column="1" Background="{DynamicResource Surface.Secondary}" BorderBrush="{Binding StormTypeRole, Converter={StaticResource IndicatorBrush}}">
+                              <TextBlock Text="{Binding StormTypeLabel}" Foreground="{Binding StormTypeRole, Converter={StaticResource IndicatorBrush}}" />
                             </Border>
                           </Grid>
 
                           <WrapPanel>
-                            <Border Background="#233448" BorderBrush="#3A5776" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
-                              <TextBlock Text="{Binding CoverageSummary}" Foreground="#CDE1F8" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Background="{DynamicResource Surface.Selected}" BorderBrush="{DynamicResource Border.Default}" Margin="0,0,4,4">
+                              <TextBlock Text="{Binding CoverageSummary}" Foreground="{DynamicResource Text.Secondary}" />
                             </Border>
-                            <Border Background="#233448" BorderBrush="#3A5776" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
-                              <TextBlock Text="{Binding StrengthSummary}" Foreground="#CDE1F8" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Background="{DynamicResource Surface.Selected}" BorderBrush="{DynamicResource Border.Default}" Margin="0,0,4,4">
+                              <TextBlock Text="{Binding StrengthSummary}" Foreground="{DynamicResource Text.Secondary}" />
                             </Border>
                           </WrapPanel>
 
-                          <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="6,3">
-                            <TextBlock Text="{Binding ReportedSummary}" Foreground="#9DB8D8" FontSize="10" />
+                          <Border Classes="report-pill" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}">
+                            <TextBlock Text="{Binding ReportedSummary}" Foreground="{DynamicResource Text.Secondary}" />
                           </Border>
                         </StackPanel>
                       </Border>
@@ -1239,43 +1270,32 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="No storms available." Foreground="#7F93AE" IsVisible="{Binding HasNoStormOverlayData}" />
-          </StackPanel>
+            <TextBlock Grid.Row="2" Text="No storms available." TextWrapping="Wrap" Foreground="{DynamicResource Text.Muted}" IsVisible="{Binding HasNoStormOverlayData}" />
+          </Grid>
         </Border>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="320"
-                MaxHeight="440"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel" Width="320"
                 IsVisible="{Binding IsIntelOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding IntelOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding IntelOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitIntelReportsToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Text="Data source: EVE chat logs (configured intel channels)" Foreground="#8FA5C4" FontSize="11" />
-            <ListBox Classes="overlay-cards" ItemsSource="{Binding IntelCardsForView}">
+            <ListBox Grid.Row="1" Classes="overlay-cards" ItemsSource="{Binding IntelCardsForView}">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
-                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentHex}" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D01A2232"
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding AccentBrush}" />
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Alert.Card}"
                               BorderThickness="1"
-                              BorderBrush="#3B4262"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="4">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Left"
@@ -1284,25 +1304,25 @@
                                     Padding="0"
                                     Cursor="Hand"
                                     ClickMode="Press"
-                                    Click="OnIntelCardSystemClicked">
-                              <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="14">
+                                    Classes="activity-card-title" Click="OnIntelCardSystemClicked" VerticalAlignment="Center">
+                              <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="14">
                                 <Run Text="{Binding SystemName}" FontWeight="Bold" FontSize="14"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
                               </TextBlock>
                             </Button>
-                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#241C35" BorderThickness="1" BorderBrush="#5D83B5">
-                              <TextBlock Text="{Binding AgeSummary}" Foreground="#BFD8FF" FontSize="10" FontWeight="Bold" />
+                            <Border Classes="report-pill age" Grid.Column="1">
+                              <TextBlock Text="{Binding AgeSummary}" FontSize="10" />
                             </Border>
                           </Grid>
                           <WrapPanel>
-                            <Border Background="{Binding ShipBadgeBackgroundHex}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="{Binding ShipBadgeBorderHex}">
-                              <TextBlock Text="{Binding ShipClassSummary, StringFormat='Ships: {0}'}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Margin="0,0,4,2" BorderBrush="{Binding ShipBadgeBorderHex}">
+                              <TextBlock Text="{Binding ShipClassSummary, StringFormat='Ships: {0}'}" TextWrapping="Wrap" FontSize="10" />
                             </Border>
-                            <Border Background="{Binding HostileBadgeBackgroundHex}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="{Binding HostileBadgeBorderHex}">
-                              <TextBlock Text="{Binding HostileCount, StringFormat='Hostiles: {0}'}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Margin="0,0,4,2" BorderBrush="{Binding HostileBadgeBorderHex}">
+                              <TextBlock Text="{Binding HostileCount, StringFormat='Hostiles: {0}'}" FontSize="10" />
                             </Border>
                           </WrapPanel>
 
@@ -1314,8 +1334,8 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>
-                                <Border Background="#172234"
-                                        BorderBrush="#2A3C58"
+                                <Border Background="{DynamicResource Surface.Primary}"
+                                        BorderBrush="{DynamicResource Border.Default}"
                                         BorderThickness="1"
                                         CornerRadius="4"
                                         Padding="3"
@@ -1324,7 +1344,7 @@
                                         ToolTip.Tip="{Binding ShipName}">
                                   <StackPanel Orientation="Horizontal" Spacing="4">
                                     <Image Width="24" Height="24" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" />
-                                    <TextBlock Foreground="#EAF2FF" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="86">
+                                    <TextBlock Foreground="{DynamicResource Text.Primary}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="86">
                                       <Run Text="{Binding Count}" />
                                       <Run Text="x " />
                                       <Run Text="{Binding ShipName}" />
@@ -1334,19 +1354,19 @@
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
-                          <Border Background="#223248"
-                                  BorderBrush="#3A5776"
+                          <Border Background="{DynamicResource Surface.Elevated}"
+                                  BorderBrush="{DynamicResource Border.Default}"
                                   BorderThickness="1"
                                   CornerRadius="4"
                                   Padding="6,2"
                                   Margin="0,0,4,4"
                                   HorizontalAlignment="Left"
                                   IsVisible="{Binding HasHiddenShipSummary}">
-                            <TextBlock Text="{Binding HiddenShipSummaryLabel}" Foreground="#CDE1F8" FontSize="10" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding HiddenShipSummaryLabel}" Foreground="{DynamicResource Text.Secondary}" FontSize="10" FontWeight="SemiBold" />
                           </Border>
 
                           <TextBlock Text="Friendly"
-                                     Foreground="#8FDCB0"
+                                     Foreground="{DynamicResource Status.Success}"
                                      FontSize="9"
                                      FontWeight="Bold"
                                      Margin="0,2,0,0"
@@ -1359,8 +1379,8 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>
-                                <Border Background="#172A22"
-                                        BorderBrush="#2A5840"
+                                <Border Background="{DynamicResource Status.SuccessSurface}"
+                                        BorderBrush="{DynamicResource Status.Success}"
                                         BorderThickness="1"
                                         CornerRadius="4"
                                         Padding="3"
@@ -1369,7 +1389,7 @@
                                         ToolTip.Tip="{Binding ShipName}">
                                   <StackPanel Orientation="Horizontal" Spacing="4">
                                     <Image Width="24" Height="24" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" />
-                                    <TextBlock Foreground="#C8F0D4" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="86">
+                                    <TextBlock Foreground="{DynamicResource Status.Success}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="86">
                                       <Run Text="{Binding Count}" />
                                       <Run Text="x " />
                                       <Run Text="{Binding ShipName}" />
@@ -1379,152 +1399,137 @@
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
-                          <Border Background="#1B3A2A"
-                                  BorderBrush="#2A5840"
+                          <Border Background="{DynamicResource Status.SuccessSurface}"
+                                  BorderBrush="{DynamicResource Status.Success}"
                                   BorderThickness="1"
                                   CornerRadius="4"
                                   Padding="6,2"
                                   Margin="0,0,4,4"
                                   HorizontalAlignment="Left"
                                   IsVisible="{Binding HasHiddenFriendlyShipSummary}">
-                            <TextBlock Text="{Binding HiddenFriendlyShipSummaryLabel}" Foreground="#C8F0D4" FontSize="10" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding HiddenFriendlyShipSummaryLabel}" Foreground="{DynamicResource Status.Success}" FontSize="10" FontWeight="SemiBold" />
                           </Border>
 
                           <ItemsControl ItemsSource="{Binding VisibleHostiles}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>
-                                <Border Background="#1A2639"
-                                        BorderBrush="#2A3C58"
+                                <Border Background="{DynamicResource Surface.Secondary}"
+                                        BorderBrush="{DynamicResource Border.Default}"
                                         BorderThickness="1"
                                         CornerRadius="4"
-                                        Padding="5,4"
-                                        Margin="0,0,0,4"
+                                        Padding="4,3"
+                                        Margin="0,0,0,2"
                                         ToolTip.Tip="{Binding TooltipText}">
-                                  <StackPanel Spacing="3">
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                      <Button Width="30"
-                                              Height="30"
-                                              Padding="0"
-                                              Background="#202F43"
-                                              BorderThickness="0"
-                                              Cursor="Hand"
-                                              Click="OnIntelHostilePortraitClicked">
-                                        <Grid>
-                                          <Image Width="30"
-                                                 Height="30"
-                                                 Stretch="UniformToFill"
-                                                 Source="{Binding PortraitBitmap}"
-                                                 IsVisible="{Binding HasPortraitBitmap}" />
-                                          <TextBlock Text="{Binding PortraitFallbackText}"
-                                                     Foreground="#DDEAFF"
-                                                     FontSize="12"
-                                                     FontWeight="Bold"
-                                                     HorizontalAlignment="Center"
-                                                     VerticalAlignment="Center"
-                                                     IsVisible="{Binding HasNoPortraitBitmap}" />
-                                        </Grid>
-                                      </Button>
-                                      <Button Width="30"
-                                              Height="30"
-                                              Padding="0"
-                                              Background="Transparent"
-                                              BorderThickness="0"
-                                              Cursor="Hand"
-                                              Click="OnIntelHostileCorporationClicked"
-                                              IsVisible="{Binding HasCorporation}"
-                                              ToolTip.Tip="Open corporation on zKillboard">
-                                        <Image Width="30" Height="30" Stretch="UniformToFill" Source="{Binding CorporationBitmap}" />
-                                      </Button>
-                                      <Button Width="30"
-                                              Height="30"
-                                              Padding="0"
-                                              Background="Transparent"
-                                              BorderThickness="0"
-                                              Cursor="Hand"
-                                              Click="OnIntelHostileAllianceClicked"
-                                              IsVisible="{Binding HasAlliance}"
-                                              ToolTip.Tip="Open alliance on zKillboard">
-                                        <Image Width="30" Height="30" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
-                                      </Button>
-                                      <StackPanel Spacing="0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Name}"
-                                                   Foreground="#FFFFFF"
-                                                   FontSize="10"
-                                                   FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding MembershipTickerSummary}"
-                                                   Foreground="#9DB8D8"
-                                                   FontSize="9" />
-                                      </StackPanel>
+                                  <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="3">
+                                    <Border Grid.Column="0" Classes="report-pill compact" MinWidth="18"
+                                            IsVisible="{Binding HasThreatChip}" ToolTip.Tip="{Binding ThreatChipTooltip}" BorderBrush="{Binding ThreatChipBrush}">
+                                      <TextBlock Text="{Binding ThreatChipText}" FontSize="10" HorizontalAlignment="Center" />
+                                    </Border>
+                                    <Button Grid.Column="1" Width="26"
+                                            Height="26"
+                                            Padding="0"
+                                            Background="{DynamicResource Surface.Elevated}"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            Click="OnIntelHostilePortraitClicked">
+                                      <Grid>
+                                        <Image Width="26"
+                                               Height="26"
+                                               Stretch="UniformToFill"
+                                               Source="{Binding PortraitBitmap}"
+                                               IsVisible="{Binding HasPortraitBitmap}" />
+                                        <TextBlock Text="{Binding PortraitFallbackText}"
+                                                   Foreground="{DynamicResource Text.Primary}"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   IsVisible="{Binding HasNoPortraitBitmap}" />
+                                      </Grid>
+                                    </Button>
+                                    <Button Grid.Column="2" Width="26"
+                                            Height="26"
+                                            Padding="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            Click="OnIntelHostileCorporationClicked"
+                                            IsVisible="{Binding HasCorporation}"
+                                            ToolTip.Tip="Open corporation on zKillboard">
+                                      <Image Width="26" Height="26" Stretch="UniformToFill" Source="{Binding CorporationBitmap}" />
+                                    </Button>
+                                    <Button Grid.Column="3" Width="26"
+                                            Height="26"
+                                            Padding="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            Click="OnIntelHostileAllianceClicked"
+                                            IsVisible="{Binding HasAlliance}"
+                                            ToolTip.Tip="Open alliance on zKillboard">
+                                      <Image Width="26" Height="26" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
+                                    </Button>
+                                    <StackPanel Grid.Column="4" Spacing="0" VerticalAlignment="Center">
+                                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                 Foreground="{DynamicResource Text.Primary}"
+                                                 FontSize="10"
+                                                 FontWeight="SemiBold" />
+                                      <TextBlock Text="{Binding MembershipTickerSummary}" TextTrimming="CharacterEllipsis"
+                                                 Foreground="{DynamicResource Text.Secondary}"
+                                                 FontSize="9" />
                                     </StackPanel>
-                                  </StackPanel>
+                                  </Grid>
                                 </Border>
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
                           <Border HorizontalAlignment="Left"
-                                  Background="#241C35"
-                                  BorderBrush="#5D83B5"
+                                  Background="{DynamicResource Status.CriticalSurface}"
+                                  BorderBrush="{DynamicResource Status.Info}"
                                   BorderThickness="1"
                                   CornerRadius="4"
                                   Padding="6,2"
-                                  Margin="0,0,0,4"
+                                  Margin="0,0,0,2"
                                   IsVisible="{Binding HasHiddenHostiles}">
                             <TextBlock Text="{Binding HiddenHostilesSummary}"
-                                       Foreground="#BFD8FF"
+                                       Foreground="{DynamicResource Text.Secondary}"
                                        FontSize="10"
                                        FontWeight="Bold" />
                           </Border>
 
-                          <TextBlock Text="{Binding MessageText, StringFormat='Report: {0}'}" Foreground="#E4ECF8" FontSize="10" TextWrapping="Wrap" />
-                          <TextBlock Foreground="#9DB8D8" FontSize="10">
-                            <Run Text="Reporter: " />
-                            <Run Text="{Binding ReporterName}" />
-                            <Run Text="  |  Channel: " />
-                            <Run Text="{Binding ChannelName}" />
-                          </TextBlock>
+                          <TextBlock Text="{Binding MessageText, StringFormat='Report: {0}'}" Foreground="{DynamicResource Text.Primary}" FontSize="10" TextWrapping="Wrap" />
                         </StackPanel>
                       </Border>
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-            <TextBlock Text="No intel reports available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoIntelOverlayData}" />
-          </StackPanel>
+            <TextBlock Grid.Row="2" Text="No intel reports available in this view." TextWrapping="Wrap" Foreground="{DynamicResource Text.Muted}" IsVisible="{Binding HasNoIntelOverlayData}" />
+          </Grid>
         </Border>
 
-        <Border HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="12,12,12,40"
-                Width="320"
-                MaxHeight="440"
-                Padding="10"
-                Background="#D2101826"
-                BorderBrush="#4E6B92C5"
-                BorderThickness="1"
-                CornerRadius="8"
+        <Border Grid.Row="1" Classes="activity-panel" Width="320"
                 IsVisible="{Binding IsZkillmailsOverlayOpen}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Grid.Column="0" Text="{Binding ZkillmailOverlayTitle}" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="{Binding ZkillmailOverlayTitle}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1"
                         Content="Current Region"
                         IsChecked="{Binding LimitZkillmailsToCurrentRegion, Mode=TwoWay}"
-                        Foreground="#BFD2EC"
+                        Foreground="{DynamicResource Text.Secondary}"
                         VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Text="Data source: zKillboard R2Z2" Foreground="#8FA5C4" FontSize="11" />
-            <ListBox Classes="overlay-cards" ItemsSource="{Binding ZkillmailCardsForView}">
+            <ListBox Grid.Row="1" Classes="overlay-cards" ItemsSource="{Binding ZkillmailCardsForView}">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="4,*">
-                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="#FFB347" />
-                      <Border Grid.Column="1"
-                              Padding="9,8"
-                              Background="#D01A2232"
+                    <Grid Margin="0,0,0,4" ColumnDefinitions="3,*">
+                      <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding IskLostBorderHex}" />
+                      <Border Grid.Column="1" Classes="activity-card"
+                              Background="{DynamicResource Alert.Card}"
                               BorderThickness="1"
-                              BorderBrush="#3B4262"
+                              BorderBrush="{DynamicResource Border.Default}"
                               CornerRadius="0,7,7,0">
-                        <StackPanel Spacing="5">
+                        <StackPanel Spacing="4">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Left"
@@ -1533,121 +1538,122 @@
                                     Padding="0"
                                     Cursor="Hand"
                                     ClickMode="Press"
-                                    Click="OnZkillmailCardSystemClicked">
-                              <TextBlock Foreground="#F1E8FF" FontWeight="Bold" FontSize="13">
+                                    Classes="activity-card-title" Click="OnZkillmailCardSystemClicked" VerticalAlignment="Center">
+                              <TextBlock TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text.Primary}" FontWeight="Bold" FontSize="13">
                                 <Run Text="{Binding SystemName}" />
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding ConstellationName}" FontWeight="SemiBold" FontSize="10"/>
-                                <Run Text=" | " Foreground="#7F779C" />
+                                <Run Text=" | " Foreground="{DynamicResource Text.Muted}" />
                                 <Run Text="{Binding RegionName}" FontWeight="SemiBold" FontSize="10" />
                               </TextBlock>
                             </Button>
-                            <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#241C35" BorderThickness="1" BorderBrush="#5D83B5">
-                              <TextBlock Text="{Binding AgeSummary}" Foreground="#BFD8FF" FontSize="10" FontWeight="Bold" />
+                            <Border Classes="report-pill age" Grid.Column="1">
+                              <TextBlock Text="{Binding AgeSummary}" FontSize="10" />
                             </Border>
                           </Grid>
                           <WrapPanel>
-                            <Border Background="{Binding IskLostBackgroundHex}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="{Binding IskLostBorderHex}">
-                              <TextBlock Text="{Binding IskLostLabel}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Margin="0,0,4,2" BorderBrush="{Binding IskLostBorderHex}">
+                              <TextBlock Text="{Binding IskLostLabel}" FontSize="10" />
                             </Border>
-                            <Border Background="#2B3246" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="#4E5C84">
-                              <TextBlock Text="{Binding ShipSummary, StringFormat='Ships: {0}'}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill" Margin="0,0,4,2">
+                              <TextBlock Text="{Binding Victim.ShipDisplayName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Victim.ShipDisplayName}" FontSize="10" />
                             </Border>
-                            <Border Background="#3A2A2A" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4" BorderBrush="#8A4C4C">
-                              <TextBlock Text="{Binding HostileCount, StringFormat='Hostiles: {0}'}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold" />
+                            <Border Classes="report-pill hostile" Margin="0,0,4,4">
+                              <TextBlock Text="{Binding HostileCount, StringFormat='Hostiles: {0}'}" FontSize="10" />
                             </Border>
                           </WrapPanel>
-                          <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="5,4">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                              <Button Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillmailLinkClicked" ToolTip.Tip="Open killmail on zKillboard">
-                                <Image Source="avares://HISA/Assets/Icons/killmail.png" Width="28" Height="28" />
-                              </Button>
-                              <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.ShipBitmap}" IsVisible="{Binding Victim.HasShipBitmap}" ToolTip.Tip="{Binding Victim.ShipDisplayName}" />
-                              <Border Width="28" Height="28" Background="#172234" BorderBrush="#2A3C58" BorderThickness="1" IsVisible="{Binding Victim.HasNoShipBitmap}" ToolTip.Tip="{Binding Victim.ShipDisplayName}">
-                                <TextBlock Text="?" Foreground="#BFD8FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                              </Border>
-                              <Button Width="28" Height="28" Padding="0" Background="#202F43" BorderThickness="0" Click="OnZkillVictimPortraitClicked" ToolTip.Tip="{Binding Victim.Name}">
-                                <Grid>
-                                  <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.PortraitBitmap}" IsVisible="{Binding Victim.HasPortraitBitmap}" />
-                                  <TextBlock Text="{Binding Victim.PortraitFallbackText}" Foreground="#DDEAFF" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Victim.HasNoPortraitBitmap}" />
-                                </Grid>
-                              </Button>
-                              <Button Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimCorporationClicked" IsVisible="{Binding Victim.HasCorporation}" ToolTip.Tip="{Binding Victim.CorporationTicker}">
-                                <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.CorporationBitmap}" />
-                              </Button>
-                              <Button Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimAllianceClicked" IsVisible="{Binding Victim.HasAlliance}" ToolTip.Tip="{Binding Victim.AllianceTicker}">
-                                <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.AllianceBitmap}" />
-                              </Button>
-                              <StackPanel Spacing="0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Victim.Name}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Victim.MembershipTickerSummary}" Foreground="#9DB8D8" FontSize="9" />
-                              </StackPanel>
-                            </StackPanel>
-                          </Border>
-                          <ItemsControl ItemsSource="{Binding VisibleAttackers}">
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate>
-                                <Border Background="#1A2639" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="4" Padding="5,4" Margin="0,0,0,3">
-                                  <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}" />
-                                    <Border Width="24" Height="24" Background="#172234" BorderBrush="#2A3C58" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}">
-                                      <TextBlock Text="?" Foreground="#BFD8FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <Button Width="24" Height="24" Padding="0" Background="#202F43" BorderThickness="0" Click="OnIntelHostilePortraitClicked" ToolTip.Tip="{Binding Name}">
-                                      <Grid>
-                                        <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding PortraitBitmap}" IsVisible="{Binding HasPortraitBitmap}" />
-                                        <TextBlock Text="{Binding PortraitFallbackText}" Foreground="#DDEAFF" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
-                                      </Grid>
-                                    </Button>
-                                    <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileCorporationClicked" IsVisible="{Binding HasCorporation}" ToolTip.Tip="{Binding CorporationTicker}">
-                                      <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding CorporationBitmap}" />
-                                    </Button>
-                                    <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileAllianceClicked" IsVisible="{Binding HasAlliance}" ToolTip.Tip="{Binding AllianceTicker}">
-                                      <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
-                                    </Button>
-                                    <StackPanel Spacing="0" VerticalAlignment="Center">
-                                      <TextBlock Text="{Binding Name}" Foreground="#EAF2FF" FontSize="10" FontWeight="SemiBold" />
-                                      <TextBlock Text="{Binding MembershipTickerSummary}" Foreground="#9DB8D8" FontSize="9" />
-                                    </StackPanel>
-                                  </StackPanel>
+                          <StackPanel>
+                            <Border Padding="3,2">
+                              <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="3">
+                                <Button MinHeight="0" Grid.Column="0" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillmailLinkClicked" ToolTip.Tip="Open killmail on zKillboard">
+                                  <Image Source="avares://HISA/Assets/Icons/killmail.png" Width="28" Height="28" />
+                                </Button>
+                                <Image Grid.Column="1" Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.ShipBitmap}" IsVisible="{Binding Victim.HasShipBitmap}" ToolTip.Tip="{Binding Victim.ShipDisplayName}" />
+                                <Border Grid.Column="1" Width="28" Height="28" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" IsVisible="{Binding Victim.HasNoShipBitmap}" ToolTip.Tip="{Binding Victim.ShipDisplayName}">
+                                  <TextBlock Text="?" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
+                                <Button MinHeight="0" Grid.Column="2" Width="28" Height="28" Padding="0" Background="{DynamicResource Surface.Elevated}" BorderThickness="0" Click="OnZkillVictimPortraitClicked" ToolTip.Tip="{Binding Victim.Name}">
+                                  <Grid>
+                                    <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.PortraitBitmap}" IsVisible="{Binding Victim.HasPortraitBitmap}" />
+                                    <TextBlock Text="{Binding Victim.PortraitFallbackText}" Foreground="{DynamicResource Text.Primary}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Victim.HasNoPortraitBitmap}" />
+                                  </Grid>
+                                </Button>
+                                <Button MinHeight="0" Grid.Column="3" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimCorporationClicked" IsVisible="{Binding Victim.HasCorporation}" ToolTip.Tip="{Binding Victim.CorporationTicker}">
+                                  <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.CorporationBitmap}" />
+                                </Button>
+                                <Button MinHeight="0" Grid.Column="4" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0" Click="OnZkillVictimAllianceClicked" IsVisible="{Binding Victim.HasAlliance}" ToolTip.Tip="{Binding Victim.AllianceTicker}">
+                                  <Image Width="28" Height="28" Stretch="UniformToFill" Source="{Binding Victim.AllianceBitmap}" />
+                                </Button>
+                                <StackPanel Grid.Column="5" Spacing="0" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding Victim.Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Victim.Name}" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="SemiBold" />
+                                  <TextBlock Text="{Binding Victim.MembershipTickerSummary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Victim.MembershipTickerSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding VisibleAttackers}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="3,2">
+                                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="3">
+                                      <Image Grid.Column="0" Width="24" Height="24" Stretch="UniformToFill" Source="{Binding ShipBitmap}" IsVisible="{Binding HasShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}" />
+                                      <Border Grid.Column="0" Width="24" Height="24" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" IsVisible="{Binding HasNoShipBitmap}" ToolTip.Tip="{Binding ShipDisplayName}">
+                                        <TextBlock Text="?" Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                      </Border>
+                                      <Button MinHeight="0" Grid.Column="1" Width="24" Height="24" Padding="0" Background="{DynamicResource Surface.Elevated}" BorderThickness="0" Click="OnIntelHostilePortraitClicked" ToolTip.Tip="{Binding Name}">
+                                        <Grid>
+                                          <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding PortraitBitmap}" IsVisible="{Binding HasPortraitBitmap}" />
+                                          <TextBlock Text="{Binding PortraitFallbackText}" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPortraitBitmap}" />
+                                        </Grid>
+                                      </Button>
+                                      <Button MinHeight="0" Grid.Column="2" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileCorporationClicked" IsVisible="{Binding HasCorporation}" ToolTip.Tip="{Binding CorporationTicker}">
+                                        <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding CorporationBitmap}" />
+                                      </Button>
+                                      <Button MinHeight="0" Grid.Column="3" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0" Click="OnIntelHostileAllianceClicked" IsVisible="{Binding HasAlliance}" ToolTip.Tip="{Binding AllianceTicker}">
+                                        <Image Width="24" Height="24" Stretch="UniformToFill" Source="{Binding AllianceBitmap}" />
+                                      </Button>
+                                      <StackPanel Grid.Column="4" Spacing="0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Foreground="{DynamicResource Text.Primary}" FontSize="10" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding MembershipTickerSummary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MembershipTickerSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="9" />
+                                      </StackPanel>
+                                    </Grid>
+                                  </Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
                           <Border HorizontalAlignment="Left"
-                                  Background="#241C35"
-                                  BorderBrush="#5D83B5"
+                                  Background="{DynamicResource Status.CriticalSurface}"
+                                  BorderBrush="{DynamicResource Status.Info}"
                                   BorderThickness="1"
                                   CornerRadius="4"
                                   Padding="6,2"
                                   Margin="0,0,0,4"
                                   IsVisible="{Binding HasHiddenAttackers}">
-                            <TextBlock Text="{Binding HiddenAttackersSummary}" Foreground="#BFD8FF" FontSize="10" FontWeight="Bold" />
+                            <TextBlock Text="{Binding HiddenAttackersSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="10" FontWeight="Bold" />
                           </Border>
-                          <TextBlock Text="{Binding MessageText, StringFormat='Report: {0}'}" Foreground="#E4ECF8" FontSize="10" TextWrapping="Wrap" />
                         </StackPanel>
                       </Border>
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-            <TextBlock Text="No zKillmails available in this view." Foreground="#7F93AE" IsVisible="{Binding HasNoZkillmailOverlayData}" />
-          </StackPanel>
+            <TextBlock Grid.Row="2" Text="No killmails available in this view." TextWrapping="Wrap" Foreground="{DynamicResource Text.Muted}" IsVisible="{Binding HasNoZkillmailOverlayData}" />
+          </Grid>
         </Border>
       </Grid>
 
-      <Border Grid.Column="1"
+      <Border Grid.Column="2"
               Width="300"
-              Background="#121A26"
-              BorderBrush="#263244"
+              Background="{DynamicResource Surface.Primary}"
+              BorderBrush="{DynamicResource Border.Default}"
               BorderThickness="1,0,0,0"
               Padding="10"
               IsVisible="{Binding IsDisplaySettingsOpen}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="10">
-            <TextBlock Text="Display Settings" FontSize="14" FontWeight="SemiBold" Foreground="#D8E5F8" />
+            <TextBlock Text="Display Settings" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
 
-            <TextBlock Text="Node Color" Foreground="#8A96A8" />
+            <TextBlock Text="Node Color" Foreground="{DynamicResource Text.Muted}" />
             <ComboBox ItemsSource="{Binding NodeColorModes}" SelectedItem="{Binding NodeColorMode}">
               <ComboBox.ItemTemplate>
                 <DataTemplate>
@@ -1656,7 +1662,7 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
 
-            <TextBlock Text="Node Background Color" Foreground="#8A96A8" />
+            <TextBlock Text="Node Background Color" Foreground="{DynamicResource Text.Muted}" />
             <ComboBox ItemsSource="{Binding NodeColorModes}" SelectedItem="{Binding NodeBackgroundColorMode}">
               <ComboBox.ItemTemplate>
                 <DataTemplate>
@@ -1665,7 +1671,7 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
 
-            <TextBlock Text="Indicators" Foreground="#8A96A8" />
+            <TextBlock Text="Indicators" Foreground="{DynamicResource Text.Muted}" />
             <CheckBox IsChecked="{Binding ShowIndicatorSecurityStatus}" Content="Security Status" />
             <CheckBox IsChecked="{Binding ShowIndicatorRegion}" Content="Region" />
             <CheckBox IsChecked="{Binding ShowIndicatorConstellation}" Content="Constellation" />
@@ -1700,7 +1706,7 @@
                 <Image Source="avares://HISA/Assets/Icons/settings.png" Width="14" Height="14" />
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight">
-                    <Border Width="360" Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="4">
+                    <Border Width="360" Padding="8" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4">
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <Button Content="Select All" Click="OnSelectAllIndicatorPlanetFilterClicked" />
@@ -1714,7 +1720,7 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:PlanetTypeDisplayOption">
-                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="#2B3C55">
+                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="{DynamicResource Border.Default}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                   <Image Source="{Binding Icon}" Width="16" Height="16" />
                                   <TextBlock Text="{Binding DisplayName}" />
@@ -1779,6 +1785,7 @@
               </StackPanel>
             </CheckBox>
             <CheckBox IsChecked="{Binding ShowIndicatorAnsiblexZone}" Content="Ansiblex Zone" />
+            <CheckBox IsChecked="{Binding ShowIndicatorSovHolder}" Content="Alliance / Coalition" />
             <CheckBox IsChecked="{Binding ShowUserSystemMarks}" Content="System Labels" />
             <CheckBox IsChecked="{Binding ShowAnsiblexNetwork}" Content="Ansiblex Network" />
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1787,7 +1794,7 @@
                 <Image Source="avares://HISA/Assets/Icons/settings.png" Width="14" Height="14" />
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight">
-                    <Border Width="360" Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="4">
+                    <Border Width="360" Padding="8" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4">
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <Button Content="Select All" Click="OnSelectAllIndicatorSovFilterClicked" />
@@ -1801,7 +1808,7 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SovUpgradeDisplayOption">
-                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="#2B3C55">
+                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="{DynamicResource Border.Default}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                   <Image Source="{Binding Icon}" Width="16" Height="16" />
                                   <TextBlock Text="{Binding DisplayName}" />
@@ -1819,7 +1826,7 @@
 
             <Separator />
 
-            <TextBlock Text="Overlay Fields" Foreground="#8A96A8" />
+            <TextBlock Text="Overlay Fields" Foreground="{DynamicResource Text.Muted}" />
             <CheckBox IsChecked="{Binding InfoBoxShowSecurityStatus}" Content="Security Status" />
             <CheckBox IsChecked="{Binding InfoBoxShowRegion}" Content="Region" />
             <CheckBox IsChecked="{Binding InfoBoxShowConstellation}" Content="Constellation" />
@@ -1854,7 +1861,7 @@
                 <Image Source="avares://HISA/Assets/Icons/settings.png" Width="14" Height="14" />
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight">
-                    <Border Width="360" Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="4">
+                    <Border Width="360" Padding="8" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4">
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <Button Content="Select All" Click="OnSelectAllOverlayPlanetFilterClicked" />
@@ -1868,7 +1875,7 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:PlanetTypeDisplayOption">
-                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="#2B3C55">
+                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="{DynamicResource Border.Default}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                   <Image Source="{Binding Icon}" Width="16" Height="16" />
                                   <TextBlock Text="{Binding DisplayName}" />
@@ -1943,13 +1950,14 @@
               </StackPanel>
             </CheckBox>
             <CheckBox IsChecked="{Binding InfoBoxShowAnsiblexZone}" Content="Ansiblex Zone" />
+            <CheckBox IsChecked="{Binding InfoBoxShowSovHolder}" Content="Alliance / Coalition" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <CheckBox IsChecked="{Binding InfoBoxShowSovUpgradeIcon}" Content="SOV Upgrades" />
               <Button Width="24" Height="24" Padding="0">
                 <Image Source="avares://HISA/Assets/Icons/settings.png" Width="14" Height="14" />
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight">
-                    <Border Width="360" Padding="8" Background="#101826" BorderBrush="#243247" BorderThickness="1" CornerRadius="4">
+                    <Border Width="360" Padding="8" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4">
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <Button Content="Select All" Click="OnSelectAllOverlaySovFilterClicked" />
@@ -1963,7 +1971,7 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SovUpgradeDisplayOption">
-                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="#2B3C55">
+                              <ToggleButton IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="6,4" Margin="2" BorderThickness="1" BorderBrush="{DynamicResource Border.Default}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                   <Image Source="{Binding Icon}" Width="16" Height="16" />
                                   <TextBlock Text="{Binding DisplayName}" />
@@ -1985,77 +1993,150 @@
     </Grid>
 
     <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
-    <Border Grid.Row="1" Padding="6,3" Background="#121A26" BorderBrush="#263244" BorderThickness="0,1,0,0" IsVisible="{Binding IsBottomNavigationVisible}">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <Button x:Name="UpdateReminderButton"
-                Classes="update-reminder"
-                Margin="0,0,8,0"
-                IsVisible="False"
-                Click="OnUpdateReminderClicked" />
-        <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="#8A96A8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" IsVisible="{Binding IsDebugBuild}" />
+    <Border Grid.Row="1" Padding="6,3" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,1,0,0" IsVisible="{Binding IsBottomNavigationVisible}">
+      <vm:NavbarGrid x:Name="NavbarRow" ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="UpdateReminderButton"
+                  Classes="update-reminder"
+                  Margin="0,0,8,0"
+                  IsVisible="False"
+                  Click="OnUpdateReminderClicked" />
+          <StackPanel x:Name="ServerStatusPanel"
+                      Orientation="Horizontal"
+                      Spacing="6"
+                      Margin="0,0,8,0"
+                      VerticalAlignment="Center"
+                      Background="Transparent"
+                      ToolTip.Tip="Tranquility status (ESI)">
+            <Ellipse x:Name="ServerStatusDot" Width="7" Height="7" Fill="{DynamicResource Surface.Primary}" VerticalAlignment="Center" />
+            <!-- The status word (and the dot after it) goes when the bar is too narrow; the tooltip still says it. -->
+            <StackPanel Orientation="Horizontal" Spacing="6"
+                        IsVisible="{Binding !IsCompact, RelativeSource={RelativeSource AncestorType=vm:NavbarGrid}}">
+              <TextBlock x:Name="ServerStatusText" Text="Tranquility" Foreground="{DynamicResource Text.Muted}" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock x:Name="ServerPlayersSeparator" Text="·" Foreground="{DynamicResource Text.Muted}" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
+            </StackPanel>
+            <TextBlock x:Name="ServerPlayersText" Foreground="{DynamicResource Text.Secondary}" FontSize="11" VerticalAlignment="Center" IsVisible="False" />
+            <TextBlock Text="·" Foreground="{DynamicResource Text.Muted}" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock x:Name="ServerUtcClockText" Text="--:--" Foreground="{DynamicResource Text.Secondary}" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Text="UTC" Foreground="{DynamicResource Text.Muted}" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="{DynamicResource Text.Muted}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" IsVisible="{Binding IsDebugBuild}" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+          <ToggleButton Classes="activity-strip"
+                        Content="Threats"
+                        IsChecked="{Binding IsThreatTrackerOpen, Mode=TwoWay}"
+                        IsVisible="{Binding ThreatIntelEnabled}"
+                        Background="#2C1720"
+                        BorderBrush="#913A50"
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#FFD9E1</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#552333</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Threats}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
                         Content="System Labels"
                         IsChecked="{Binding IsSystemMarksOverlayOpen, Mode=TwoWay}"
                         Background="#162131"
                         BorderBrush="#2E4B73"
-                        Foreground="#D5E7FF" />
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#D5E7FF</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#273C59</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder">#628ABA</SolidColorBrush>
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
                         Content="Wormholes"
-                        ToolTip.Tip="Thera/Turnur Wormholes"
                         IsChecked="{Binding IsHubWormholesOverlayOpen, Mode=TwoWay}"
-                        Background="#162131"
-                        BorderBrush="#2E4B73"
-                        Foreground="#D5E7FF" />
+                        Background="#122C29"
+                        BorderBrush="#327D72"
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#C8FBEE</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#204E48</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Wormholes}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
                         Content="Incursions"
                         IsChecked="{Binding IsIncursionsOverlayOpen, Mode=TwoWay}"
                         Background="#24172F"
-                        BorderBrush="#5B3D7A"
-                        Foreground="#E6D9FF" />
+                        BorderBrush="#664490"
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#E6D9FF</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#442858</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Incursions}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
                         Content="SOV"
-                        ToolTip.Tip="Sovereignty Campaigns"
                         IsChecked="{Binding IsSovCampaignsOverlayOpen, Mode=TwoWay}"
                         IsVisible="{Binding SovCampaignsEnabled}"
-                        Background="#1A2438"
-                        BorderBrush="#4C8DFF"
-                        Foreground="#D7E6FF" />
+                        Background="#17283F"
+                        BorderBrush="#3F6BB0"
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#D7E6FF</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#29446C</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Sov}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
                         Content="Storms"
                         IsChecked="{Binding IsStormsOverlayOpen, Mode=TwoWay}"
-                        Background="#18283B"
-                        BorderBrush="#35587B"
-                        Foreground="#D9EBFF" />
+                        Background="#303218"
+                        BorderBrush="#747C38"
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#F2F4CD</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#464B22</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Storms}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
-                        Content="zKillmails"
+                        Content="Killmails"
                         IsChecked="{Binding IsZkillmailsOverlayOpen, Mode=TwoWay}"
-                        Background="#1E2133"
-                        BorderBrush="#4B5E8E"
-                        Foreground="#D8E6FF" />
+                        Background="#302119"
+                        BorderBrush="#915A39"
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#FFE5D6</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#573523</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Killmails}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <ToggleButton Classes="activity-strip"
                         Content="Intel"
-                        ToolTip.Tip="Intel Reports"
                         IsChecked="{Binding IsIntelOverlayOpen, Mode=TwoWay}"
                         Background="#2D2416"
                         BorderBrush="#8A6C34"
-                        Foreground="#FFE8C4" />
+                        Foreground="{DynamicResource ActivityStrip.Foreground}">
+            <ToggleButton.Resources>
+              <SolidColorBrush x:Key="ActivityStrip.Foreground">#FFE8C4</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBackground">#514020</SolidColorBrush>
+              <SolidColorBrush x:Key="ActivityStrip.HighlightBorder" Color="{StaticResource ActivityColor.Intel}" />
+            </ToggleButton.Resources>
+          </ToggleButton>
           <Button Classes="chrome-collapse"
                   Content="&#x25BC;"
                   Click="OnToggleBottomNavigationClicked"
                   IsVisible="{Binding IsBottomNavigationCollapseButtonVisible}"
                   ToolTip.Tip="Hide bottom navigation"
-                  Foreground="#8A96A8"
-                  Background="#182333"
-                  BorderBrush="#2B3C55"
+                  Foreground="{DynamicResource Text.Muted}"
+                  Background="{DynamicResource Surface.Secondary}"
+                  BorderBrush="{DynamicResource Border.Default}"
                   Height="22"
                   MinHeight="22" />
         </StackPanel>
-      </Grid>
+      </vm:NavbarGrid>
     </Border>
     <Button Grid.Row="0" Classes="chrome-handle" Content="&#x25B2; Show" Click="OnToggleBottomNavigationClicked"
             IsVisible="{Binding IsBottomNavigationHandleVisible}"
-            Foreground="#AFC6E2" ToolTip.Tip="Show bottom navigation" />
+            Foreground="{DynamicResource Text.Secondary}" ToolTip.Tip="Show bottom navigation" />
     </Grid>
   </Grid>
 </Window>

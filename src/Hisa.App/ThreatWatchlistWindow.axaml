@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Hisa.App"
+        x:Class="Hisa.App.ThreatWatchlistWindow"
+        x:DataType="vm:ThreatWatchlistEditor"
+        Title="Threat watchlist" Width="560" Height="520" MinWidth="420" MinHeight="300"
+        Classes="settings" Icon="avares://HISA/Assets/Brand/HISA-app.ico"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+  <Border Classes="shell">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+    <TextBlock Grid.Row="0" Classes="hint"
+               Text="Priority pilots (known FCs, droppers, anyone you care about) always show as at least High threat with a ★, are recorded from any killmail, and trigger the 'Watchlist pilot / corp seen' alert. Priority corporations (full name or ticker) mark every member with a ★ and alert too, without raising their score. Ignored pilots or corporations are never profiled or scored: use it for friendlies, or common words that happen to be character names." />
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,2*,1.4*,Auto,Auto" ColumnSpacing="6">
+      <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Kinds}" SelectedItem="{Binding NewKind}" MinWidth="100" FontSize="11" />
+      <TextBox Grid.Column="1" x:Name="NewNameBox" PlaceholderText="{Binding NewNameWatermark}" Text="{Binding NewName}" KeyDown="OnNewNameKeyDown" />
+      <TextBox Grid.Column="2" PlaceholderText="Label (FC, Dropper…)" Text="{Binding NewLabel}" />
+      <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding NewMode}" MinWidth="96" FontSize="11" />
+      <Button Grid.Column="4" Classes="primary" Content="Add" MinHeight="24" Padding="12,2" Click="OnAddClicked" IsDefault="False" />
+    </Grid>
+
+    <Border Grid.Row="2" Background="{DynamicResource Surface.Input}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="4">
+      <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Entries}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThreatWatchlistEditorRow">
+                <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="8,5">
+                  <Grid ColumnDefinitions="Auto,1.6*,1.2*,2*,Auto" ColumnSpacing="6">
+                    <ComboBox ItemsSource="{x:Static vm:ThreatWatchlistEditor.Modes}" SelectedItem="{Binding Mode}" MinWidth="92" FontSize="11" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+                        <Run Text="{Binding KindText}" Foreground="{DynamicResource Text.Muted}" FontSize="9" FontWeight="SemiBold" />
+                        <Run Text="{Binding Name}" Foreground="{DynamicResource Text.Primary}" FontWeight="SemiBold" />
+                      </TextBlock>
+                      <TextBlock Text="{Binding IdText}" Foreground="{DynamicResource Text.Muted}" FontSize="9" />
+                    </StackPanel>
+                    <TextBox Grid.Column="2" PlaceholderText="Label" Text="{Binding Label}" />
+                    <TextBox Grid.Column="3" PlaceholderText="Note" Text="{Binding Note}" />
+                    <Button Grid.Column="4" Content="×" FontSize="14" Padding="8,0" MinHeight="24" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Status.Error}"
+                            Click="OnRemoveClicked" ToolTip.Tip="Remove" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Text="Nothing yet. Add a pilot or corporation above, or right-click a pilot in the Threat Tracker." Classes="hint"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" IsVisible="{Binding IsEmpty}" />
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Classes="footer" Content="Cancel" Click="OnCancelClicked" />
+      <Button Classes="primary footer" Content="Save" Click="OnSaveClicked" />
+    </StackPanel>
+  </Grid>
+  </Border>
+</Window>

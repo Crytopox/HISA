@@ -126,21 +126,21 @@ public partial class ProbeFormationDesignerWindow : Window
         if (e.Key == Key.Escape) { cell.Cancel(); e.Handled = true; }
         else if (e.Key == Key.Enter) { Vm?.Run(() => Vm.CommitPendingEdits()); e.Handled = true; }
     }
-    private void OnCellLostFocus(object? sender, RoutedEventArgs e) => Vm?.Run(() => Vm.CommitPendingEdits());
+    private void OnCellLostFocus(object? sender, FocusChangedEventArgs e) => Vm?.Run(() => Vm.CommitPendingEdits());
     private void OnNameKey(object? sender, KeyEventArgs e)
     {
         if (Vm is not { } vm) return;
         if (e.Key == Key.Escape) { NameEditor.Text = vm.Current?.Name ?? ""; vm.FormationName = NameEditor.Text; e.Handled = true; }
         else if (e.Key == Key.Enter) { vm.Run(CommitEditor); e.Handled = true; }
     }
-    private void OnNameLostFocus(object? sender, RoutedEventArgs e) => Vm?.Run(CommitEditor);
+    private void OnNameLostFocus(object? sender, FocusChangedEventArgs e) => Vm?.Run(CommitEditor);
     private async void OnSave(object? s, RoutedEventArgs e) { if (Vm is { } vm) await vm.RunAsync(async () => { Viewport.CancelGesture(); CommitEditor(); await vm.SaveAsync(); }); }
     private void OnNew(object? s, RoutedEventArgs e) => Edit(vm => vm.Create());
 
     private async void OnSixAxisPerch(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        var distance = new TextBox { Text = "500", Watermark = "Distance in km" };
+        var distance = new TextBox { Text = "500", PlaceholderText = "Distance in km" };
         var error = new TextBlock { Foreground = Avalonia.Media.Brushes.LightCoral, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         var panel = new StackPanel { Spacing = 10, Children = { new TextBlock { Text = "Distance from ship (km)" }, distance, error } };
         var apply = new Button { Content = "Create formation", IsDefault = true };
@@ -215,7 +215,7 @@ public partial class ProbeFormationDesignerWindow : Window
         {
             Title = title, Width = 420, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Avalonia.Media.Brush.Parse("#141D2B"), Content = content
+            Background = ThemeResources.Brush("Surface.Primary"), Content = content
         };
         cancel.Click += (_, _) => dialog.Close();
         return dialog;
@@ -282,7 +282,7 @@ public partial class ProbeFormationDesignerWindow : Window
     {
         var panel = new StackPanel { Spacing = 12, Margin = new Thickness(18) }; panel.Children.Add(new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        var dialog = new Window { Title = title, Width = 570, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel, Background = Avalonia.Media.Brush.Parse("#141D2B") };
+        var dialog = new Window { Title = title, Width = 570, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel, Background = ThemeResources.Brush("Surface.Primary") };
         foreach (var label in buttons) { var button = new Button { Content = label, Margin = new Thickness(3), Padding = new Thickness(10,6) }; button.Click += (_, _) => dialog.Close(label); actions.Children.Add(button); }
         panel.Children.Add(actions); return await dialog.ShowDialog<string?>(this);
     }

@@ -3,24 +3,69 @@
         x:Class="Hisa.App.SplashWindow"
         Width="800"
         Height="450"
-        Icon="avares://HISA/Assets/HISA-Logo.ico"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
         CanResize="False"
-        SystemDecorations="None"
+        WindowDecorations="None"
         WindowStartupLocation="CenterScreen"
-        Background="#0D131D"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True">
-  <Border BorderBrush="#263244" BorderThickness="1" CornerRadius="6" Background="#121A26">
-    <Grid>
-      <Image Source="avares://HISA/Assets/SplashScreen.png"
-             Stretch="UniformToFill" />
-      <Border VerticalAlignment="Bottom"
-              Background="#9A0D131D"
-              Padding="14,10">
-        <TextBlock Text="Loading HISA..."
-                   Foreground="#D8E5F8"
-                   FontSize="14" />
+  <Canvas Width="800" Height="450">
+    <Image x:Name="SplashImage"
+           Width="800"
+           Height="450"
+           Stretch="Uniform" />
+
+    <Border x:Name="ProgressTrack"
+            Canvas.Left="280"
+            Canvas.Top="305"
+            Width="240"
+            Height="3"
+            CornerRadius="1.5"
+            Background="#2638C8E8">
+      <Border x:Name="ProgressFill"
+              HorizontalAlignment="Left"
+              Width="0"
+              CornerRadius="1.5"
+              ClipToBounds="True"
+              BoxShadow="0 0 8 0 #8038C8E8">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+            <GradientStop Offset="0" Color="#3FD0F0" />
+            <GradientStop Offset="1" Color="#7FE6FF" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Border x:Name="ProgressShimmer"
+                HorizontalAlignment="Left"
+                Width="60">
+          <Border.RenderTransform>
+            <TranslateTransform X="-70" />
+          </Border.RenderTransform>
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+              <GradientStop Offset="0" Color="#00FFFFFF" />
+              <GradientStop Offset="0.5" Color="#D0FFFFFF" />
+              <GradientStop Offset="1" Color="#00FFFFFF" />
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
       </Border>
-    </Grid>
-  </Border>
+    </Border>
+
+    <TextBlock x:Name="StatusText"
+               Canvas.Left="0"
+               Canvas.Top="316"
+               Width="800"
+               TextAlignment="Center"
+               FontSize="11.5"
+               FontWeight="Medium"
+               LetterSpacing="0.6"
+               Foreground="#FFC24D"
+               Text="Starting services…">
+      <TextBlock.Effect>
+        <DropShadowEffect BlurRadius="6" OffsetX="0" OffsetY="1" Color="#000000" Opacity="1" />
+      </TextBlock.Effect>
+    </TextBlock>
+  </Canvas>
 </Window>

@@ -57,6 +57,52 @@ public sealed class XmppSoftPingTests
     }
 
     [Fact]
+    public async Task DoNotDisturbMutesSoftPingsAndRulePopups()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var alerts = harness.CaptureAlerts();
+        await harness.Client.SaveAlertSoundPreferencesAsync(new(
+            SoftPingDirectMessages: true, SoftPingDirectSound: "twinkle.wav", SoftPingMentions: true));
+        var message = Dm("pilot, ready to go", "dnd1");
+        await harness.Client.SaveRuleAsync(new(Guid.NewGuid(), message.Conversation, XmppAlertMatch.ContainsText,
+            "ready", Popup: true, Sound: "soft-alert.wav"));
+        await harness.Client.SetOwnPresenceAsync(XmppPresenceShow.DoNotDisturb);
+
+        await harness.Client.RecordAsync(Harness.Account, message, "pilot", harness.Token);
+        Assert.Empty(alerts);
+
+        await harness.Client.SetOwnPresenceAsync(XmppPresenceShow.Online);
+        await harness.Client.RecordAsync(Harness.Account, message with { IdentityKeys = ["dnd2"] }, "pilot", harness.Token);
+        var alert = Assert.Single(alerts);
+        Assert.True(alert.Popup);
+    }
+
+    [Fact]
+    public async Task ShowForUsesRoomsAndDirectPresenceForPeopleOutsideTheRoster()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var client = harness.Client;
+        client.SetState("Connected", online: true);
+        client.SetOccupants("ops@conference.example.org",
+        [
+            new("Wing Man", "wingman@example.org", "none", "participant", XmppPresenceShow.Away),
+            new("anon_guy", null, "none", "participant", XmppPresenceShow.DoNotDisturb)
+        ]);
+        client.SetPeerPresence("stranger@example.org", XmppPresenceShow.ExtendedAway);
+
+        Assert.Equal(XmppPresenceShow.Away, client.ShowFor("wingman@example.org"));
+        Assert.Equal(XmppPresenceShow.Away, client.ShowFor("ops@conference.example.org/Wing Man"));
+        Assert.Equal(XmppPresenceShow.DoNotDisturb, client.ShowFor("anon_guy@example.org"));
+        Assert.Equal(XmppPresenceShow.ExtendedAway, client.ShowFor("stranger@example.org"));
+        Assert.Equal(XmppPresenceShow.Offline, client.ShowFor("nobody@example.org"));
+
+        client.SetPeerPresence("stranger@example.org", XmppPresenceShow.Offline);
+        Assert.Equal(XmppPresenceShow.Offline, client.ShowFor("stranger@example.org"));
+        client.SetState("Disconnected");
+        Assert.Equal(XmppPresenceShow.Offline, client.ShowFor("wingman@example.org"));
+    }
+
+    [Fact]
     public async Task RoomMentionSoftPingsWhenEnabled()
     {
         await using var harness = await Harness.CreateAsync();

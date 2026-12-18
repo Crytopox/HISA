@@ -1,0 +1,498 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hisa.App"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             x:Class="Hisa.App.ThreatTrackerPanel"
+             x:DataType="vm:ThreatTrackerViewModel"
+             Background="{DynamicResource Surface.Secondary}">
+  <UserControl.Styles>
+    <!-- Header icon buttons: same size, same hover. -->
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+    </Style>
+    <Style Selector="ToggleButton.icon">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+
+    <!-- Small action buttons in the expanded details. -->
+    <Style Selector="Button.action">
+      <Setter Property="Padding" Value="7,1" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.action:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+    </Style>
+
+    <!-- Slim borderless filter dropdowns. -->
+    <Style Selector="ComboBox.slim">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="6,0,2,0" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+    </Style>
+
+    <!-- Compact "show on map" button in each row header. -->
+    <Style Selector="Button.jump">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Content">
+        <Template>
+          <Path Data="M6,0 C2.7,0 0,2.7 0,6 C0,10.2 6,16 6,16 C6,16 12,10.2 12,6 C12,2.7 9.3,0 6,0 Z M6,8.4 C4.7,8.4 3.6,7.3 3.6,6 C3.6,4.7 4.7,3.6 6,3.6 C7.3,3.6 8.4,4.7 8.4,6 C8.4,7.3 7.3,8.4 6,8.4 Z"
+                Fill="{DynamicResource Accent.Secondary}" Width="9" Height="12" Stretch="Uniform" />
+        </Template>
+      </Setter>
+    </Style>
+    <Style Selector="Button.jump:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+    </Style>
+
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+    </Style>
+    <Style Selector="Border.row.expanded">
+      <Setter Property="Background" Value="{DynamicResource Surface.Secondary}" />
+    </Style>
+
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
+      <Setter Property="LetterSpacing" Value="0.4" />
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- Slim scrollbar that stays slim on hover; the lists keep a gutter for it so it never covers a row. -->
+    <Style Selector="ScrollBar:vertical">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="MinWidth" Value="6" />
+      <Setter Property="AllowAutoHide" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent" UseLayoutRounding="False">
+            <Track Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                   Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"
+                   Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+              <Thumb Classes="slim" />
+            </Track>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Thumb.slim">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{DynamicResource Surface.Selected}" CornerRadius="3" Margin="1,0" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Thumb.slim:pointerover /template/ Border">
+      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <!-- A pilot: three-line summary (click to open) and full details. Used for a pilot on their own and a fleet's key pilots. -->
+    <DataTemplate x:Key="PilotTemplate" x:DataType="vm:ThreatTrackerRow">
+      <Border Classes="row" Classes.expanded="{Binding IsExpanded}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="3,*">
+          <Border Background="{Binding ScoreBrush}" Opacity="0.9" />
+          <StackPanel Grid.Column="1" Margin="4,2,3,2" Spacing="2">
+            <!-- Three-line summary (name / where / tags); click to expand -->
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="1" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
+                  PointerPressed="OnRowHeaderPressed" ToolTip.Tip="{Binding TagsTooltip}">
+              <Grid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Add to watchlist (priority)" Click="OnRowWatchPriorityClicked" IsVisible="{Binding !IsWatchlisted}" />
+                  <MenuItem Header="Remove from watchlist" Click="OnRowWatchRemoveClicked" IsVisible="{Binding IsWatchlisted}" />
+                </ContextMenu>
+              </Grid.ContextMenu>
+              <Grid Grid.RowSpan="3" Width="24" Height="24" VerticalAlignment="Center">
+                <Border Classes="report-pill compact" ToolTip.Tip="{Binding LevelText}" BorderBrush="{Binding ScoreBrush}">
+                  <TextBlock Text="{Binding ScoreText}" FontSize="10" HorizontalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}" FontSize="9" FontWeight="Bold"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0" />
+              </Grid>
+              <Border Grid.Column="1" Grid.RowSpan="3" Width="32" Height="32" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource Surface.Secondary}" VerticalAlignment="Center"
+                      Cursor="Hand" PointerPressed="OnPortraitPressed" ToolTip.Tip="Open on zKillboard">
+                <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
+              </Border>
+              <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center">
+                <Run Text="{Binding WatchText}" Foreground="{DynamicResource Status.Warning}" FontWeight="SemiBold" />
+                <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                <Run Text="{Binding RoleText}" Foreground="{DynamicResource Threat.Medium}" FontSize="10" FontWeight="SemiBold" />
+                <Run Text="{Binding GroupText}" Foreground="{DynamicResource Threat.Medium}" FontSize="10" FontWeight="SemiBold" />
+                <Run Text="{Binding Membership}" Foreground="{DynamicResource Text.Muted}" FontSize="10" />
+              </TextBlock>
+              <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" />
+              <Button Grid.Column="4" Classes="jump" Click="OnShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                <Run Text="{Binding LastSystemName}" Foreground="{DynamicResource Accent.Secondary}" />
+                <Run Text="{Binding ShipText}" Foreground="{DynamicResource Text.Secondary}" />
+              </TextBlock>
+              <StackPanel Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="3" ClipToBounds="True" VerticalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ThreatTrackerTag">
+                      <Border Classes="report-pill compact" Background="{Binding Background}">
+                        <TextBlock Text="{Binding Text}" FontSize="9" Foreground="{Binding Foreground}" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Details -->
+            <StackPanel Spacing="5" IsVisible="{Binding IsExpanded}" Margin="0,2,2,3">
+              <WrapPanel>
+                <Button Classes="action" Content="{Binding TrailButtonText}" Click="OnTrailClicked" Margin="0,0,4,4"
+                        ToolTip.Tip="Draw this pilot's recent route on the map" />
+                <Button Classes="action" Content="zKillboard" Click="OnZkillClicked" Margin="0,0,4,4"
+                        IsEnabled="{Binding CharacterId, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button Classes="action" Content="★ Watch" Click="OnRowWatchPriorityClicked" Margin="0,0,4,4" IsVisible="{Binding !IsWatchlisted}" />
+                <Button Classes="action" Content="★ Unwatch" Click="OnRowWatchRemoveClicked" Margin="0,0,4,4" IsVisible="{Binding IsWatchlisted}" />
+              </WrapPanel>
+
+              <TextBlock Classes="value" Text="{Binding CynoText}" Foreground="{DynamicResource Status.Error}" IsVisible="{Binding HasCynoSuspect}" />
+              <TextBlock Classes="muted" Text="{Binding GroupSizeSourceText}" TextWrapping="Wrap" IsVisible="{Binding HasGroupSizeSource}" />
+
+              <StackPanel Spacing="2">
+                <TextBlock Classes="label" Text="WHY THIS SCORE" />
+                <ItemsControl ItemsSource="{Binding NowReasons}" IsVisible="{Binding HasNowReasons}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String"><TextBlock Classes="value" Text="{Binding}" FontSize="10" /></DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Spacing="1" Margin="0,3,0,0">
+                    <TextBlock Classes="label" Text="{Binding KillboardHeader}" />
+                    <ItemsControl ItemsSource="{Binding KillboardReasons}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding}" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Signals}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding StringFormat='• {0}'}" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="2" IsVisible="{Binding HasProfileFacts}">
+                <TextBlock Classes="label" Text="PROFILE" />
+                <ItemsControl ItemsSource="{Binding ProfileFacts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ThreatTrackerFact">
+                      <Grid ColumnDefinitions="54,*" Margin="0,0,0,1">
+                        <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{DynamicResource Text.Muted}" />
+                        <TextBlock Grid.Column="1" Classes="value" Text="{Binding Value}" FontSize="10" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <StackPanel Spacing="2" IsVisible="{Binding HasActivity}">
+                <TextBlock Classes="label" Text="ACTIVE HOURS (UTC)" />
+                <ItemsControl ItemsSource="{Binding ActivityBars}" Height="20" HorizontalAlignment="Left">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ThreatActivityBar">
+                      <Border Width="7" Height="{Binding Height}" Background="{Binding Fill}" VerticalAlignment="Bottom" CornerRadius="1"
+                              ToolTip.Tip="{Binding Tip}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="48,48,48,*" HorizontalAlignment="Left">
+                  <TextBlock Text="00" FontSize="8" Foreground="{DynamicResource Text.Muted}" />
+                  <TextBlock Grid.Column="1" Text="06" FontSize="8" Foreground="{DynamicResource Text.Muted}" />
+                  <TextBlock Grid.Column="2" Text="12" FontSize="8" Foreground="{DynamicResource Text.Muted}" />
+                  <TextBlock Grid.Column="3" Text="18" FontSize="8" Foreground="{DynamicResource Text.Muted}" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Spacing="2" IsVisible="{Binding HasMovement}">
+                <TextBlock Classes="label" Text="MOVEMENT" />
+                <TextBlock Classes="value" Text="{Binding MovementText}" FontSize="10" />
+              </StackPanel>
+              <StackPanel Spacing="2" IsVisible="{Binding HasStaging}">
+                <TextBlock Classes="label" Text="LIKELY STAGING" />
+                <TextBlock Classes="value" Text="{Binding StagingText}" FontSize="10" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="label" Text="FLIES WITH" />
+                <TextBlock Classes="value" Text="{Binding CompanionsText}" FontSize="10" />
+              </StackPanel>
+
+              <StackPanel Spacing="2">
+                <TextBlock Classes="label" Text="RECENT SIGHTINGS" />
+                <ItemsControl ItemsSource="{Binding Sightings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ThreatTrackerSighting">
+                      <Grid ColumnDefinitions="38,92,*" Margin="0,0,0,1">
+                        <TextBlock Text="{Binding Age}" FontSize="10" Foreground="{DynamicResource Text.Muted}" />
+                        <TextBlock Grid.Column="1" Text="{Binding SystemName}" FontSize="10" Foreground="{DynamicResource Accent.Secondary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- Header -->
+    <Border Grid.Row="0" x:Name="HeaderBar" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1" Padding="9,2,3,2">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+        <TextBlock Text="THREATS" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Text.Primary}" LetterSpacing="0.8" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Summary}" FontSize="10" Foreground="{DynamicResource Text.Muted}" Margin="8,0,4,0"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="2" Classes="icon" Content="★" Foreground="{DynamicResource Status.Warning}" Click="OnWatchlistClicked"
+                ToolTip.Tip="Watchlist: pilots and corporations you always want flagged (FCs, droppers)" />
+        <ToggleButton Grid.Column="3" Classes="icon" x:Name="TopmostToggle" Content="Top" IsVisible="False"
+                      IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" ToolTip.Tip="Keep the pop-out above other windows" />
+        <Button Grid.Column="4" Classes="icon" x:Name="DockButton" Content="⇱" ToolTip.Tip="Pop out into its own window" Click="OnDockToggleClicked" />
+        <Button Grid.Column="5" Classes="icon" Content="×" FontSize="15" ToolTip.Tip="Hide Threat Tracker" Click="OnHideClicked" />
+      </Grid>
+    </Border>
+
+    <!-- Filters -->
+    <Border Grid.Row="1" Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1" Padding="6,4">
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <ComboBox Classes="slim" ItemsSource="{x:Static vm:ThreatTrackerViewModel.WindowOptions}" SelectedItem="{Binding WindowMinutes, Mode=TwoWay}"
+                  ToolTip.Tip="Seen within: only threats reported in the last N minutes">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="sys:Int32">
+              <TextBlock Text="{Binding Converter={x:Static vm:ThreatTrackerViewModel.WindowLabelConverter}}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Classes="slim" ItemsSource="{x:Static vm:ThreatTrackerViewModel.ScoreOptions}" SelectedItem="{Binding MinimumScore, Mode=TwoWay}"
+                  ToolTip.Tip="Minimum threat score">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="sys:Int32">
+              <TextBlock Text="{Binding StringFormat='≥ {0}'}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Classes="slim" ItemsSource="{x:Static vm:ThreatTrackerViewModel.JumpOptions}" SelectedItem="{Binding MaxJumps, Mode=TwoWay}"
+                  ToolTip.Tip="Within: any distance, only systems on the open map (Map), or N jumps from your characters">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="sys:Int32">
+              <TextBlock Text="{Binding Converter={x:Static vm:ThreatTrackerViewModel.JumpLabelConverter}}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+    </Border>
+
+    <!-- One entry per threat -->
+    <ListBox Grid.Row="2" x:Name="EntryList" ItemsSource="{Binding Entries}" Background="Transparent" BorderThickness="0" Padding="0,0,7,0"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ThreatTrackerEntry">
+          <StackPanel>
+            <Border Background="{DynamicResource Surface.Secondary}" Padding="9,3,6,2" IsVisible="{Binding HasSection}">
+              <TextBlock Classes="section" Text="{Binding SectionTitle}" />
+            </Border>
+            <Grid ColumnDefinitions="Auto,*" Margin="{Binding IndentMargin}">
+              <!-- A detached part of the fleet above: a connector down the side ties it to the fleet. -->
+              <Border Width="2" Margin="0,0,4,0" Background="{DynamicResource Status.Info}" IsVisible="{Binding IsDetached}" />
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="{Binding DetachText}" IsVisible="{Binding HasDetachText}" ToolTip.Tip="{Binding DetachTooltip}"
+                           FontSize="10" Foreground="{DynamicResource Text.Secondary}" Margin="6,3,4,0" TextTrimming="CharacterEllipsis" />
+
+                <!-- A pilot on their own: the pilot, in full. -->
+                <ContentControl Content="{Binding PilotRow}" ContentTemplate="{StaticResource PilotTemplate}" IsVisible="{Binding IsSolo}" />
+
+                <!-- A fleet or crew: numbers and composition, a few pilots by name. -->
+                <Border Classes="row" Classes.expanded="{Binding IsExpanded}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" IsVisible="{Binding IsGroup}">
+                  <Grid ColumnDefinitions="3,*">
+                    <Border Background="{Binding ScoreBrush}" Opacity="0.9" />
+                    <StackPanel Grid.Column="1" Margin="4,2,3,2" Spacing="2">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="1" ColumnSpacing="4" Background="Transparent" Cursor="Hand"
+                            PointerPressed="OnGroupHeaderPressed" ToolTip.Tip="{Binding TagsTooltip}">
+                        <Border Classes="report-pill compact" Grid.RowSpan="3" Width="24"
+                                ToolTip.Tip="Threat score" BorderBrush="{Binding ScoreBrush}">
+                          <TextBlock Text="{Binding ScoreText}" FontSize="10" HorizontalAlignment="Center" />
+                        </Border>
+                        <!-- Headcount badge -->
+                        <Border Grid.Column="1" Grid.RowSpan="3" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource Surface.Selected}" VerticalAlignment="Center"
+                                ToolTip.Tip="{Binding SizeTooltip}">
+                          <TextBlock Text="{Binding ActiveSizeText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource Text.Primary}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Grid.Column="2" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center">
+                          <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                          <Run Text="{Binding Membership}" Foreground="{DynamicResource Text.Muted}" FontSize="10" />
+                        </TextBlock>
+                        <TextBlock Grid.Column="3" Text="{Binding Age}" FontSize="10" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" />
+                        <Button Grid.Column="4" Classes="jump" Click="OnGroupShowSystemClicked" ToolTip.Tip="{Binding JumpTooltip}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                          <Run Text="{Binding LastSystemName}" Foreground="{DynamicResource Accent.Secondary}" />
+                          <Run Text="{Binding ShipText}" Foreground="{DynamicResource Text.Secondary}" />
+                          <Run Text="{Binding SizeText}" Foreground="{DynamicResource Status.Error}" />
+                        </TextBlock>
+                        <StackPanel Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="3" ClipToBounds="True" VerticalAlignment="Center">
+                          <ItemsControl ItemsSource="{Binding InlineTags}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ThreatTrackerTag">
+                                <Border Classes="report-pill compact" Background="{Binding Background}">
+                                  <TextBlock Text="{Binding Text}" FontSize="9" Foreground="{Binding Foreground}" />
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="{Binding MoreTagsText}" FontSize="9" Foreground="{DynamicResource Text.Muted}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Grid>
+
+                      <StackPanel Spacing="5" IsVisible="{Binding IsExpanded}" Margin="0,2,2,3">
+                        <WrapPanel>
+                          <Button Classes="action" Content="{Binding TrailButtonText}" Click="OnGroupTrailClicked" Margin="0,0,4,4"
+                                  ToolTip.Tip="Draw the recent route on the map" />
+                          <Button Classes="action" Content="{Binding LeaderButtonText}" Click="OnGroupLeaderZkillClicked" Margin="0,0,4,4"
+                                  IsVisible="{Binding HasLeaderLink}" ToolTip.Tip="{Binding LeaderTooltip}" />
+                        </WrapPanel>
+
+                        <StackPanel Spacing="2">
+                          <TextBlock Classes="label" Text="SIZE" />
+                          <TextBlock Classes="value" Text="{Binding SizeLineText}" FontSize="10" />
+                          <TextBlock Classes="value" Text="{Binding RosterText}" FontSize="10" IsVisible="{Binding HasRoster}" />
+                          <TextBlock Classes="muted" Text="{Binding RosterMailText}" IsVisible="{Binding HasRoster}" />
+                          <TextBlock Classes="value" Text="{Binding LeaderText}" FontSize="10" Foreground="{DynamicResource Threat.Medium}" IsVisible="{Binding HasLeader}" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                          <TextBlock Classes="label" Text="COMPOSITION" />
+                          <TextBlock Classes="value" Text="{Binding CompositionText}" FontSize="10" IsVisible="{Binding HasComposition}" />
+                          <TextBlock Classes="muted" Text="{Binding DoctrineText}" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2" IsVisible="{Binding HasKeyPilots}">
+                          <TextBlock Classes="label" Text="KEY PILOTS" />
+                          <ItemsControl ItemsSource="{Binding KeyPilots}" ItemTemplate="{StaticResource PilotTemplate}" />
+                          <TextBlock Classes="muted" Text="{Binding MorePilotsText}" IsVisible="{Binding MorePilotsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding MemberTagNotes}" IsVisible="{Binding HasMemberTagNotes}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding}" /></DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="muted" Text="{Binding PreviousRoamText}" TextWrapping="Wrap" IsVisible="{Binding HasPreviousRoam}" />
+
+                        <StackPanel Spacing="2">
+                          <TextBlock Classes="label" Text="MOVEMENT" />
+                          <TextBlock Classes="value" Text="{Binding MovementText}" FontSize="10" />
+                        </StackPanel>
+                        <StackPanel Spacing="2" IsVisible="{Binding HasStaging}">
+                          <TextBlock Classes="label" Text="LIKELY STAGING" />
+                          <TextBlock Classes="value" Text="{Binding StagingText}" FontSize="10" />
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                          <TextBlock Classes="label" Text="RECENT SIGHTINGS" />
+                          <ItemsControl ItemsSource="{Binding Sightings}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ThreatTrackerSighting">
+                                <Grid ColumnDefinitions="38,92,*" Margin="0,0,0,1">
+                                  <TextBlock Text="{Binding Age}" FontSize="10" Foreground="{DynamicResource Text.Muted}" />
+                                  <TextBlock Grid.Column="1" Text="{Binding SystemName}" FontSize="10" Foreground="{DynamicResource Accent.Secondary}" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Classes="label" Text="EARLIER" Margin="0,3,0,0" IsVisible="{Binding HasEarlierSightings}" />
+                          <ItemsControl ItemsSource="{Binding EarlierSightings}" IsVisible="{Binding HasEarlierSightings}" Opacity="0.7">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ThreatTrackerSighting">
+                                <Grid ColumnDefinitions="38,92,*" Margin="0,0,0,1">
+                                  <TextBlock Text="{Binding Age}" FontSize="10" Foreground="{DynamicResource Text.Muted}" />
+                                  <TextBlock Grid.Column="1" Text="{Binding SystemName}" FontSize="10" Foreground="{DynamicResource Accent.Secondary}" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="2" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Foreground="{DynamicResource Text.Muted}"
+               TextWrapping="Wrap" Margin="22" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+  </Grid>
+</UserControl>

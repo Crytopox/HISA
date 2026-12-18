@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 
@@ -22,7 +23,7 @@ public partial class JumpRouteOptimizerWindow : Window
         public int SelectedIndex { get; set; } = -1;
         public string SummaryText { get; set; } = "Run analysis to see route candidates.";
         public string StatusText { get; set; } = string.Empty;
-        public string StatusColorHex { get; set; } = "#8FA5C4";
+        public string StatusRole { get; set; } = "Text.Muted";
         public string LegsText { get; set; } = string.Empty;
     }
 
@@ -89,12 +90,12 @@ public partial class JumpRouteOptimizerWindow : Window
             if (result.OrderingFailed)
             {
                 StatusTextBlock.Foreground = result.Candidates.Count > 0
-                    ? new SolidColorBrush(Color.Parse("#F0B35A"))
-                    : new SolidColorBrush(Color.Parse("#FF6A6A"));
+                    ? ThemeResources.Brush("Status.Warning")
+                    : ThemeResources.Brush("Status.Error");
             }
             else
             {
-                StatusTextBlock.Foreground = new SolidColorBrush(Color.Parse("#8FA5C4"));
+                StatusTextBlock.Foreground = ThemeResources.Brush("Text.Muted");
             }
         }
         else
@@ -102,7 +103,7 @@ public partial class JumpRouteOptimizerWindow : Window
             StatusTextBlock.Text = result.Candidates.Count == 0
                 ? "No valid route candidates found under current constraints."
                 : "Select a route and click 'Apply Selected To Map'.";
-            StatusTextBlock.Foreground = new SolidColorBrush(Color.Parse("#8FA5C4"));
+            StatusTextBlock.Foreground = ThemeResources.Brush("Text.Muted");
         }
         StartSuggestionsPopup.IsOpen = false;
         EndSuggestionsPopup.IsOpen = false;
@@ -258,7 +259,7 @@ public partial class JumpRouteOptimizerWindow : Window
         CandidatesListBox.ItemsSource = s_sessionState.Candidates;
         SummaryTextBlock.Text = s_sessionState.SummaryText;
         StatusTextBlock.Text = s_sessionState.StatusText;
-        StatusTextBlock.Foreground = new SolidColorBrush(Color.Parse(s_sessionState.StatusColorHex));
+        StatusTextBlock.Foreground = ThemeResources.Brush(s_sessionState.StatusRole);
         LegsBreakdownTextBox.Text = s_sessionState.LegsText;
         if (s_sessionState.SelectedIndex >= 0 && s_sessionState.SelectedIndex < s_sessionState.Candidates.Count)
         {
@@ -283,7 +284,8 @@ public partial class JumpRouteOptimizerWindow : Window
             SelectedIndex = CandidatesListBox.SelectedIndex,
             SummaryText = SummaryTextBlock.Text ?? "Run analysis to see route candidates.",
             StatusText = StatusTextBlock.Text ?? string.Empty,
-            StatusColorHex = statusBrush?.Color.ToString() ?? "#8FA5C4",
+            StatusRole = ReferenceEquals(statusBrush, ThemeResources.Brush("Status.Warning")) ? "Status.Warning" :
+                ReferenceEquals(statusBrush, ThemeResources.Brush("Status.Error")) ? "Status.Error" : "Text.Muted",
             LegsText = LegsBreakdownTextBox.Text ?? string.Empty
         };
     }

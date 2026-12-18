@@ -8,7 +8,11 @@ public enum AlertEventType
     IncursionSpawn = 3,
     StormSpawn = 4,
     IntelTextMatch = 5,
-    MiningSiteReady = 6
+    MiningSiteReady = 6,
+    // Watchlist pilot / corp seen.
+    ThreatSighting = 7,
+    // Any pilot at or above a threat score seen; one alert per intel report.
+    ThreatScore = 8
 }
 
 public enum AlertLocationScopeMode
@@ -16,7 +20,9 @@ public enum AlertLocationScopeMode
     Global = 0,
     AnyTrackedCharacter = 1,
     SpecificCharacters = 2,
-    SelectedRegions = 3
+    SelectedRegions = 3,
+    // The region / combined region / custom map that is open; anywhere in universe view.
+    OpenMap = 4
 }
 
 public enum AlertDistanceMode
@@ -50,6 +56,10 @@ public sealed class AlertRule
     // regex matching is opt-in so ordinary phrases stay simple and safe.
     public string TextPattern { get; init; } = string.Empty;
     public bool UseRegex { get; init; } = false;
+    // Legacy: ThreatSighting rules used to mix watchlist and score. Kept so old settings can be migrated.
+    public bool ThreatIncludeWatchlist { get; init; } = true;
+    // Used only by ThreatScore rules: alert for any pilot at or above this score (0 = off).
+    public int ThreatMinimumScore { get; init; } = 0;
     public int CooldownSeconds { get; init; } = 0;
     public string SoundFile { get; init; } = "default-alert.wav";
     public double SoundVolume { get; init; } = 1.0;
@@ -80,6 +90,12 @@ public sealed class AlertSourceEvent
     public int? StormWeakSystemCount { get; init; }
     public HubWormholeConnection? HubWormholeConnection { get; init; }
     public IncursionInfo? Incursion { get; init; }
+    public string? ThreatPilotName { get; init; }
+    public long? ThreatCharacterId { get; init; }
+    public int ThreatScore { get; init; }
+    public ThreatLevel ThreatLevel { get; init; }
+    public bool ThreatWatchlisted { get; init; }
+    public string? ThreatLabel { get; init; }
 }
 
 public sealed class AlertTriggered
@@ -103,4 +119,6 @@ public sealed class AlertEvaluationRequest
     public MapGraph? RoutingGraph { get; init; }
     public IReadOnlyList<AnsiblexLinkEntry> AnsiblexLinks { get; init; } = [];
     public double AnsiblexCostMultiplier { get; init; } = 1.0;
+    // Systems of the open map, for OpenMap rules. Null means everywhere (universe view).
+    public Func<long, bool>? OpenMapFilter { get; init; }
 }

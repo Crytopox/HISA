@@ -4,48 +4,66 @@
         xmlns:local="clr-namespace:Hisa.App"
         x:Class="Hisa.App.HostileColorsSettingsWindow"
         x:DataType="local:HostileColorsSettingsWindow"
+        Classes="settings"
         Title="Hostile Colors"
-        Width="510"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
+        Width="520"
+        MinWidth="460"
         SizeToContent="Height"
-        Background="#0D131D">
-  <Border Margin="12" Padding="12" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
+        CanResize="False"
+        WindowStartupLocation="CenterScreen">
+  <Border Classes="shell">
     <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
-      <StackPanel Spacing="4">
-        <TextBlock Text="Hostile Count Colors" FontSize="16" FontWeight="SemiBold" Foreground="#D8E5F8" />
-        <TextBlock Text="Used by hostile node colors, backgrounds, intel rings, and hostile-count chips." Foreground="#8A96A8" TextWrapping="Wrap" />
+      <StackPanel Spacing="3">
+        <TextBlock Classes="title" Text="Hostile count colors" />
+        <TextBlock Classes="subtitle" Text="Used by hostile node colors, backgrounds, intel rings and hostile-count chips." />
       </StackPanel>
 
-      <StackPanel Grid.Row="1" Margin="0,6,0,0" Spacing="10">
-        <TextBlock Text="Colors blend smoothly between thresholds. Above High continues blending toward its final color as the hostile count rises." Foreground="#A9BDD7" TextWrapping="Wrap" />
-        <Grid ColumnDefinitions="*,110,150" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-          <TextBlock Text="Band" Foreground="#8A96A8" />
-          <TextBlock Grid.Column="1" Text="Maximum count" Foreground="#8A96A8" />
-          <TextBlock Grid.Column="2" Text="Color" Foreground="#8A96A8" />
+      <Border Grid.Row="1" Classes="card">
+        <StackPanel Spacing="10">
+          <CheckBox x:Name="FollowThemeBox" Content="Follow theme colors" />
+          <Grid ColumnDefinitions="*,120,150" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+            <TextBlock Classes="caption" Text="BAND" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="MAXIMUM COUNT" />
+            <TextBlock Grid.Column="2" Classes="caption" Text="COLOR" />
 
-          <TextBlock Grid.Row="1" Text="Low" VerticalAlignment="Center" Foreground="#D8E5F8" />
-          <TextBox Grid.Row="1" Grid.Column="1" x:Name="LowMaximumTextBox" Watermark="5" />
-          <colorPicker:ColorPicker Grid.Row="1" Grid.Column="2" Color="{Binding LowPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <TextBlock Grid.Row="1" Classes="value" Text="Low" VerticalAlignment="Center" />
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="LowMaximumTextBox" PlaceholderText="5" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="1" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.Low}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding LowPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
-          <TextBlock Grid.Row="2" Text="Medium" VerticalAlignment="Center" Foreground="#D8E5F8" />
-          <TextBox Grid.Row="2" Grid.Column="1" x:Name="MediumMaximumTextBox" Watermark="15" />
-          <colorPicker:ColorPicker Grid.Row="2" Grid.Column="2" Color="{Binding MediumPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <TextBlock Grid.Row="2" Classes="value" Text="Medium" VerticalAlignment="Center" />
+            <TextBox Grid.Row="2" Grid.Column="1" x:Name="MediumMaximumTextBox" PlaceholderText="15" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="2" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.Medium}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="2" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding MediumPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
-          <TextBlock Grid.Row="3" Text="High" VerticalAlignment="Center" Foreground="#D8E5F8" />
-          <TextBox Grid.Row="3" Grid.Column="1" x:Name="HighMaximumTextBox" Watermark="25" />
-          <colorPicker:ColorPicker Grid.Row="3" Grid.Column="2" Color="{Binding HighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            <TextBlock Grid.Row="3" Classes="value" Text="High" VerticalAlignment="Center" />
+            <TextBox Grid.Row="3" Grid.Column="1" x:Name="HighMaximumTextBox" PlaceholderText="25" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="3" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.High}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="3" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding HighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
 
-          <TextBlock Grid.Row="4" Text="Above High" VerticalAlignment="Center" Foreground="#D8E5F8" />
-          <TextBlock Grid.Row="4" Grid.Column="1" Text="No maximum" VerticalAlignment="Center" Foreground="#8A96A8" />
-          <colorPicker:ColorPicker Grid.Row="4" Grid.Column="2" Color="{Binding AboveHighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
-        </Grid>
-        <TextBlock x:Name="ValidationTextBlock" Foreground="#FF8F8F" TextWrapping="Wrap" />
-      </StackPanel>
+            <TextBlock Grid.Row="4" Classes="value" Text="Above high" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Classes="label" Text="No maximum" VerticalAlignment="Center" Margin="8,0,0,0" />
+            <Border IsVisible="{Binding #FollowThemeBox.IsChecked}" Grid.Row="4" Grid.Column="2"
+                    Height="22" CornerRadius="4" Background="{DynamicResource Hostiles.Extreme}" />
+            <colorPicker:ColorPicker IsVisible="{Binding !#FollowThemeBox.IsChecked}" Grid.Row="4" Grid.Column="2" HorizontalAlignment="Stretch" Color="{Binding AboveHighPickerColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False" />
+          </Grid>
+          <Border Classes="divider" />
+          <TextBlock Classes="hint" Text="Colors blend smoothly between thresholds. Above high keeps blending toward its final color as the hostile count rises." />
+        </StackPanel>
+      </Border>
 
-      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button Content="Restore Defaults" Click="OnRestoreDefaultsClicked" />
-        <Button Content="Save" MinWidth="80" Click="OnSaveClicked" />
-        <Button Content="Close" MinWidth="80" Click="OnCloseClicked" />
-      </StackPanel>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="ValidationTextBlock" Classes="status error" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Content="Restore defaults" Click="OnRestoreDefaultsClicked" />
+          <Button Classes="primary footer" Content="Save" Click="OnSaveClicked" />
+          <Button Classes="footer" Content="Close" Click="OnCloseClicked" />
+        </StackPanel>
+      </Grid>
     </Grid>
   </Border>
 </Window>

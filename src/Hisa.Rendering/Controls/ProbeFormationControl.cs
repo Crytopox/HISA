@@ -25,6 +25,14 @@ public sealed class ProbeGroupDragEventArgs(IReadOnlyList<int> indices, ProbePos
 
 public sealed class ProbeFormationControl : Control
 {
+    public static readonly StyledProperty<MapControl.MapRenderTheme?> AppearanceProperty =
+        AvaloniaProperty.Register<ProbeFormationControl, MapControl.MapRenderTheme?>(nameof(Appearance));
+    public MapControl.MapRenderTheme Appearance
+    {
+        get => GetValue(AppearanceProperty) ?? MapControl.MapRenderTheme.Default;
+        set => SetValue(AppearanceProperty, value);
+    }
+
     public static readonly StyledProperty<ProbeFormation?> FormationProperty = AvaloniaProperty.Register<ProbeFormationControl, ProbeFormation?>(nameof(Formation));
     public static readonly StyledProperty<int> SelectedProbeProperty = AvaloniaProperty.Register<ProbeFormationControl, int>(nameof(SelectedProbe), -1);
     public static readonly StyledProperty<bool> ShowRangesProperty = AvaloniaProperty.Register<ProbeFormationControl, bool>(nameof(ShowRanges), false);
@@ -47,8 +55,13 @@ public sealed class ProbeFormationControl : Control
     private int[] gestureIndices = [];
     private Rect? selectionRectangle;
     private readonly List<(ProbeAxis Axis, Point Start, Point End)> handles = [];
-    private static readonly IBrush[] AxisBrushes = [Brushes.IndianRed, Brushes.LightGreen, Brushes.DeepSkyBlue];
-    static ProbeFormationControl() { AffectsRender<ProbeFormationControl>(FormationProperty, SelectedProbeProperty, ShowRangesProperty, SelectedIndicesProperty, ShowEstimatedPlacementProperty); }
+    private readonly MapPenCache _pens = new();
+    private readonly MapTextCache _text = new();
+    private IBrush AxisBrush(ProbeAxis axis) => Appearance.B((int)axis switch
+    {
+        0 => "Status.Error", 1 => "Status.Success", _ => "Status.Info"
+    });
+    static ProbeFormationControl() { AffectsRender<ProbeFormationControl>(AppearanceProperty, FormationProperty, SelectedProbeProperty, ShowRangesProperty, SelectedIndicesProperty, ShowEstimatedPlacementProperty); }
     public ProbeFormationControl() { Focusable = true; ClipToBounds = true; }
     public void FitToView()
     {
@@ -72,11 +85,11 @@ public sealed class ProbeFormationControl : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context); var size = Bounds.Size;
-        context.FillRectangle(new SolidColorBrush(Color.Parse("#0B111B")), new Rect(size));
+        context.FillRectangle(Appearance.BackgroundBrush, new Rect(size));
         handles.Clear();
-        if (Formation is not { } f) { Label(context, "Create or select a formation", new(20, 20), Brushes.LightGray); return; }
+        if (Formation is not { } f) { Label(context, "Create or select a formation", new(20, 20), Appearance.Primary); return; }
         var step = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, Camera.Distance / 8))));
-        var gridPen = new Pen(new SolidColorBrush(Color.Parse("#253044")), 1);
+        var gridPen = _pens.Get(Appearance.C("Map.Grid"), 1);
         for (var i = -10; i <= 10; i++) {
             Line(context, new(i * step, 0, -10 * step), new(i * step, 0, 10 * step), gridPen);
             Line(context, new(-10 * step, 0, i * step), new(10 * step, 0, i * step), gridPen);
@@ -84,14 +97,14 @@ public sealed class ProbeFormationControl : Control
         var extent = Math.Max(step * 3, f.Probes.Max(p => p.Position.Length));
         foreach (var axis in Enum.GetValues<ProbeAxis>()) {
             var v = ProbeCamera.AxisVector(axis) * extent;
-            Line(context, default, v, new Pen(AxisBrushes[(int)axis], 1));
-            if (Camera.Project(v, size) is { } endpoint) Label(context, axis switch { ProbeAxis.X => "+X West", ProbeAxis.Y => "+Y Up", _ => "+Z North" }, endpoint, AxisBrushes[(int)axis]);
+            Line(context, default, v, _pens.Get(((ISolidColorBrush)AxisBrush(axis)).Color, 1));
+            if (Camera.Project(v, size) is { } endpoint) Label(context, axis switch { ProbeAxis.X => "+X West", ProbeAxis.Y => "+Y Up", _ => "+Z North" }, endpoint, AxisBrush(axis));
         }
-        if (Camera.Project(default, size) is { } ship) { context.DrawEllipse(null, new Pen(Brushes.White, 1), ship, 6, 6); Label(context, "Ship · origin", ship + new Vector(8, 5), Brushes.White); }
+        if (Camera.Project(default, size) is { } ship) { context.DrawEllipse(null, _pens.Get(Appearance.C("Labels.Primary"), 1), ship, 6, 6); Label(context, "Ship · origin", ship + new Vector(8, 5), Appearance.Primary); }
         var center = f.Centroid;
-        if (center != default && Camera.Project(center, size) is { } centroid) { context.DrawRectangle(null, new Pen(Brushes.Gold, 1), new Rect(centroid - new Vector(4, 4), new Size(8, 8))); Label(context, "Centroid", centroid + new Vector(8, -18), Brushes.Gold); }
+        if (center != default && Camera.Project(center, size) is { } centroid) { context.DrawRectangle(null, _pens.Get(Appearance.C("Map.Selected"), 1), new Rect(centroid - new Vector(4, 4), new Size(8, 8))); Label(context, "Centroid", centroid + new Vector(8, -18), Appearance.SelectedBrush); }
         if (ShowRanges) foreach (var index in SelectedIndices.Where(i => i >= 0 && i < f.Probes.Count)) {
-            var probe = f.Probes[index]; var rangePen = new Pen(new SolidColorBrush(Color.Parse("#50648CA8")), 1);
+            var probe = f.Probes[index]; var rangePen = _pens.Get(Appearance.C("Connections.Default"), 1);
             foreach (var axis in Enum.GetValues<ProbeAxis>()) {
                 ProbePosition? previous = null;
                 for (var i = 0; i <= 96; i++) {
@@ -103,13 +116,13 @@ public sealed class ProbeFormationControl : Control
         }
         foreach (var item in f.Probes.Select((p,i) => (Probe:p, Index:i)).OrderByDescending(p => (p.Probe.Position - Camera.Eye).Dot(Camera.Forward))) {
             if (Camera.Project(item.Probe.Position, size) is not { } point) continue;
-            var selected = SelectedIndices.Contains(item.Index); var brush = selected ? Brushes.Gold : Brushes.DeepSkyBlue;
-            context.DrawEllipse(brush, new Pen(Brushes.White, selected ? 2 : 1), point, selected ? 7 : 5, selected ? 7 : 5);
+            var selected = SelectedIndices.Contains(item.Index); var brush = selected ? Appearance.SelectedBrush : Appearance.HoveredBrush;
+            context.DrawEllipse(brush, _pens.Get(Appearance.C("Labels.Primary"), selected ? 2 : 1), point, selected ? 7 : 5, selected ? 7 : 5);
             Label(context, (item.Index + 1).ToString(CultureInfo.InvariantCulture), point + new Vector(9, -9), brush);
         }
         if (ShowEstimatedPlacement)
         {
-            var pen = new Pen(Brushes.MediumSpringGreen, 1.5);
+            var pen = _pens.Get(Appearance.C("Status.Success"), 1.5);
             for (var index = 0; index < f.Probes.Count; index++)
             {
                 var authored = f.Probes[index].Position;
@@ -117,7 +130,7 @@ public sealed class ProbeFormationControl : Control
                 if (Camera.Project(estimated, size) is not { } point) continue;
                 context.DrawEllipse(null, pen, point, 9, 9);
                 if (Camera.Project(authored, size) is not { } original || Distance(original, point) > 14)
-                    Label(context, (index + 1).ToString(CultureInfo.InvariantCulture), point + new Vector(10, 5), Brushes.MediumSpringGreen);
+                    Label(context, (index + 1).ToString(CultureInfo.InvariantCulture), point + new Vector(10, 5), Appearance.B("Status.Success"));
             }
         }
         var valid = SelectedIndices.Where(i => i >= 0 && i < f.Probes.Count).ToArray();
@@ -126,14 +139,14 @@ public sealed class ProbeFormationControl : Control
                 var end = Camera.Project(ProbeFormationMath.SelectionCentroid(f,valid) + ProbeCamera.AxisVector(axis) * Camera.Distance * .13, size);
                 if (end is not { } endpoint || Distance(endpoint, start) < 12) continue;
                 handles.Add((axis, start, endpoint));
-                context.DrawLine(new Pen(AxisBrushes[(int)axis], 3), start, endpoint);
-                context.DrawEllipse(AxisBrushes[(int)axis], null, endpoint, 4, 4);
-                Label(context, axis.ToString(), endpoint + new Vector(4, -12), AxisBrushes[(int)axis]);
+                context.DrawLine(_pens.Get(((ISolidColorBrush)AxisBrush(axis)).Color, 3), start, endpoint);
+                context.DrawEllipse(AxisBrush(axis), null, endpoint, 4, 4);
+                Label(context, axis.ToString(), endpoint + new Vector(4, -12), AxisBrush(axis));
             }
         }
-        if (selectionRectangle is { } rectangle) context.DrawRectangle(new SolidColorBrush(Color.Parse("#303B97CF")), new Pen(Brushes.DeepSkyBlue,1), rectangle);
-        Label(context, "Drag probes: move selection · Empty drag: box select · Right: orbit · Middle: pan", new(12, size.Height - 25), Brushes.SlateGray);
-        if (ShowRanges) Label(context, "Selected probe ranges · fit ranges to inspect at AU scale", new(12, 10), Brushes.SlateGray);
+        if (selectionRectangle is { } rectangle) context.DrawRectangle(Appearance.ProbeSelection, _pens.Get(Appearance.C("Map.Hover"), 1), rectangle);
+        Label(context, "Drag probes: move selection · Empty drag: box select · Right: orbit · Middle: pan", new(12, size.Height - 25), Appearance.Secondary);
+        if (ShowRanges) Label(context, "Selected probe ranges · fit ranges to inspect at AU scale", new(12, 10), Appearance.Secondary);
     }
     public int HitTestProbe(Point point)
     {
@@ -247,6 +260,14 @@ public sealed class ProbeFormationControl : Control
     {
         if (Camera.Project(a, Bounds.Size) is { } pa && Camera.Project(b, Bounds.Size) is { } pb && Math.Abs(pa.X) < 1e8 && Math.Abs(pa.Y) < 1e8 && Math.Abs(pb.X) < 1e8 && Math.Abs(pb.Y) < 1e8) c.DrawLine(pen, pa, pb);
     }
-    private static void Label(DrawingContext c, string text, Point point, IBrush brush) => c.DrawText(new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, brush), point);
+    private void Label(DrawingContext c, string text, Point point, IBrush brush)
+    {
+        if (_text.Family != Appearance.Family)
+        {
+            _text.Clear();
+            _text.Family = Appearance.Family;
+        }
+        c.DrawText(_text.Get(text, Appearance.TooltipSize, brush), point);
+    }
     private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 }

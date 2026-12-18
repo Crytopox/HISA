@@ -1,0 +1,59 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- The thumb: a transparent hit area with the thin indicator drawn where Fluent draws its collapsed thumb. -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb:not(.slim):not(.settings-slim)">
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="Background" Value="{DynamicResource ScrollBarPanningThumbBackground}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Rectangle x:Name="Indicator"
+                     Width="2"
+                     Margin="0,0,2,0"
+                     HorizontalAlignment="Right"
+                     Fill="{TemplateBinding Background}"
+                     RadiusX="1" RadiusY="1" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb:not(.slim):not(.settings-slim)">
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="Background" Value="{DynamicResource ScrollBarPanningThumbBackground}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Rectangle x:Name="Indicator"
+                     Height="2"
+                     Margin="0,0,0,2"
+                     VerticalAlignment="Bottom"
+                     Fill="{TemplateBinding Background}"
+                     RadiusX="1" RadiusY="1" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Pointer over the bar: same width, slightly brighter. Dragging: a touch brighter still. -->
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ Thumb:not(.slim):not(.settings-slim)">
+    <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:not(.slim):not(.settings-slim):pressed">
+    <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseMediumHighBrush}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:not(.slim):not(.settings-slim):disabled">
+    <Setter Property="Background" Value="{DynamicResource ScrollBarThumbFillDisabled}" />
+  </Style>
+
+  <!-- Never show the wide track or the arrow buttons that Fluent fades in on hover. -->
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ Rectangle#TrackRect">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ RepeatButton">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ Grid#Root">
+    <Setter Property="Background" Value="{DynamicResource ScrollBarBackground}" />
+  </Style>
+</Styles>

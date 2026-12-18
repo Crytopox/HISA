@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -12,10 +13,13 @@ public partial class XmppWindow
 {
     private List<XmppMessageRow> BuildRows(ConversationTab tab, bool feedView)
     {
-        var source = tab.TopicNotices.Count == 0
+        var showPresence = XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(
+            _client.DisplayPreferences.ShowRoomPresenceNotices);
+        var notices = showPresence ? tab.RoomNotices : tab.RoomNotices.Where(notice => !notice.RoomNotice);
+        var source = tab.RoomNotices.Count == 0
             ? tab.Messages
-            : tab.Messages.Concat(tab.TopicNotices).OrderBy(message => message.Timestamp).ThenBy(message => message.LocalId).ToArray();
-        return BuildRows(BuildFilteredEntries(source), feedView, previous: null, unreadDivider: false, index: 0);
+            : tab.Messages.Concat(notices).OrderBy(message => message.Timestamp).ThenBy(message => message.LocalId).ToArray();
+        return BuildRows(BuildFilteredEntries(source), feedView, previous: null, tab.UnreadMarkerId, index: 0);
     }
 
     /// <summary>
@@ -24,11 +28,10 @@ public partial class XmppWindow
     /// </summary>
     private List<XmppMessageRow> BuildRows(
         IEnumerable<(XmppMessage? Message, (string Key, string Label, XmppMessage Representative)? Collapse)> entries,
-        bool feedView, XmppMessage? previous, bool unreadDivider, int index)
+        bool feedView, XmppMessage? previous, long? unreadMarkerId, int index)
     {
         var prefs = _client.DisplayPreferences;
-        var fontFamily = new FontFamily(string.IsNullOrWhiteSpace(prefs.FontFamily) ? "Inter" : prefs.FontFamily);
-        var fontSize = Math.Clamp(prefs.MessageFontSize, 11, 18);
+        var (fontFamily, fontSize) = ThemeResources.JabberTypography(prefs);
         var highlightRules = _client.Rules.Where(rule => rule.Enabled && rule.Highlight).ToArray();
         var rows = new List<XmppMessageRow>();
         foreach (var entry in entries)
@@ -47,14 +50,17 @@ public partial class XmppWindow
                 : null;
             // Live rule state only — ignore stored Highlight so toggling the rule (and
             // clearing the old fleet-ping force-flag) takes effect in Directorbot chat.
-            var highlight = XmppAlertMatching.ShouldHighlight(highlightRules, message, nickname);
+            var notice = message.RoomNotice;
+            var highlight = !notice && XmppAlertMatching.ShouldHighlight(highlightRules, message, nickname);
             var dated = previous is null || previous.Timestamp.LocalDateTime.Date != message.Timestamp.LocalDateTime.Date;
-            var firstUnread = message.Unread && !unreadDivider;
-            unreadDivider |= message.Unread;
+            // The red line sits on the row the tab's unread marker points at (see UpdateUnreadMarker), not on
+            // whatever is still flagged unread: rows are marked read a few seconds after they are seen.
+            var firstUnread = unreadMarkerId is { } markerId && message.LocalId == markerId;
             var sameSpeaker = previous is not null && message.Outgoing == previous.Outgoing &&
                 (message.Conversation.Kind == XmppConversationKind.Direct ||
                  string.Equals(message.Sender, previous.Sender, StringComparison.Ordinal));
             var grouped = !feedView && !prefs.AlwaysShowMessageHeaders && !dated && !firstUnread && previous is not null &&
+                !notice && !previous.RoomNotice &&
                 !highlight && !IsActionMessage(message) && !IsActionMessage(previous) && sameSpeaker &&
                 message.Timestamp - previous.Timestamp <= TimeSpan.FromMinutes(3);
             var sender = DisplaySender(message);
@@ -105,6 +111,9 @@ public partial class XmppWindow
         if (_renderedTab != tab) TranscriptText.EndSelection();
         var rows = BuildRows(tab, tab.Conversation is null);
         _renderedTab = tab;
+        tab.RenderedNoticeVersion = tab.NoticeVersion;
+        tab.RenderedMarkerId = tab.UnreadMarkerId;
+        TranscriptText.HideUnreadDivider = tab.UnreadMarkerId is null;
         tab.Follow = follow;
         var scrollToId = _pendingScrollToLocalId;
         if (scrollToId is { } pendingId && rows.Any(row => row.Message.LocalId == pendingId))
@@ -121,7 +130,7 @@ public partial class XmppWindow
             RenderTranscriptDocument(rows);
             CollectUnresolvedSenders(rows);
         }
-        OlderButton.IsVisible = tab.HasEarlier;
+        UpdateOlderButton();
         NewMessagesButton.IsVisible = tab.NewMessages;
         QueueTranscriptScroll(anchor, follow, scrollToId);
     }
@@ -135,7 +144,8 @@ public partial class XmppWindow
     {
         if (tab.Conversation is null || _renderedTab != tab || tab != _active || TranscriptText.IsSelecting ||
             _pendingTranscriptRender is not null || _pendingScrollToLocalId is not null ||
-            tab.TopicNotices.Count > 0 || !TranscriptText.IsVisible ||
+            tab.RenderedNoticeVersion != tab.NoticeVersion || !TranscriptText.IsVisible ||
+            tab.UnreadMarkerId != tab.RenderedMarkerId ||
             !Equals(_renderedPreferences, _client.DisplayPreferences) ||
             !SameSettings(_renderedRules, _client.Rules) || !SameSettings(_renderedRooms, _client.Rooms) ||
             !SameSettings(_renderedFilters, _client.MessageFilters) ||
@@ -160,34 +170,35 @@ public partial class XmppWindow
             if (old[start + k].LocalId != messages[k].LocalId || old[start + k].Unread != messages[k].Unread)
                 return false;
         }
+        // Notices already rendered stay put; new messages may only follow them in time.
+        var lastNotice = tab.RoomNotices.Count > 0 ? tab.RoomNotices[^1] : null;
+        if (lastNotice is not null && messages.Skip(overlap).Any(message => message.Timestamp < lastNotice.Timestamp))
+            return false;
         var latestPage = follow && !tab.HistoryExpanded;
         // A "from" read that no longer starts at the first rendered row was capped: rebuild.
         if (start > 0 && !latestPage) return false;
         var tail = new XmppMessage[messages.Count - overlap];
         for (var k = 0; k < tail.Length; k++) tail[k] = messages[overlap + k];
         // While following the latest page, the window slides; keep the rendered rows but rebuild
-        // once it has grown well past a page so the document stays bounded.
-        if (latestPage && old.Count + tail.Length > PageSize * 2) return false;
+        // once it has grown half a page past a page so the document (copied on every append) stays small.
+        if (latestPage && old.Count + tail.Length > PageSize + PageSize / 2) return false;
 
         var merged = new XmppMessage[old.Count + tail.Length];
         for (var k = 0; k < old.Count; k++) merged[k] = old[k];
         tail.CopyTo(merged, old.Count);
-        var unreadSeen = false;
-        foreach (var message in old)
-        {
-            if (!message.Unread) continue;
-            unreadSeen = true;
-            break;
-        }
         var rows = BuildRows(tail.Select(message => ((XmppMessage?)message,
                 ((string Key, string Label, XmppMessage Representative)?)null)),
-            feedView: false, previous: old[^1], unreadDivider: unreadSeen, index: old.Count);
+            feedView: false,
+            previous: lastNotice is not null && lastNotice.Timestamp >= old[^1].Timestamp &&
+                (!lastNotice.RoomNotice || XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(
+                    _client.DisplayPreferences.ShowRoomPresenceNotices)) ? lastNotice : old[^1],
+            tab.UnreadMarkerId, index: old.Count);
         if (!follow) tab.NewMessages = true;
         tab.Messages = merged;
         tab.Follow = follow;
         TranscriptText.AppendDocument(BuildDocument(rows));
         CollectUnresolvedSenders(rows);
-        OlderButton.IsVisible = tab.HasEarlier;
+        UpdateOlderButton();
         NewMessagesButton.IsVisible = tab.NewMessages;
         QueueTranscriptScroll(null, follow, null);
         return true;
@@ -224,20 +235,15 @@ public partial class XmppWindow
                 if (generation != _scrollGeneration || _closed) return;
                 if (scrollToId is null && follow) TranscriptScroll.ScrollToEnd();
                 _restoringScroll = false;
+                UpdateUnreadAbove();
                 VisibleRowsChanged();
             }, DispatcherPriority.Loaded);
         }, DispatcherPriority.Loaded);
     }
 
-    private void ObserveTranscriptSelection(XmppLinkText text)
+    private void ObserveTranscriptSelection(XmppTranscript text)
     {
-        text.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == SelectableTextBlock.SelectionStartProperty ||
-                change.Property == SelectableTextBlock.SelectionEndProperty)
-                QueuePendingTranscriptRenders();
-        };
-        text.PointerCaptureLost += (_, _) => QueuePendingTranscriptRenders();
+        text.SelectionChanged += (_, _) => QueuePendingTranscriptRenders();
         text.AddHandler(PointerReleasedEvent, (_, _) => QueuePendingTranscriptRenders(),
             RoutingStrategies.Bubble, handledEventsToo: true);
     }
@@ -423,7 +429,7 @@ public partial class XmppWindow
         if (tab is null) yield break;
         var text = split ? SplitTranscriptText : TranscriptText;
         var offset = (split ? SplitTranscriptScroll : TranscriptScroll).Offset.Y;
-        var messages = readableOnly ? tab.Messages : tab.Messages.Concat(tab.TopicNotices);
+        var messages = readableOnly ? tab.Messages : tab.Messages.Concat(tab.RoomNotices);
         var byId = messages.ToDictionary(message => message.LocalId);
         var collapsed = readableOnly
             ? text.Document?.Where(run => run.Action?.StartsWith("collapse:", StringComparison.Ordinal) == true)
@@ -450,8 +456,14 @@ public partial class XmppWindow
         if (_restoringScroll) return;
         _active.Follow = NearBottom();
         if (_active.Follow) NewMessagesButton.IsVisible = _active.NewMessages = false;
+        UpdateOlderButton();
+        UpdateUnreadAbove();
         VisibleRowsChanged();
     }
+
+    /// <summary>"Earlier messages" only appears once the reader has scrolled back to the top of what is loaded.</summary>
+    private void UpdateOlderButton() =>
+        OlderButton.IsVisible = _active.HasEarlier && TranscriptScroll.Offset.Y <= 36;
 
     private void ObserveVisibleRows()
     {
@@ -522,11 +534,24 @@ public partial class XmppWindow
 
     private void JumpToLatest(object? sender, RoutedEventArgs args)
     {
+        CollapseLoadedHistory(_active);
         _active.Follow = true;
         _active.NewMessages = false;
         NewMessagesButton.IsVisible = false;
         if (_active.Messages.Count > 0) TranscriptScroll.ScrollToEnd();
         Invalidate();
+    }
+
+    /// <summary>
+    /// Returning to the latest messages (jump to latest, or opening a tab at its latest) drops history that
+    /// "Earlier messages" loaded, so the next refresh goes back to the recent window. Scrolling down alone
+    /// keeps it, so a short transcript doesn't lose what was just loaded.
+    /// </summary>
+    private static void CollapseLoadedHistory(ConversationTab tab)
+    {
+        if (tab.Conversation is null || !tab.HistoryExpanded) return;
+        tab.HistoryExpanded = false;
+        tab.LoadedCount = 0;
     }
 
     internal async Task ClearLocalHistoryAsync(bool confirm = true)
@@ -547,7 +572,8 @@ public partial class XmppWindow
 
     private void TranscriptAction(object? sender, RoutedEventArgs e)
     {
-        if (sender is not XmppLinkText { ActivatedAction: { } action }) return;
+        // Raised by the message block that was clicked, inside the transcript.
+        if ((e.Source as XmppLinkText ?? sender as XmppLinkText) is not { ActivatedAction: { } action }) return;
         if (action.StartsWith("collapse:", StringComparison.Ordinal))
         {
             _expandedFilterKeys.Add(action["collapse:".Length..]);
@@ -570,7 +596,7 @@ public partial class XmppWindow
         foreach (var tab in _tabs)
         {
             var found = tab.Messages.FirstOrDefault(message => message.LocalId == id)
-                ?? tab.TopicNotices.FirstOrDefault(message => message.LocalId == id);
+                ?? tab.RoomNotices.FirstOrDefault(message => message.LocalId == id);
             if (found is not null) return found;
         }
         return null;
@@ -596,7 +622,7 @@ public partial class XmppWindow
         IReadOnlyList<XmppMessageRow> rows, FontFamily fontFamily, double? padding)
     {
         var runs = new List<XmppTranscriptRun>();
-        var timestamp = Brush.Parse("#9BABC2");
+        var timestamp = ThemeResources.Brush("Text.Muted");
         var pad = XmppDisplayPreferences.NormalizeMessageBlockPadding(padding);
         var spacer = pad > 0 ? SpacerFontSize(fontFamily, pad) : 0;
         foreach (var row in rows)
@@ -668,7 +694,22 @@ public partial class XmppWindow
                 runs.Add(new() { Text = "\n", Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId });
             }
             if (!string.IsNullOrEmpty(row.Time))
-                runs.Add(new() { Text = $"[{row.Time}] ", Foreground = timestamp, Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId });
+                runs.Add(new() { Text = $"[{row.Time}] ", Foreground = timestamp, TabularDigits = true, Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId });
+            if (row.Message.RoomNotice)
+            {
+                runs.Add(new()
+                {
+                    Text = row.Body, Foreground = Secondary, Italic = true,
+                    Highlight = highlight, Bar = bar, Divider = divider, MessageId = row.Message.LocalId
+                });
+                runs.Add(new() { Text = "\n", MessageId = row.Message.LocalId, FontSize = XmppLinkText.TranscriptBaseFontSize,
+                    Highlight = highlight, Bar = bar, Divider = divider });
+                if (paddingLine is not null)
+                    runs.Add(paddingLine);
+                if (row.IsUnreadStart)
+                    runs[blockStart] = runs[blockStart] with { UnreadDivider = true };
+                continue;
+            }
             var action = !row.IsFeedRow && IsActionMessage(row.Message);
             if (!string.IsNullOrEmpty(row.SenderLabel))
                 runs.Add(new()

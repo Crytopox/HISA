@@ -10,22 +10,22 @@
         x:Class="Hisa.App.MapEditorWindow"
         x:DataType="vm:MapEditorViewModel"
         Title="HISA Map Editor"
-        Background="#0D131D">
+        Background="{DynamicResource Surface.Application}">
   <Window.Styles>
     <Style Selector="Border.editor-card">
-      <Setter Property="Background" Value="#141D2B" />
-      <Setter Property="BorderBrush" Value="#263244" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Default}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="8" />
     </Style>
     <Style Selector="TextBlock.editor-section-title">
-      <Setter Property="Foreground" Value="#D8E5F8" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource Typography.Size}" />
     </Style>
     <Style Selector="TextBlock.editor-muted">
-      <Setter Property="Foreground" Value="#8A96A8" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="Button.editor-compact">
@@ -34,18 +34,18 @@
     </Style>
   </Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border Padding="10" Background="#121A26" BorderBrush="#263244" BorderThickness="0,0,0,1">
-      <TextBlock Text="Map Editor" FontSize="16" FontWeight="SemiBold" Foreground="#D8E5F8" />
+    <Border Padding="10" Background="{DynamicResource Surface.Primary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1">
+      <TextBlock Text="Map Editor" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="300,*">
-      <Border Grid.Column="0" BorderBrush="#263244" BorderThickness="0,0,1,0" Padding="8" Background="#101826">
+      <Border Grid.Column="0" BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,1,0" Padding="8" Background="{DynamicResource Surface.Secondary}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="8">
             <Border Classes="editor-card">
               <StackPanel Spacing="6">
                 <TextBlock Classes="editor-section-title" Text="Custom Layout Region" />
-                <TextBox Text="{Binding NewRegionName}" Watermark="New custom region name..." />
+                <TextBox Text="{Binding NewRegionName}" PlaceholderText="New custom region name..." />
                 <Button Classes="editor-compact" Content="Create Region" Click="OnCreateCustomRegionClicked" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
                   <Button Classes="editor-compact" Grid.Column="0" Content="Export Selected" Click="OnExportSelectedRegionClicked" />
@@ -115,7 +115,7 @@
       </Border>
 
       <Grid Grid.Column="1">
-        <rendering:MapControl x:Name="EditorMapControl"
+        <rendering:MapControl Appearance="{DynamicResource Map.Appearance}" x:Name="EditorMapControl"
                               Graph="{Binding CurrentGraph}"
                               ViewMode="Region"
                               StretchToWindow="False"
@@ -144,10 +144,10 @@
                 Padding="0"
                 ZIndex="20"
                 CornerRadius="11"
-                Background="#2A3A52"
-                BorderBrush="#5D83B5"
+                Background="{DynamicResource Surface.Selected}"
+                BorderBrush="{DynamicResource Status.Info}"
                 BorderThickness="1"
-                Foreground="#EAF2FF"
+                Foreground="{DynamicResource Text.Primary}"
                 FontWeight="Bold"
                 FontSize="12"
                 HorizontalContentAlignment="Center"
@@ -156,55 +156,55 @@
                 ToolTip.ShowDelay="80"
                 ToolTip.Placement="Bottom">
           <ToolTip.Tip>
-            <Border Background="#111926"
-                    BorderBrush="#2B3C55"
+            <Border Background="{DynamicResource Surface.Menu}"
+                    BorderBrush="{DynamicResource Border.Default}"
                     BorderThickness="1"
                     CornerRadius="5"
                     Padding="8"
                     MaxWidth="280">
               <StackPanel Spacing="4">
                 <TextBlock Text="Map Legend"
-                           Foreground="#D8E5F8"
+                           Foreground="{DynamicResource Text.Primary}"
                            FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Ellipse Width="10" Height="10" Fill="#8E74D8" VerticalAlignment="Center" />
+                  <Ellipse Width="10" Height="10" Fill="{DynamicResource Status.Critical}" VerticalAlignment="Center" />
                   <TextBlock Text="Cross-region connector"
-                             Foreground="#C7D6EA"
+                             Foreground="{DynamicResource Text.Secondary}"
                              TextWrapping="Wrap"
                              VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Canvas Width="16" Height="16">
                     <Ellipse Width="12" Height="12"
-                             Stroke="#C567D6"
+                             Stroke="{DynamicResource Status.Critical}"
                              StrokeThickness="1.5"
                              StrokeDashArray="1.2,2.4"
                              Canvas.Left="2"
                              Canvas.Top="2" />
                   </Canvas>
                   <TextBlock Text="Has hidden links outside current map"
-                             Foreground="#C7D6EA"
+                             Foreground="{DynamicResource Text.Secondary}"
                              TextWrapping="Wrap"
                              VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="18" Height="2" Background="#4D6FA2" VerticalAlignment="Center" />
+                  <Border Width="18" Height="2" Background="{DynamicResource Connections.Constellation}" VerticalAlignment="Center" />
                   <TextBlock Text="Link: same constellation"
-                             Foreground="#C7D6EA"
+                             Foreground="{DynamicResource Text.Secondary}"
                              TextWrapping="Wrap"
                              VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="18" Height="2" Background="#3E8A7E" VerticalAlignment="Center" />
+                  <Border Width="18" Height="2" Background="{DynamicResource Connections.Region}" VerticalAlignment="Center" />
                   <TextBlock Text="Link: same region, different constellation"
-                             Foreground="#C7D6EA"
+                             Foreground="{DynamicResource Text.Secondary}"
                              TextWrapping="Wrap"
                              VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="18" Height="2" Background="#8E5C8A" VerticalAlignment="Center" />
+                  <Border Width="18" Height="2" Background="{DynamicResource Connections.CrossRegion}" VerticalAlignment="Center" />
                   <TextBlock Text="Link: across regions"
-                             Foreground="#C7D6EA"
+                             Foreground="{DynamicResource Text.Secondary}"
                              TextWrapping="Wrap"
                              VerticalAlignment="Center" />
                 </StackPanel>
@@ -215,15 +215,15 @@
         <Canvas IsHitTestVisible="False">
           <Border x:Name="SelectionRect"
                   IsVisible="False"
-                  BorderBrush="#88A5C7F0"
+                  BorderBrush="{DynamicResource Text.Primary}"
                   BorderThickness="1"
-                  Background="#223A6EA8" />
+                  Background="{DynamicResource Map.SelectionFill}" />
         </Canvas>
       </Grid>
     </Grid>
 
-    <Border Grid.Row="2" Padding="8" Background="#121A26">
-      <TextBlock Text="{Binding StatusText}" Foreground="#8A96A8" />
+    <Border Grid.Row="2" Padding="8" Background="{DynamicResource Surface.Primary}">
+      <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource Text.Muted}" />
     </Border>
   </Grid>
 </Window>

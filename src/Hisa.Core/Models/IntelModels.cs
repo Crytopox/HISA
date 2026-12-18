@@ -52,6 +52,8 @@ public sealed class IntelChatReport
     public required IReadOnlyList<IntelAlertType> Alerts { get; init; }
     public required IReadOnlyList<string> ReportedHostileNames { get; init; }
     public IReadOnlyList<IntelPilotShip> ReportedPilotShips { get; init; } = [];
+    /// <summary>ESI-confirmed character ids for <see cref="ReportedHostileNames"/>, keyed by name (case-insensitive).</summary>
+    public IReadOnlyDictionary<string, long> ReportedHostileCharacterIds { get; init; } = new Dictionary<string, long>();
     public bool IsClear { get; init; }
     /// <summary>A question or other non-sighting chatter: shown in history, never placed on the map.</summary>
     public bool IsQuery { get; init; }
@@ -88,6 +90,8 @@ public sealed class IntelKillmailAttacker
     public int CorporationId { get; init; }
     public int? AllianceId { get; init; }
     public int? ShipTypeId { get; init; }
+    public bool FinalBlow { get; init; }
+    public int DamageDone { get; init; }
 }
 
 public sealed class IntelSystemSnapshot
@@ -145,6 +149,8 @@ public sealed class IntelMapHoverKillmail
     public required IReadOnlyList<IntelMapHoverHostile> Attackers { get; init; }
     public int HiddenAttackerCount { get; init; }
     public required string IskLostLabel { get; init; }
+    /// <summary>Most of the attackers are in our alliance or coalition.</summary>
+    public bool IsFriendly { get; init; }
 }
 
 public sealed class IntelMapHoverShip

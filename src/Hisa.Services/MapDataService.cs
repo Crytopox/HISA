@@ -1,5 +1,6 @@
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
+using Hisa.Core.Standings;
 using Hisa.Data.Database;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,7 @@ public sealed class MapDataService : IMapDataService
     private readonly ISovCampaignStateService _sovCampaignStateService;
     private readonly IPharoluxCynoBeaconStateService _pharoluxCynoBeaconStateService;
     private readonly ISystemActivityStateService _systemActivityStateService;
+    private readonly IStandingsService? _standings;
 
     private readonly object _systemJumpGraphGate = new();
     private Task<MapGraph>? _systemJumpGraphTask;
@@ -50,7 +52,8 @@ public sealed class MapDataService : IMapDataService
         IIncursionStateService incursionStateService,
         ISovCampaignStateService sovCampaignStateService,
         ISystemActivityStateService systemActivityStateService,
-        IPharoluxCynoBeaconStateService pharoluxCynoBeaconStateService)
+        IPharoluxCynoBeaconStateService pharoluxCynoBeaconStateService,
+        IStandingsService? standings = null)
     {
         _sdeDatabase = sdeDatabase;
         _mapLayoutDataService = mapLayoutDataService;
@@ -62,7 +65,118 @@ public sealed class MapDataService : IMapDataService
         _sovCampaignStateService = sovCampaignStateService;
         _systemActivityStateService = systemActivityStateService;
         _pharoluxCynoBeaconStateService = pharoluxCynoBeaconStateService;
+        _standings = standings;
         _planetTypeIdsBySolarSystemId = new(LoadPlanetTypeIdsBySolarSystemId);
+    }
+
+    /// <summary>The system's sov holder with its map colour and territory group; null when unclaimed or NPC-held.</summary>
+    private SovereigntyHolder? SovHolderFor(SovCampaignSnapshot sovereignty, int solarSystemId, StandingsIndex? standings,
+        SovColors? colors = null)
+    {
+        if (standings is null || !sovereignty.ClaimsBySystemId.TryGetValue(solarSystemId, out var claim) || claim.AllianceId is not > 0)
+        {
+            return null;
+        }
+
+        var allianceId = claim.AllianceId.Value;
+        return standings.HolderFor(allianceId, _standings?.FindAlliance(allianceId),
+            colors?.ByAlliance.GetValueOrDefault(allianceId), colors?.Loose.GetValueOrDefault(allianceId));
+    }
+
+    /// <summary>Map-aware alliance colours: per alliance (alliance view) and for alliances in no coalition (coalition view).</summary>
+    internal sealed record SovColors(IReadOnlyDictionary<long, string> ByAlliance, IReadOnlyDictionary<long, string> Loose);
+
+    private readonly object _sovColorsGate = new();
+    private (SovCampaignSnapshot Snapshot, StandingsIndex Index, SovColors Colors)? _sovColorsCache;
+
+    /// <summary>For the universe graph, whose links already are every stargate.</summary>
+    private SovColors? GetSovColors(SovCampaignSnapshot sovereignty, StandingsIndex? standings, IReadOnlyList<MapLink> universeLinks)
+    {
+        if (standings is null || sovereignty.ClaimsBySystemId.Count == 0) return null;
+        if (TryGetCachedSovColors(sovereignty, standings) is { } cached) return cached;
+        return CacheSovColors(sovereignty, standings, BuildSovColors(sovereignty, standings, universeLinks));
+    }
+
+    private SovColors? TryGetCachedSovColors(SovCampaignSnapshot sovereignty, StandingsIndex standings)
+    {
+        lock (_sovColorsGate)
+        {
+            return _sovColorsCache is { } cached && ReferenceEquals(cached.Snapshot, sovereignty) && ReferenceEquals(cached.Index, standings)
+                ? cached.Colors
+                : null;
+        }
+    }
+
+    private SovColors CacheSovColors(SovCampaignSnapshot sovereignty, StandingsIndex standings, SovColors colors)
+    {
+        lock (_sovColorsGate)
+        {
+            _sovColorsCache = (sovereignty, standings, colors);
+        }
+
+        return colors;
+    }
+
+    private async Task<SovColors?> GetSovColorsAsync(SovCampaignSnapshot sovereignty, StandingsIndex? standings)
+    {
+        if (standings is null || sovereignty.ClaimsBySystemId.Count == 0) return null;
+        if (TryGetCachedSovColors(sovereignty, standings) is { } cached) return cached;
+
+        IReadOnlyList<MapLink> links;
+        try
+        {
+            links = (await GetSystemJumpGraphAsync()).Links;
+        }
+        catch
+        {
+            links = []; // Without gates the colours are still distinct, just not neighbour-aware.
+        }
+
+        return CacheSovColors(sovereignty, standings, BuildSovColors(sovereignty, standings, links));
+    }
+
+    internal static SovColors BuildSovColors(SovCampaignSnapshot sovereignty, StandingsIndex standings, IReadOnlyList<MapLink> links)
+    {
+        var allianceBySystem = new Dictionary<long, long>();
+        foreach (var (systemId, claim) in sovereignty.ClaimsBySystemId)
+        {
+            if (claim.AllianceId is > 0) allianceBySystem[systemId] = claim.AllianceId.Value;
+        }
+
+        var edges = links.Select(l => (l.FromId, l.ToId)).ToList();
+        var pinned = new Dictionary<long, string>();
+        foreach (var allianceId in allianceBySystem.Values.Distinct())
+        {
+            if (standings.PinnedColor(allianceId) is { } color) pinned[allianceId] = color;
+        }
+
+        var byAlliance = TerritoryColorAssigner.Assign(allianceBySystem, edges, pinned);
+
+        // Coalition view: each coalition is one group with its fixed colour; loose alliances pick around them.
+        var coalitionGroup = new Dictionary<string, long>(StringComparer.Ordinal);
+        var fixedColors = new Dictionary<long, string>(pinned);
+        var groupBySystem = new Dictionary<long, long>();
+        foreach (var (systemId, allianceId) in allianceBySystem)
+        {
+            if (standings.CoalitionOf(allianceId) is { } coalition)
+            {
+                if (!coalitionGroup.TryGetValue(coalition.Id, out var group))
+                {
+                    group = -(coalitionGroup.Count + 1);
+                    coalitionGroup[coalition.Id] = group;
+                    fixedColors[group] = coalition.Color;
+                }
+
+                groupBySystem[systemId] = group;
+            }
+            else
+            {
+                groupBySystem[systemId] = allianceId;
+            }
+        }
+
+        var loose = TerritoryColorAssigner.Assign(groupBySystem, edges, fixedColors);
+        return new SovColors(byAlliance, loose.Where(x => x.Key > 0).ToDictionary(x => x.Key, x => x.Value));
     }
 
     private IReadOnlyList<int> PlanetTypeIdsFor(int solarSystemId) =>
@@ -156,6 +270,8 @@ public sealed class MapDataService : IMapDataService
     internal MapGraph ApplyDynamicOverlays(MapGraph baseGraph)
     {
         var sovereignty = _sovCampaignStateService.Current;
+        var standings = _standings?.Current;
+        var sovColors = GetSovColors(sovereignty, standings, baseGraph.Links);
         var storms = _stormStateService.Current.EffectsBySystemId;
         var wormholeConnections = _hubWormholeStateService.Current.ConnectionsBySystemId;
         var sovUpgrades = _sovUpgradeStateService.CurrentBySystemId;
@@ -203,6 +319,7 @@ public sealed class MapDataService : IMapDataService
                 SovCampaignScoreBias = sovereignty.ScoreBiasBySystemId.GetValueOrDefault(id),
                 SovCampaignDefenderAllianceId = sovereignty.DefenderAllianceIdBySystemId.TryGetValue(id, out var defender) ? defender : null,
                 SovCampaignStartTimeUtc = sovereignty.StartTimeBySystemId.TryGetValue(id, out var sovStart) ? sovStart : null,
+                SovHolder = SovHolderFor(sovereignty, id, standings, sovColors),
                 HasPharoluxCynoBeacon = beacons.Contains(id),
                 SystemJumps = activity.JumpsBySystemId.TryGetValue(id, out var jumps) ? jumps.ShipJumps : 0,
                 ShipKills = kills?.ShipKills ?? 0,
@@ -367,6 +484,8 @@ public sealed class MapDataService : IMapDataService
 
         var sdeBySystemId = await LoadSdeNodeMetadataBySystemIdAsync(systemIds, cancellationToken);
         var sovereignty = _sovCampaignStateService.Current;
+        var standings = _standings?.Current;
+        var sovColors = await GetSovColorsAsync(sovereignty, standings);
         var nodes = layoutGraph.Nodes.Select(n =>
         {
             if (n.Id <= 0 || !sdeBySystemId.TryGetValue((int)n.Id, out var m))
@@ -413,6 +532,7 @@ public sealed class MapDataService : IMapDataService
                 SovCampaignScoreBias = sovereignty.ScoreBiasBySystemId.GetValueOrDefault((int)n.Id),
                 SovCampaignDefenderAllianceId = sovereignty.DefenderAllianceIdBySystemId.TryGetValue((int)n.Id, out var layoutDefender) ? layoutDefender : null,
                 SovCampaignStartTimeUtc = sovereignty.StartTimeBySystemId.TryGetValue((int)n.Id, out var layoutSovStart) ? layoutSovStart : null,
+                SovHolder = SovHolderFor(sovereignty, (int)n.Id, standings, sovColors),
                 HasPharoluxCynoBeacon = _pharoluxCynoBeaconStateService.CurrentSystemIds.Contains((int)n.Id),
                 SystemJumps = _systemActivityStateService.Current.JumpsBySystemId.TryGetValue((int)n.Id, out var layoutJumps) ? layoutJumps.ShipJumps : 0,
                 ShipKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue((int)n.Id, out var layoutKills) ? layoutKills.ShipKills : 0,
@@ -521,6 +641,7 @@ public sealed class MapDataService : IMapDataService
                 SovCampaignScoreBias = n.SovCampaignScoreBias,
                 SovCampaignDefenderAllianceId = n.SovCampaignDefenderAllianceId,
                 SovCampaignStartTimeUtc = n.SovCampaignStartTimeUtc,
+                SovHolder = n.SovHolder,
                 HasPharoluxCynoBeacon = n.HasPharoluxCynoBeacon,
                 SystemJumps = n.SystemJumps,
                 ShipKills = n.ShipKills,
@@ -804,6 +925,8 @@ public sealed class MapDataService : IMapDataService
             ? await LoadConnectedSystemIdsAsync(cancellationToken)
             : null;
         var sovereignty = _sovCampaignStateService.Current;
+        var standings = _standings?.Current;
+        var sovColors = await GetSovColorsAsync(sovereignty, standings);
 
         while (await reader.ReadAsync(cancellationToken))
         {
@@ -857,6 +980,7 @@ public sealed class MapDataService : IMapDataService
                 SovCampaignScoreBias = sovereignty.ScoreBiasBySystemId.GetValueOrDefault(solarSystemId),
                 SovCampaignDefenderAllianceId = sovereignty.DefenderAllianceIdBySystemId.TryGetValue(solarSystemId, out var sovDefender) ? sovDefender : null,
                 SovCampaignStartTimeUtc = sovereignty.StartTimeBySystemId.TryGetValue(solarSystemId, out var sovStart) ? sovStart : null,
+                SovHolder = SovHolderFor(sovereignty, solarSystemId, standings, sovColors),
                 HasPharoluxCynoBeacon = _pharoluxCynoBeaconStateService.CurrentSystemIds.Contains(solarSystemId),
                 SystemJumps = _systemActivityStateService.Current.JumpsBySystemId.TryGetValue(solarSystemId, out var jumps) ? jumps.ShipJumps : 0,
                 ShipKills = _systemActivityStateService.Current.KillsBySystemId.TryGetValue(solarSystemId, out var kills) ? kills.ShipKills : 0,
@@ -1003,6 +1127,7 @@ public sealed class MapDataService : IMapDataService
                 SovCampaignScoreBias = n.SovCampaignScoreBias,
                 SovCampaignDefenderAllianceId = n.SovCampaignDefenderAllianceId,
                 SovCampaignStartTimeUtc = n.SovCampaignStartTimeUtc,
+                SovHolder = n.SovHolder,
                 HasPharoluxCynoBeacon = n.HasPharoluxCynoBeacon,
                 SystemJumps = n.SystemJumps,
                 ShipKills = n.ShipKills,

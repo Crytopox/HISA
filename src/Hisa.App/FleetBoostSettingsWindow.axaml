@@ -1,13 +1,35 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="Hisa.App.FleetBoostSettingsWindow" Title="Boost Tracker Settings" Width="430" Height="360"
-        MinWidth="380" MinHeight="320" Background="#0D131D">
-  <Border Margin="10" Padding="14" Background="#121A26" BorderBrush="#263244" BorderThickness="1" CornerRadius="6">
-    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
-      <TextBlock Text="Fleet boost channels" FontSize="15" FontWeight="SemiBold" Foreground="#D8E5F8"/>
-      <TextBlock Grid.Row="1" Text="One channel per line. Choose a channel in the tracker and click Start tracking. Uses the EVE logs folder in Preferences." TextWrapping="Wrap" FontSize="12" Foreground="#8A96A8"/>
-      <TextBox Grid.Row="2" x:Name="ChannelsText" AcceptsReturn="True" Watermark="Fleet Boosts&#10;Alliance Fleet" VerticalContentAlignment="Top"/>
-      <TextBlock Grid.Row="3" x:Name="Feedback" Foreground="#8A96A8" FontSize="11" TextWrapping="Wrap"/>
-      <Button Grid.Row="4" x:Name="SaveButton" Content="Save" HorizontalAlignment="Right" MinWidth="90" Click="OnSave"/>
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Hisa.App.FleetBoostSettingsWindow"
+        Classes="settings"
+        Title="Boost Tracker"
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
+        Width="460" Height="420"
+        MinWidth="400" MinHeight="340"
+        WindowStartupLocation="CenterScreen">
+  <Border Classes="shell">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="title" Text="Boost tracker settings" />
+        <TextBlock Classes="subtitle" Text="Fleet chat channels the boost tracker can follow. Uses the EVE logs folder set in Preferences." />
+      </StackPanel>
+
+      <Border Grid.Row="1" Classes="card">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
+          <TextBlock Classes="card-title" Text="Fleet boost channels" />
+          <TextBlock Grid.Row="1" Classes="hint" Text="One channel per line. Pick a channel in the tracker, then click Start tracking." />
+          <TextBox Grid.Row="2" x:Name="ChannelsText" Classes="multiline" Margin="0,4,0,0"
+                   PlaceholderText="Fleet Boosts&#10;Alliance Fleet" />
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="Feedback" Classes="status" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="SaveButton" Classes="primary footer" Content="Save" Click="OnSave" />
+          <Button Classes="footer" Content="Close" Click="OnClose" />
+        </StackPanel>
+      </Grid>
     </Grid>
   </Border>
 </Window>

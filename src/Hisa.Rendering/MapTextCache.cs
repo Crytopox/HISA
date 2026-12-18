@@ -10,6 +10,7 @@ namespace Hisa.Rendering;
 /// </summary>
 internal sealed class MapTextCache
 {
+    public FontFamily Family { get; set; } = MapTypography.Family;
     private const int Capacity = 4096;
     private readonly Dictionary<Key, FormattedText> _cache = new(Capacity);
 
@@ -31,7 +32,7 @@ internal sealed class MapTextCache
             _cache.Clear();
         }
 
-        cached = MapTypography.Create(text, size, brush, weight);
+        cached = MapTypography.Create(text, size, brush, weight, family: Family);
         _cache[key] = cached;
         return cached;
     }

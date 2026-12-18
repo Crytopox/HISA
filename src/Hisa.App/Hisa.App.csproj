@@ -30,19 +30,19 @@
   </Target>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.3.7" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.7" />
-    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.7" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.7" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.7" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.7" />
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.0" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.12" />
     <PackageReference Include="System.Windows.Extensions" Version="10.0.0" />
-    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -57,7 +57,7 @@
     <Product>HISA</Product>
     <Title>HISA</Title>
     <Version>1.13.0</Version>
-    <ApplicationIcon>Assets\HISA-Logo.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Brand\HISA-app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AvaloniaDisableTelemetry>true</AvaloniaDisableTelemetry>
     <!-- Desktop tool with small heaps: no background GC thread, lower idle working set. -->
@@ -66,7 +66,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <!-- Lets the GC compact the large object heap when it gets fragmented and return memory to Windows,
+         trading a little GC time for a smaller working set (0 = off, 9 = most aggressive). -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Sounds are played from the copied files (AlertSoundPlayer), so they are not embedded in HISA.dll. -->
+    <!-- The brand masters (4096px art, original icon set, web favicon) are source art only; the app uses HISA-app.ico, HISA-emblem-256.png and the splash. -->
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Sounds\**;Assets\Brand\HISA-logo-*-4096.png;Assets\Brand\HISA-icon-*.png;Assets\Brand\HISA-Logo.ico;Assets\Brand\favicon.ico" />
     <Content Include="Assets\Sounds\**\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

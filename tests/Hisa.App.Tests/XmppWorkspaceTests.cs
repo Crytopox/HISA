@@ -95,7 +95,7 @@ public sealed class XmppWorkspaceTests
                 Assert.All(values, value => Assert.Equal(FontWeight.Bold, Assert.Single(value.Inlines!.OfType<Run>()).FontWeight));
                 var commsLink = Assert.Single(values, value => value.BodyText == "Op 3");
                 var commsRun = Assert.Single(commsLink.Inlines!.OfType<Run>());
-                Assert.Equal(Color.Parse("#E0C06A"), ((ISolidColorBrush)commsRun.Foreground!).Color);
+                Assert.Equal(Color.Parse(ThemeResources.Current["Jabber.Highlight"]), ((ISolidColorBrush)commsRun.Foreground!).Color);
                 Assert.DoesNotContain(commsRun.TextDecorations ?? [], decoration => decoration.Location == TextDecorationLocation.Underline);
                 var doctrine = Assert.Single(values, value => value.BodyText == "Sample Interceptors");
                 Assert.All(hurfText.Inlines!.OfType<Run>(), run =>
@@ -113,7 +113,7 @@ public sealed class XmppWorkspaceTests
                 var details = fleetCard.GetVisualDescendants().OfType<TextBlock>().Where(text =>
                     text.Text is "Fleet Commander" or "Formup" or "Comms" or "Doctrine").ToArray();
                 Assert.Equal(4, details.Length);
-                Assert.All(details, label => Assert.Equal(Color.Parse("#E0C06A"), ((ISolidColorBrush)label.Foreground!).Color));
+                Assert.All(details, label => Assert.Equal(Color.Parse(ThemeResources.Current["Jabber.Highlight"]), ((ISolidColorBrush)label.Foreground!).Color));
                 foreach (var width in new[] { 290, 650 })
                 {
                     var size = new Size(width, 1500);
@@ -153,7 +153,7 @@ public sealed class XmppWorkspaceTests
         static void AssertLink(XmppLinkText text, string url)
         {
             var run = Assert.Single(text.Inlines!.OfType<Run>(), run => run.Text == url);
-            Assert.Equal(Color.Parse("#E0C06A"), ((ISolidColorBrush)run.Foreground!).Color);
+            Assert.Equal(Color.Parse(ThemeResources.Current["Jabber.Highlight"]), ((ISolidColorBrush)run.Foreground!).Color);
             Assert.Contains(run.TextDecorations!, decoration => decoration.Location == TextDecorationLocation.Underline);
         }
     }
@@ -563,19 +563,23 @@ public sealed class XmppWorkspaceTests
             try
             {
                 window.Show();
-                var transcript = window.FindControl<XmppLinkText>("TranscriptText")!;
+                var transcript = window.FindControl<XmppTranscript>("TranscriptText")!;
                 await Until(() => transcript.MessageBounds().Count == 3);
                 var firstRun = transcript.Document![0];
-                var firstInline = transcript.Inlines![0];
+                var firstBlock = transcript.Blocks[0];
+                var firstInline = firstBlock.Inlines![0];
 
                 await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 4",
                     stamp.AddMinutes(4), false, false, false, false, ["append-4"]), token);
                 await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
                 await Until(() => transcript.MessageBounds().Count == 4);
-                // Appended, not rebuilt: the existing runs and inlines are untouched.
+                // Appended, not rebuilt: the existing runs, message blocks and their inlines are untouched,
+                // and the new message got a block of its own.
                 Assert.Same(firstRun, transcript.Document![0]);
-                Assert.Same(firstInline, transcript.Inlines![0]);
-                Assert.EndsWith("Message 4", transcript.Inlines!.OfType<Run>().Last(run => run.Text!.Trim().Length > 0).Text!.Trim());
+                Assert.Same(firstBlock, transcript.Blocks[0]);
+                Assert.Same(firstInline, firstBlock.Inlines![0]);
+                Assert.Equal(4, transcript.Blocks.Count);
+                Assert.EndsWith("Message 4", transcript.Blocks[^1].Inlines!.OfType<Run>().Last(run => run.Text!.Trim().Length > 0).Text!.Trim());
 
                 window.WindowState = WindowState.Minimized;
                 await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 5",
@@ -642,7 +646,7 @@ public sealed class XmppWorkspaceTests
             {
                 window.Show();
                 var title = window.FindControl<TextBlock>("ConversationTitle")!;
-                var transcript = window.FindControl<XmppLinkText>("TranscriptText")!;
+                var transcript = window.FindControl<XmppTranscript>("TranscriptText")!;
                 var scroll = window.FindControl<ScrollViewer>("TranscriptScroll")!;
                 var tabStrip = window.FindControl<StackPanel>("TabStrip")!;
                 var compose = window.FindControl<TextBox>("Compose")!;
@@ -693,7 +697,7 @@ public sealed class XmppWorkspaceTests
                 var feedFocus = Stopwatch.StartNew();
                 window.Navigate(XmppAddresses.Directorbot(account), fleetPing: true);
                 await Until(() => title.Text == "Notifications");
-                Assert.False(window.FindControl<Grid>("ComposeArea")!.IsVisible);
+                Assert.False(window.FindControl<Border>("ComposeArea")!.IsVisible);
 
                 var feedAlert = new XmppMessage(room, room.Jid + "/Scout", "Room alert in the feed",
                     DateTimeOffset.UtcNow, false, false, false, true, ["feed-alert"]) { ShowInFleetFeed = true };
@@ -808,7 +812,7 @@ public sealed class XmppWorkspaceTests
             {
                 window.Show();
                 var title = window.FindControl<TextBlock>("ConversationTitle")!;
-                var transcript = window.FindControl<XmppLinkText>("TranscriptText")!;
+                var transcript = window.FindControl<XmppTranscript>("TranscriptText")!;
                 var scroll = window.FindControl<ScrollViewer>("TranscriptScroll")!;
                 var compose = window.FindControl<TextBox>("Compose")!;
                 await Until(() => title.Text == "fleet" && transcript.MessageBounds().Count == 65 &&
@@ -980,20 +984,20 @@ public sealed class XmppWorkspaceTests
                     Assert.True((bool)typeof(XmppWindow).GetMethod("MoveTab", access)!.Invoke(window, [roomTab, true])!);
                 }
 
-                var transcript = window.FindControl<XmppLinkText>(split ? "SplitTranscriptText" : "TranscriptText")!;
+                var transcript = window.FindControl<XmppTranscript>(split ? "SplitTranscriptText" : "TranscriptText")!;
                 await WaitUntilAsync(() => transcript.MessageBounds().Count == 2);
                 var bounds = transcript.MessageBounds();
                 var document = transcript.Document!;
-                var text = string.Concat(document.Select(run => run.Text));
-                Point Position(int index)
+                // Each message is its own block: find the block holding the marker and hit-test inside it.
+                Point Position(string marker, int offset)
                 {
-                    var hit = transcript.TextLayout.HitTestTextPosition(index).Center;
-                    return transcript.TranslatePoint(hit + new Vector(transcript.Padding.Left, transcript.Padding.Top),
-                        window)!.Value;
+                    var block = transcript.Blocks.First(item => item.Content.Contains(marker, StringComparison.Ordinal));
+                    var hit = block.TextLayout.HitTestTextPosition(block.Content.IndexOf(marker, StringComparison.Ordinal) + offset).Center;
+                    return block.TranslatePoint(hit + new Vector(block.Padding.Left, block.Padding.Top), window)!.Value;
                 }
 
-                var begin = Position(text.IndexOf("Start", StringComparison.Ordinal) + 1);
-                var end = Position(text.IndexOf("end of selection.", StringComparison.Ordinal) + 8);
+                var begin = Position("Start", 1);
+                var end = Position("end of selection.", 8);
                 window.MouseDown(begin, MouseButton.Left);
 
                 await history.InsertAsync(account, first with
@@ -1095,7 +1099,7 @@ public sealed class XmppWorkspaceTests
                 await Until(() => splitStrip.Children.Count == 1 && tabStrip.Children.Count == 2);
 
                 PressTab(tabStrip.Children[1]);
-                var splitTranscript = window.FindControl<XmppLinkText>("SplitTranscriptText")!;
+                var splitTranscript = window.FindControl<XmppTranscript>("SplitTranscriptText")!;
                 await Until(() => splitTranscript.Document?.Any(run => run.UnreadDivider) == true);
                 Assert.Single(splitTranscript.Document!, run => run.UnreadDivider);
                 Assert.False(splitTranscript.HideUnreadDivider);
@@ -1163,6 +1167,50 @@ public sealed class XmppWorkspaceTests
             var buttons = Assert.IsType<StackPanel>(Assert.IsType<Border>(header).Child);
             Assert.IsType<Button>(buttons.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
+    }
+
+    [Fact]
+    public void TranscriptSplitsIntoOneBlockPerMessage()
+    {
+        static XmppTranscriptRun Run(string text, long id, bool date = false) =>
+            new() { Text = text, MessageId = id, DateRule = date, DateLabel = date ? text.Trim() : null };
+
+        var blocks = XmppTranscript.SplitBlocks([
+            Run("Mon\n", 0, date: true), Run("[10:00] ", 1), Run("hello", 1), Run("\n", 1),
+            Run("[10:01] ", 2), Run("world\n", 2),
+            Run("Tue\n", 0, date: true), Run("again", 3), Run("\n", 3)
+        ]);
+
+        Assert.Equal(3, blocks.Count);
+        // A date rule opens the block of the message after it; each block's last line break is dropped.
+        Assert.Equal("Mon\n[10:00] hello", string.Concat(blocks[0].Select(run => run.Text)));
+        Assert.Equal("[10:01] world", string.Concat(blocks[1].Select(run => run.Text)));
+        Assert.Equal("Tue\nagain", string.Concat(blocks[2].Select(run => run.Text)));
+        Assert.True(blocks[2][0].DateRule);
+    }
+
+    [Fact]
+    public void TrimToRecent_KeepsTheRecentWindowUnreadRowsAndTheLastFew()
+    {
+        var conversation = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        var since = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
+        XmppMessage Row(long id, DateTimeOffset stamp, bool unread = false) =>
+            new(conversation, conversation.Jid, "hi", stamp, false, false, false, unread, []) { LocalId = id };
+        long[] Ids(IReadOnlyList<XmppMessage> rows) => rows.Select(row => row.LocalId).ToArray();
+
+        var old = Enumerable.Range(1, 40).Select(id => Row(id, since.AddDays(-3).AddMinutes(id))).ToList();
+        var recent = Enumerable.Range(41, 5).Select(id => Row(id, since.AddHours(id))).ToList();
+
+        // Only old rows: the last 30 stay.
+        Assert.Equal(Enumerable.Range(11, 30).Select(id => (long)id), Ids(XmppWindow.TrimToRecent(old, since)));
+        // An unread old row pulls the window back to it.
+        var withUnread = old.Select(row => row.LocalId == 5 ? row with { Unread = true } : row).Concat(recent).ToList();
+        Assert.Equal(5, Ids(XmppWindow.TrimToRecent(withUnread, since))[0]);
+        // Old rows before the last 30 are dropped once recent rows exist.
+        Assert.Equal(16, Ids(XmppWindow.TrimToRecent(old.Concat(recent).ToList(), since))[0]);
+        // A short page is returned as is.
+        var shortPage = old.Take(10).ToList();
+        Assert.Same(shortPage, XmppWindow.TrimToRecent(shortPage, since));
     }
 
     [Fact]

@@ -253,10 +253,10 @@ public sealed class MapStormRenderingTests
 
     private static void AssertSameFill(SKColor expected, SKColor actual)
     {
-        // Skia can round gradient and solid brush compositing differently.
-        Assert.InRange(Math.Abs(expected.Red - actual.Red), 0, 1);
-        Assert.InRange(Math.Abs(expected.Green - actual.Green), 0, 1);
-        Assert.InRange(Math.Abs(expected.Blue - actual.Blue), 0, 1);
+        // Skia can round gradient and solid brush compositing differently (by up to 2 since SkiaSharp 3).
+        Assert.InRange(Math.Abs(expected.Red - actual.Red), 0, 2);
+        Assert.InRange(Math.Abs(expected.Green - actual.Green), 0, 2);
+        Assert.InRange(Math.Abs(expected.Blue - actual.Blue), 0, 2);
     }
 
     private static StormEffect Effect(long center, StormType type, StormStrength strength) =>

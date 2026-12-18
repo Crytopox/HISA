@@ -1,13 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="clr-namespace:Hisa.App" xmlns:rendering="clr-namespace:Hisa.Rendering.Controls;assembly=Hisa.Rendering"
  x:Class="Hisa.App.ProbeFormationDesignerWindow" x:DataType="vm:ProbeFormationDesignerViewModel"
- Title="HISA · Probe Formation Designer" Width="1550" Height="880" MinWidth="1050" MinHeight="720" Background="#0D131D">
+ Title="HISA · Probe Formation Designer" Width="1550" Height="880" MinWidth="1050" MinHeight="720" Background="{DynamicResource Surface.Application}">
  <Window.Styles>
   <Style Selector="Button"><Setter Property="Padding" Value="9,6" /><Setter Property="MinHeight" Value="30" /></Style>
-  <Style Selector="TextBlock.section"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#D8E5F8" /></Style>
-  <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="#8A96A8" /><Setter Property="FontSize" Value="11" /></Style>
-  <Style Selector="TextBox.numeric"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="4" /><Setter Property="MinHeight" Value="28" /><Setter Property="MinWidth" Value="0" /></Style>
-  <Style Selector="TextBox.numeric.error"><Setter Property="BorderBrush" Value="#F08080" /></Style>
+  <Style Selector="TextBlock.section"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Text.Primary}" /></Style>
+  <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Text.Muted}" /><Setter Property="FontSize" Value="11" /></Style>
+  <Style Selector="TextBox.numeric"><Setter Property="FontSize" Value="{DynamicResource Typography.Size}" /><Setter Property="Padding" Value="4" /><Setter Property="MinHeight" Value="28" /><Setter Property="MinWidth" Value="0" /></Style>
+  <Style Selector="TextBox.numeric.error"><Setter Property="BorderBrush" Value="{DynamicResource Status.Error}" /></Style>
   <Style Selector="TabItem"><Setter Property="FontSize" Value="13" /><Setter Property="Padding" Value="10,6" /></Style>
  </Window.Styles>
  <Window.Resources>
@@ -15,7 +15,7 @@
    <StackPanel Spacing="2">
     <TextBox Classes="numeric" Classes.error="{Binding HasError}" Text="{Binding Text, Mode=TwoWay}" Tag="{Binding}"
      KeyDown="OnCellKey" LostFocus="OnCellLostFocus" ToolTip.Tip="{Binding Error}" />
-    <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#F08080" FontSize="10" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{DynamicResource Status.Error}" FontSize="10" TextWrapping="Wrap" />
    </StackPanel>
   </DataTemplate>
  </Window.Resources>
@@ -23,7 +23,7 @@
   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
    <StackPanel>
     <TextBlock Text="PROBE FORMATION DESIGNER" Classes="muted" Margin="0,0,0,4" />
-    <TextBox x:Name="NameEditor" Text="{Binding FormationName, Mode=TwoWay}" Watermark="Formation name" FontSize="18"
+    <TextBox x:Name="NameEditor" Text="{Binding FormationName, Mode=TwoWay}" PlaceholderText="Formation name" FontSize="18"
      Width="320" HorizontalAlignment="Left" KeyDown="OnNameKey" LostFocus="OnNameLostFocus" />
    </StackPanel>
    <WrapPanel Grid.Column="1" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}">
@@ -35,10 +35,10 @@
   </Grid>
   <Grid Grid.Row="1" IsEnabled="{Binding IsIdle}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="190" MinWidth="155" MaxWidth="320" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" MinWidth="300" /><ColumnDefinition Width="8" /><ColumnDefinition Width="430" MinWidth="330" /></Grid.ColumnDefinitions>
-   <Border Background="#141D2B" CornerRadius="6" Padding="10" MinWidth="155">
+   <Border Background="{DynamicResource Surface.Primary}" CornerRadius="6" Padding="10" MinWidth="155">
     <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
      <TextBlock Text="Formations" Classes="section" />
-     <TextBox Grid.Row="1" Text="{Binding Search}" Watermark="Search…" />
+     <TextBox Grid.Row="1" Text="{Binding Search}" PlaceholderText="Search…" />
      <ListBox x:Name="FormationList" Grid.Row="2" ItemsSource="{Binding FilteredLibrary}" SelectedItem="{Binding LibrarySelection, Mode=OneWay}" SelectionChanged="OnFormationSelectionChanged">
       <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="Background" Value="Transparent" /></Style></ListBox.Styles>
       <ListBox.ItemTemplate><DataTemplate x:DataType="vm:ProbeFormationLibraryRow"><TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="2,5" /></DataTemplate></ListBox.ItemTemplate>
@@ -50,7 +50,7 @@
       <Button Content="Import / Export ▾" HorizontalAlignment="Stretch"><Button.Flyout><MenuFlyout>
        <MenuItem Header="Import formations…" Click="OnImport" /><MenuItem Header="Export current formation…" Click="OnExport" /><MenuItem Header="Export entire library…" Click="OnExportAll" />
       </MenuFlyout></Button.Flyout></Button>
-      <TextBlock Text="Unsaved changes" IsVisible="{Binding IsDirty}" Foreground="#E8C56A" FontSize="11" />
+      <TextBlock Text="Unsaved changes" IsVisible="{Binding IsDirty}" Foreground="{DynamicResource Status.Warning}" FontSize="11" />
      </StackPanel>
     </Grid>
    </Border>
@@ -63,12 +63,12 @@
      <Button Content="Fit ranges" Click="OnFitRange" IsEnabled="{Binding HasSelection}" />
      <CheckBox Content="Show estimated EVE placement" IsChecked="{Binding ShowEstimatedPlacement, Mode=TwoWay}" IsEnabled="{Binding HasFormation}" />
     </WrapPanel>
-    <rendering:ProbeFormationControl x:Name="Viewport" Grid.Row="1" Formation="{Binding Current}" SelectedProbe="{Binding SelectedProbe, Mode=OneWay}" SelectedIndices="{Binding SelectedIndices}" ShowEstimatedPlacement="{Binding ShowEstimatedPlacement}" />
+    <rendering:ProbeFormationControl Appearance="{DynamicResource Map.Appearance}" x:Name="Viewport" Grid.Row="1" Formation="{Binding Current}" SelectedProbe="{Binding SelectedProbe, Mode=OneWay}" SelectedIndices="{Binding SelectedIndices}" ShowEstimatedPlacement="{Binding ShowEstimatedPlacement}" />
     <StackPanel Grid.Row="2" Spacing="4">
      <TextBlock Text="{Binding SelectionCenter}" Classes="muted" TextWrapping="Wrap" />
      <TextBlock Text="Ctrl-click: toggle · Shift-click: add · Drag empty space: box select" Classes="muted" TextWrapping="Wrap" />
     </StackPanel>
-    <Border Grid.Row="3" IsVisible="{Binding HasEstimatedPlacement}" Background="#141D2B" CornerRadius="6" Padding="8,5">
+    <Border Grid.Row="3" IsVisible="{Binding HasEstimatedPlacement}" Background="{DynamicResource Surface.Primary}" CornerRadius="6" Padding="8,5">
      <StackPanel Spacing="3">
       <TextBlock Text="{Binding Units, StringFormat='Estimated ship-relative positions ({0})'}" Foreground="MediumSpringGreen" />
       <TextBlock Text="{Binding EstimatedShift}" Classes="muted" TextWrapping="Wrap" />
@@ -93,10 +93,10 @@
     </Border>
    </Grid>
    <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
-   <Border Grid.Column="4" Background="#141D2B" CornerRadius="6" Padding="10" MinWidth="330">
+   <Border Grid.Column="4" Background="{DynamicResource Surface.Primary}" CornerRadius="6" Padding="10" MinWidth="330">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
      <StackPanel Spacing="10">
-      <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Probes" Classes="section" /><TextBlock Text="{Binding SelectionSummary}" Foreground="#77C8EF" Margin="0,4,0,0" /></StackPanel><ComboBox Grid.Column="1" ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding Units, Mode=TwoWay}" ToolTip.Tip="XYZ coordinate units" /></Grid>
+      <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Probes" Classes="section" /><TextBlock Text="{Binding SelectionSummary}" Foreground="{DynamicResource Status.Info}" Margin="0,4,0,0" /></StackPanel><ComboBox Grid.Column="1" ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding Units, Mode=TwoWay}" ToolTip.Tip="XYZ coordinate units" /></Grid>
       <CheckBox Content="Snap to nearest integer" IsChecked="{Binding SnapToNearestInteger, Mode=TwoWay}" ToolTip.Tip="Mouse movement snaps the primary probe to whole values in the current XYZ units (km or AU). Group spacing is preserved." />
       <WrapPanel>
        <Button Content="Balance with counterweight…" Click="OnBalance" IsEnabled="{Binding HasFormation}" />
@@ -109,7 +109,7 @@
        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProbeTableRow">
         <Border Background="{Binding Background}" CornerRadius="4" Padding="5,2" Margin="0,1" ToolTip.Tip="Click row to select · Ctrl toggles · Shift selects a range">
          <Grid ColumnDefinitions="25,*,*,*,*" ColumnSpacing="4">
-          <TextBlock Text="{Binding Number}" VerticalAlignment="Center" Foreground="#B6D5EA" />
+          <TextBlock Text="{Binding Number}" VerticalAlignment="Center" Foreground="{DynamicResource Text.Primary}" />
           <ContentControl Grid.Column="1" Content="{Binding X}" ContentTemplate="{StaticResource NumericCell}" />
           <ContentControl Grid.Column="2" Content="{Binding Y}" ContentTemplate="{StaticResource NumericCell}" />
           <ContentControl Grid.Column="3" Content="{Binding Z}" ContentTemplate="{StaticResource NumericCell}" />
@@ -124,7 +124,7 @@
       <TextBlock Text="Transform selected probes" Classes="section" />
       <TabControl IsEnabled="{Binding HasSelection}" FontSize="12">
        <TabItem Header="Move"><StackPanel Spacing="8" Margin="0,8,0,0">
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5"><TextBox x:Name="DeltaX" Text="0" Watermark="ΔX" ToolTip.Tip="X offset in current coordinate units" /><TextBox Grid.Column="1" x:Name="DeltaY" Text="0" Watermark="ΔY" ToolTip.Tip="Y offset in current coordinate units" /><TextBox Grid.Column="2" x:Name="DeltaZ" Text="0" Watermark="ΔZ" ToolTip.Tip="Z offset in current coordinate units" /></Grid>
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5"><TextBox x:Name="DeltaX" Text="0" PlaceholderText="ΔX" ToolTip.Tip="X offset in current coordinate units" /><TextBox Grid.Column="1" x:Name="DeltaY" Text="0" PlaceholderText="ΔY" ToolTip.Tip="Y offset in current coordinate units" /><TextBox Grid.Column="2" x:Name="DeltaZ" Text="0" PlaceholderText="ΔZ" ToolTip.Tip="Z offset in current coordinate units" /></Grid>
         <Button Content="Move selected by XYZ offset" Click="OnTranslate" HorizontalAlignment="Stretch" />
         <Button Content="Center selected on origin" Click="OnCenter" HorizontalAlignment="Stretch" />
        </StackPanel></TabItem>
@@ -138,7 +138,7 @@
        </StackPanel></TabItem>
        <TabItem Header="Radius"><StackPanel Spacing="8" Margin="0,8,0,0">
         <TextBlock Text="{Binding SelectionRadius}" Classes="muted" />
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6"><TextBox x:Name="BulkRadius" Watermark="Radius in AU" /><Button Grid.Column="1" Content="Set radius AU" Click="OnBulkRadius" /></Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6"><TextBox x:Name="BulkRadius" PlaceholderText="Radius in AU" /><Button Grid.Column="1" Content="Set radius AU" Click="OnBulkRadius" /></Grid>
         <ComboBox x:Name="RadiusChoices" ItemsSource="{Binding StandardRadii}" PlaceholderText="Use standard radius…" SelectionChanged="OnRadiusChoice" />
        </StackPanel></TabItem>
       </TabControl>
@@ -146,6 +146,6 @@
     </ScrollViewer>
    </Border>
   </Grid>
-  <ScrollViewer Grid.Row="2" MaxHeight="65"><TextBlock Text="{Binding Status}" Foreground="#AABCD5" TextWrapping="Wrap" /></ScrollViewer>
+  <ScrollViewer Grid.Row="2" MaxHeight="65"><TextBlock Text="{Binding Status}" Foreground="{DynamicResource Text.Secondary}" TextWrapping="Wrap" /></ScrollViewer>
  </Grid>
 </Window>

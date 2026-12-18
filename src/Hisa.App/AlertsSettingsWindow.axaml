@@ -2,160 +2,189 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="1080" d:DesignHeight="690"
+        mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="700"
         x:Class="Hisa.App.AlertsSettingsWindow"
+        Classes="settings"
         Title="Alert Rules"
-        MinWidth="960" MinHeight="620" Width="1080" Height="690"
-        Background="#0D131D">
-  <Grid Margin="12" ColumnDefinitions="258,*" ColumnSpacing="12">
-    <Border Grid.Column="0" Background="#121A26" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="10" Padding="10">
-      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-        <StackPanel Spacing="2">
-          <TextBlock Text="Alert Rules" Foreground="#EAF2FF" FontSize="17" FontWeight="SemiBold"/>
-          <TextBlock Text="Rules run from top to bottom when equally specific. Move rules to set tie priority." Foreground="#9DB8D8" FontSize="11" TextWrapping="Wrap"/>
-        </StackPanel>
-        <ListBox Grid.Row="1" x:Name="RulesListBox" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SelectionChanged="OnRuleSelectionChanged"/>
-        <Grid Grid.Row="2" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-          <Button Grid.Column="0" Content="Add rule" Click="OnAddRuleClicked"/>
-          <Button Grid.Column="1" Content="Delete" Click="OnDeleteRuleClicked"/>
-          <Button Grid.Row="1" Grid.Column="0" Content="Move up" Click="OnMoveRuleUpClicked"/>
-          <Button Grid.Row="1" Grid.Column="1" Content="Move down" Click="OnMoveRuleDownClicked"/>
-        </Grid>
-      </Grid>
-    </Border>
-
-    <Border Grid.Column="1" Background="#121A26" BorderBrush="#2A3C58" BorderThickness="1" CornerRadius="10" Padding="12">
-      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-          <StackPanel Spacing="4">
-            <TextBlock Text="Rule details" Foreground="#EAF2FF" FontSize="17" FontWeight="SemiBold"/>
-            <TextBlock Text="Choose what should alert, where it matters, and how HISA should notify you." Foreground="#9DB8D8" FontSize="11"/>
+        Icon="avares://HISA/Assets/Brand/HISA-app.ico"
+        Width="1040" Height="700"
+        MinWidth="880" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+  <Border Classes="shell">
+    <Grid RowDefinitions="*,Auto" RowSpacing="12">
+      <Grid ColumnDefinitions="250,*" ColumnSpacing="14">
+        <!-- Rule list -->
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="title" Text="Alert rules" />
+            <TextBlock Classes="subtitle" Text="Equally specific rules run top to bottom. Reorder to set tie priority." />
           </StackPanel>
-          <CheckBox Grid.Column="1" x:Name="RuleEnabledCheckBox" Content="Rule enabled" Foreground="#DDE7F8" VerticalAlignment="Center"/>
+          <ListBox Grid.Row="1" x:Name="RulesListBox" Classes="list" SelectionChanged="OnRuleSelectionChanged" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="6">
+            <Button Classes="primary" HorizontalAlignment="Stretch" Content="Add rule" Click="OnAddRuleClicked" />
+            <Button Grid.Column="1" Classes="danger" HorizontalAlignment="Stretch" Content="Delete" Click="OnDeleteRuleClicked" />
+            <Button Grid.Column="2" Width="30" Padding="0" Content="▲" FontSize="10" ToolTip.Tip="Move up" Click="OnMoveRuleUpClicked" />
+            <Button Grid.Column="3" Width="30" Padding="0" Content="▼" FontSize="10" ToolTip.Tip="Move down" Click="OnMoveRuleDownClicked" />
+          </Grid>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="10" Margin="0,0,4,0">
-            <TextBox x:Name="RuleNameTextBox" Watermark="Rule name" FontSize="15"/>
+        <!-- Rule editor -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Spacing="3">
+              <TextBlock Classes="title" Text="Rule details" />
+              <TextBlock Classes="subtitle" Text="What should alert, where it matters, and how HISA notifies you." />
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="RuleEnabledCheckBox" Content="Rule enabled" VerticalAlignment="Center" />
+          </Grid>
 
-            <Border Padding="10" CornerRadius="8" BorderBrush="#2A3C58" BorderThickness="1" Background="#101927">
-              <StackPanel Spacing="7">
-                <TextBlock Text="Trigger" Foreground="#EAF2FF" FontWeight="SemiBold"/>
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                  <StackPanel Grid.Column="0" Spacing="4">
-                    <TextBlock Text="Event" Foreground="#9DB8D8" FontSize="11"/>
-                    <ComboBox x:Name="EventTypeComboBox" SelectionChanged="OnEditorValueChanged"/>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
+            <Border Classes="sections">
+              <StackPanel>
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <StackPanel Spacing="3">
+                      <TextBlock Classes="label" Text="Rule name" />
+                      <TextBox x:Name="RuleNameTextBox" PlaceholderText="Rule name" FontSize="13" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Event" />
+                        <ComboBox x:Name="EventTypeComboBox" HorizontalAlignment="Stretch" SelectionChanged="OnEditorValueChanged" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock Classes="label" Text="Where this alert applies" />
+                        <ComboBox x:Name="ScopeModeComboBox" HorizontalAlignment="Stretch" SelectionChanged="OnEditorValueChanged" />
+                      </StackPanel>
+                    </Grid>
+                    <Border Classes="card-inset">
+                      <TextBlock x:Name="ScopeHelpTextBlock" Classes="hint" Foreground="{DynamicResource Text.Secondary}" />
+                    </Border>
                   </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock Text="Where this alert applies" Foreground="#9DB8D8" FontSize="11"/>
-                    <ComboBox x:Name="ScopeModeComboBox" SelectionChanged="OnEditorValueChanged"/>
+                </Border>
+
+                <Border x:Name="IntelTextMatchPanel" Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="Intel text match" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <TextBox x:Name="TextPatternTextBox" PlaceholderText="Word, phrase or regular expression" />
+                      <CheckBox Grid.Column="1" x:Name="UseRegexCheckBox" Content="Use regex" />
+                    </Grid>
+                    <TextBlock Classes="hint" Text="Text matches take priority over general intel rules." />
                   </StackPanel>
-                </Grid>
-                <Border Background="#0D1624" CornerRadius="5" Padding="6">
-                  <TextBlock x:Name="ScopeHelpTextBlock" Foreground="#B6CAE5" FontSize="11" TextWrapping="Wrap"/>
+                </Border>
+
+                <Border x:Name="ThreatWatchlistPanel" Classes="card">
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="card-title" Text="Watchlist pilot or corporation seen" />
+                    <TextBlock Classes="hint" Text="Pilots and corporations on the ★ watchlist. Fires once per pilot per intel report or killmail. Manage the watchlist in the Threat Tracker." />
+                  </StackPanel>
+                </Border>
+
+                <Border x:Name="ThreatScorePanel" Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="High-threat pilot seen" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Classes="label" Text="Minimum score" VerticalAlignment="Center" />
+                      <TextBox x:Name="ThreatMinimumScoreTextBox" Width="80" PlaceholderText="1-100" />
+                    </StackPanel>
+                    <TextBlock Classes="hint" Text="Fires when a pilot at or above the score is reported in intel or seen on a killmail. One alert per report, however many pilots it names." />
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="Location filter" />
+                    <Grid x:Name="DistanceSettingsPanel" ColumnDefinitions="*,120" ColumnSpacing="12">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Distance from the selected character reference" />
+                        <ComboBox x:Name="DistanceModeComboBox" HorizontalAlignment="Stretch" SelectionChanged="OnEditorValueChanged" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" x:Name="MaxJumpsPanel" Spacing="3">
+                        <TextBlock Classes="label" Text="Max jumps" />
+                        <TextBox x:Name="MaxJumpsTextBox" PlaceholderText="3" />
+                      </StackPanel>
+                    </Grid>
+
+                    <StackPanel x:Name="CharacterSelectorPanel" Spacing="6">
+                      <TextBlock Classes="label" Text="Character references" />
+                      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                        <TextBox x:Name="CharacterSearchTextBox" PlaceholderText="Filter tracked characters…" TextChanged="OnCharacterSearchTextChanged" KeyDown="OnCharacterSearchKeyDown" />
+                        <TextBlock Grid.Column="2" Classes="caption" Text="SELECTED · DOUBLE-CLICK TO REMOVE" VerticalAlignment="Bottom" Margin="2,0,0,2" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                        <ListBox x:Name="CharacterCandidatesListBox" Classes="list" Height="120" DoubleTapped="OnCharacterCandidateDoubleTapped" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                          <Button Width="36" Padding="0" Content="→" ToolTip.Tip="Add" Click="OnAddCharacterClicked" />
+                          <Button Width="36" Padding="0" Content="←" ToolTip.Tip="Remove" Click="OnRemoveCharacterClicked" />
+                        </StackPanel>
+                        <ListBox Grid.Column="2" x:Name="SelectedCharactersListBox" Classes="list" Height="120" DoubleTapped="OnSelectedCharacterDoubleTapped" />
+                      </Grid>
+                    </StackPanel>
+
+                    <StackPanel x:Name="RegionSelectorPanel" Spacing="6">
+                      <TextBlock Classes="label" Text="Regions: the alert triggers if the event happens in any selected region" />
+                      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                        <TextBox x:Name="RegionSearchTextBox" PlaceholderText="Filter regions…" TextChanged="OnRegionSearchTextChanged" KeyDown="OnRegionSearchKeyDown" />
+                        <TextBlock Grid.Column="2" Classes="caption" Text="SELECTED · DOUBLE-CLICK TO REMOVE" VerticalAlignment="Bottom" Margin="2,0,0,2" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                        <ListBox x:Name="RegionCandidatesListBox" Classes="list" Height="140" DoubleTapped="OnRegionCandidateDoubleTapped" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                          <Button Width="36" Padding="0" Content="→" ToolTip.Tip="Add" Click="OnAddRegionClicked" />
+                          <Button Width="36" Padding="0" Content="←" ToolTip.Tip="Remove" Click="OnRemoveRegionClicked" />
+                        </StackPanel>
+                        <ListBox Grid.Column="2" x:Name="SelectedRegionsListBox" Classes="list" Height="140" DoubleTapped="OnSelectedRegionDoubleTapped" />
+                      </Grid>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="card-title" Text="Notification" />
+                    <WrapPanel>
+                      <CheckBox x:Name="ActionSoundCheckBox" Content="Play sound" Margin="0,0,18,0" IsCheckedChanged="OnActionSoundToggleChanged" />
+                      <CheckBox x:Name="IncludeAnsiblexCheckBox" Content="Use Ansiblex for jump range" Margin="0,0,18,0" />
+                      <CheckBox x:Name="ShowClearIntelReportsCheckBox" Content="Include clear / CLR reports" />
+                    </WrapPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Sound file" />
+                        <ComboBox x:Name="SoundFileComboBox" IsEditable="True" HorizontalAlignment="Stretch" />
+                      </StackPanel>
+                      <Button Grid.Column="1" VerticalAlignment="Bottom" Content="▶ Test sound" Click="OnTestSoundClicked" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140" ColumnSpacing="16">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Volume" />
+                        <Grid ColumnDefinitions="*,56,Auto" ColumnSpacing="8">
+                          <Slider x:Name="SoundVolumeSlider" Minimum="0" Maximum="100" Value="100" Margin="0,-6" VerticalAlignment="Center" />
+                          <TextBox Grid.Column="1" x:Name="SoundVolumeTextBox" Text="100" TextAlignment="Right" />
+                          <TextBlock Grid.Column="2" Classes="label" Text="%" VerticalAlignment="Center" />
+                        </Grid>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock Classes="label" Text="Cooldown (seconds)" />
+                        <TextBox x:Name="CooldownSecondsTextBox" PlaceholderText="0" />
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
                 </Border>
               </StackPanel>
             </Border>
-
-            <Border Padding="10" CornerRadius="8" BorderBrush="#2A3C58" BorderThickness="1" Background="#101927">
-              <StackPanel Spacing="7">
-                <TextBlock Text="Location filter" Foreground="#EAF2FF" FontWeight="SemiBold"/>
-                <Grid x:Name="DistanceSettingsPanel" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel Grid.Column="0" Spacing="4">
-                    <TextBlock Text="Distance from the selected character reference" Foreground="#9DB8D8" FontSize="11"/>
-                    <ComboBox x:Name="DistanceModeComboBox" SelectionChanged="OnEditorValueChanged"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" x:Name="MaxJumpsPanel" Spacing="4">
-                    <TextBlock Text="Max jumps" Foreground="#9DB8D8" FontSize="11"/>
-                    <TextBox x:Name="MaxJumpsTextBox" Width="100" Watermark="3"/>
-                  </StackPanel>
-                </Grid>
-
-                <StackPanel x:Name="CharacterSelectorPanel" Spacing="5">
-                  <TextBlock Text="Specific character references" Foreground="#9DB8D8" FontSize="11"/>
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                    <TextBox Grid.Column="0" x:Name="CharacterSearchTextBox" Watermark="Filter tracked characters…" TextChanged="OnCharacterSearchTextChanged" KeyDown="OnCharacterSearchKeyDown"/>
-                    <Button Grid.Column="1" Content="Add" MinWidth="70" Click="OnAddCharacterClicked"/>
-                    <Button Grid.Column="2" Content="Remove" MinWidth="76" Click="OnRemoveCharacterClicked"/>
-                  </Grid>
-                  <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                    <StackPanel Grid.Column="0" Spacing="4">
-                      <TextBlock Text="Matches" Foreground="#718BAF" FontSize="10"/>
-                      <ListBox x:Name="CharacterCandidatesListBox" Height="128" DoubleTapped="OnCharacterCandidateDoubleTapped"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                      <TextBlock Text="Selected (double-click to remove)" Foreground="#718BAF" FontSize="10"/>
-                      <ListBox x:Name="SelectedCharactersListBox" Height="128" DoubleTapped="OnSelectedCharacterDoubleTapped"/>
-                    </StackPanel>
-                  </Grid>
-                </StackPanel>
-
-                <StackPanel x:Name="RegionSelectorPanel" Spacing="5">
-                  <TextBlock Text="Regions" Foreground="#9DB8D8" FontSize="11"/>
-                  <TextBlock Text="Add one or more regions. An alert triggers if the event occurs in any selected region." Foreground="#718BAF" FontSize="10" TextWrapping="Wrap"/>
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                    <TextBox Grid.Column="0" x:Name="RegionSearchTextBox" Watermark="Filter regions…" TextChanged="OnRegionSearchTextChanged" KeyDown="OnRegionSearchKeyDown"/>
-                    <Button Grid.Column="1" Content="Add" MinWidth="70" Click="OnAddRegionClicked"/>
-                    <Button Grid.Column="2" Content="Remove" MinWidth="76" Click="OnRemoveRegionClicked"/>
-                  </Grid>
-                  <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                    <StackPanel Grid.Column="0" Spacing="4">
-                      <TextBlock Text="Matches" Foreground="#718BAF" FontSize="10"/>
-                      <ListBox x:Name="RegionCandidatesListBox" Height="150" DoubleTapped="OnRegionCandidateDoubleTapped"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                      <TextBlock Text="Selected (double-click to remove)" Foreground="#718BAF" FontSize="10"/>
-                      <ListBox x:Name="SelectedRegionsListBox" Height="150" DoubleTapped="OnSelectedRegionDoubleTapped"/>
-                    </StackPanel>
-                  </Grid>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <Border x:Name="IntelTextMatchPanel" Padding="10" CornerRadius="8" BorderBrush="#2A3C58" BorderThickness="1" Background="#101927">
-              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="5">
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Intel text match" Foreground="#EAF2FF" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TextPatternTextBox" Watermark="Word, phrase, or regular expression"/>
-                <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Text="Text matches take priority over general Intel rules." Foreground="#718BAF" FontSize="10" VerticalAlignment="Center"/>
-                <CheckBox Grid.Row="1" Grid.Column="2" x:Name="UseRegexCheckBox" Content="Use regex" Foreground="#DDE7F8"/>
-              </Grid>
-            </Border>
-
-            <Border Padding="10" CornerRadius="8" BorderBrush="#2A3C58" BorderThickness="1" Background="#101927">
-              <StackPanel Spacing="7">
-                <TextBlock Text="Notification" Foreground="#EAF2FF" FontWeight="SemiBold"/>
-                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="18">
-                  <CheckBox Grid.Column="0" x:Name="ActionSoundCheckBox" Content="Play sound" Foreground="#DDE7F8" Checked="OnActionSoundToggleChanged" Unchecked="OnActionSoundToggleChanged"/>
-                  <CheckBox Grid.Column="1" x:Name="IncludeAnsiblexCheckBox" Content="Use Ansiblex for jump range" Foreground="#DDE7F8"/>
-                  <CheckBox Grid.Column="2" x:Name="ShowClearIntelReportsCheckBox" Content="Include clear / CLR reports" Foreground="#DDE7F8"/>
-                </Grid>
-                <Grid ColumnDefinitions="*,90,Auto" ColumnSpacing="10">
-                  <StackPanel Grid.Column="0" Spacing="4">
-                    <TextBlock Text="Sound file" Foreground="#9DB8D8" FontSize="11"/>
-                    <ComboBox x:Name="SoundFileComboBox" IsEditable="True"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock Text="Volume %" Foreground="#9DB8D8" FontSize="11"/>
-                    <TextBox x:Name="SoundVolumeTextBox" Text="100"/>
-                  </StackPanel>
-                  <Button Grid.Column="2" VerticalAlignment="Bottom" Content="Test sound" MinWidth="84" Click="OnTestSoundClicked"/>
-                </Grid>
-                <Slider x:Name="SoundVolumeSlider" Minimum="0" Maximum="100" Value="100"/>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
-                  <TextBlock Grid.Column="0" Text="Sound cooldown (seconds)" Foreground="#9DB8D8" FontSize="11" VerticalAlignment="Center"/>
-                  <TextBox Grid.Column="1" x:Name="CooldownSecondsTextBox" Width="100" HorizontalAlignment="Left" Watermark="0"/>
-                </Grid>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
-
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-          <Button Grid.Column="0" Content="Apply rule" MinWidth="100" Click="OnApplyRuleClicked"/>
-          <Button Grid.Column="1" Content="Save all rules" MinWidth="112" Click="OnSaveAllClicked"/>
-          <Button Grid.Column="3" Content="Close" MinWidth="88" Click="OnCloseClicked"/>
+          </ScrollViewer>
         </Grid>
       </Grid>
-    </Border>
-  </Grid>
+
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Classes="status" Text="Apply rule updates the selected rule. Save all rules stores every rule." />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="footer" Content="Apply rule" Click="OnApplyRuleClicked" />
+          <Button Classes="primary footer" Content="Save all rules" Click="OnSaveAllClicked" />
+          <Button Classes="footer" Content="Close" Click="OnCloseClicked" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
 </Window>

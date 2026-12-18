@@ -224,6 +224,7 @@ public sealed class RegionSelectorTests
         services.AddHisaServices(new ConfigurationBuilder().Build());
         services.AddHisaMapServices();
         services.AddSingleton<ISettingsService>(new SqliteSettingsService(connectionString));
+        services.AddSingleton<IHostileSightingStore>(new ThreatIntelStore(connectionString));
         services.AddSingleton<IMapLayoutDataService>(new SqliteMapLayoutDataService(connectionString));
         services.AddSingleton<ISdeDatabase>(new SdeSqliteDatabase(new SqliteConnectionStringBuilder
         {

@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Hisa.Core.Models;
+using Hisa.Core.Theming;
 using Hisa.Rendering.Controls;
 using SkiaSharp;
 
@@ -13,6 +14,28 @@ namespace Hisa.Rendering.Tests;
 
 public sealed class UniverseTileRenderingTests
 {
+    [AvaloniaFact]
+    public void SwitchingAppearanceReplacesTilesWithoutChangingTheCameraOrGraph()
+    {
+        var map = CreateMap();
+        map.PanBy(12, -8);
+        var graph = map.Graph;
+        var center = map.WorldToScreen(new Point(.5, .5));
+        WarmBackground(map);
+        Thread.Sleep(180);
+        map.OnUniverseIdleBakeTick();
+        Assert.True(map.UniverseCachedTileCount + map.UniversePendingTileCount > 0);
+        var revision = map.UniverseSceneRevision;
+        map.Appearance = new MapControl.MapRenderTheme(ThemeCatalog.Resolve(ThemeCatalog.BuiltIn(ThemeCatalog.Light)));
+        Assert.Equal(0, map.UniverseCachedTileCount + map.UniversePendingTileCount);
+        Assert.True(map.UniverseSceneRevision > revision);
+        Render(map);
+        Assert.Same(graph, map.Graph);
+        Assert.Equal(center, map.WorldToScreen(new Point(.5, .5)));
+        Assert.Equal(Avalonia.Media.Color.Parse("#EDF2F6"), map.Appearance.C("Map.Canvas"));
+        map.ReleaseHiddenResources();
+    }
+
     [AvaloniaFact]
     public void PanReusesTileAndGraphChangeDiscardsIt()
     {
@@ -358,7 +381,8 @@ public sealed class UniverseTileRenderingTests
             Assert.Equal(anchor.X, map.WorldToScreen(worldAnchor).X, 8);
             Assert.Equal(anchor.Y, map.WorldToScreen(worldAnchor).Y, 8);
             Assert.True(map.UniverseWheelActive);
-            Assert.Equal(0, CountLabelPixels());
+            // Labels stay drawn while the wheel is active as long as the zoom stays inside their range.
+            Assert.True(CountLabelPixels() > 0);
             var marker = map.WorldToScreen(new Point(.55, .5));
             window.MouseDown(marker, MouseButton.Left);
             window.MouseUp(marker, MouseButton.Left);

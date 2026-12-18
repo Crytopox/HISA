@@ -110,4 +110,7 @@ public partial class AnsiblexNetworkWindow : Window
             });
         }
     }
+
+    private void OnCloseClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close();
+
 }

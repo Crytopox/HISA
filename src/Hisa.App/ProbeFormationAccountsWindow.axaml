@@ -2,26 +2,26 @@
  xmlns:vm="clr-namespace:Hisa.App" xmlns:models="clr-namespace:Hisa.Core.Models;assembly=Hisa.Core"
  xmlns:rendering="clr-namespace:Hisa.Rendering.Controls;assembly=Hisa.Rendering"
  x:Class="Hisa.App.ProbeFormationAccountsWindow" x:DataType="vm:ProbeFormationAccountsViewModel"
- Title="HISA · Send formations to EVE" Width="1200" Height="800" MinWidth="1000" MinHeight="620" Background="#0D131D">
+ Title="HISA · Send formations to EVE" Width="1200" Height="800" MinWidth="1000" MinHeight="620" Background="{DynamicResource Surface.Application}">
  <Window.Styles>
   <Style Selector="Button"><Setter Property="Padding" Value="10,6" /></Style>
-  <Style Selector="Border.card"><Setter Property="Background" Value="#141F2F" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Padding" Value="10" /><Setter Property="Margin" Value="0,0,0,6" /></Style>
-  <Style Selector="TextBlock.title"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="15" /><Setter Property="Foreground" Value="#D5E7FA" /></Style>
-  <Style Selector="TextBlock.muted"><Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="#8FABC4" /></Style>
-  <Style Selector="Border.target"><Setter Property="Background" Value="#101A28" /><Setter Property="CornerRadius" Value="4" /><Setter Property="BorderBrush" Value="#25384D" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="8,1" /><Setter Property="Margin" Value="0,2" /></Style>
-  <Style Selector="Border.target.chosen"><Setter Property="Background" Value="#19354D" /><Setter Property="BorderBrush" Value="#4484AE" /></Style>
+  <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Surface.Secondary}" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Padding" Value="10" /><Setter Property="Margin" Value="0,0,0,6" /></Style>
+  <Style Selector="TextBlock.title"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="15" /><Setter Property="Foreground" Value="{DynamicResource Text.Primary}" /></Style>
+  <Style Selector="TextBlock.muted"><Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" /></Style>
+  <Style Selector="Border.target"><Setter Property="Background" Value="{DynamicResource Surface.Secondary}" /><Setter Property="CornerRadius" Value="{DynamicResource ControlRadius}" /><Setter Property="BorderBrush" Value="{DynamicResource Surface.Selected}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="8,1" /><Setter Property="Margin" Value="0,2" /></Style>
+  <Style Selector="Border.target.chosen"><Setter Property="Background" Value="{DynamicResource Surface.Selected}" /><Setter Property="BorderBrush" Value="{DynamicResource Status.Info}" /></Style>
   <Style Selector="Button.quiet"><Setter Property="Padding" Value="9,5" /><Setter Property="Background" Value="Transparent" /></Style>
-  <Style Selector="TabItem"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="9,7" /></Style>
+  <Style Selector="TabItem"><Setter Property="FontSize" Value="{DynamicResource Typography.Size}" /><Setter Property="Padding" Value="9,7" /></Style>
  </Window.Styles>
  <Window.Resources>
   <DataTemplate x:Key="CharacterBadge" x:DataType="vm:TransferCharacterRow">
    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,12,4" AttachedToVisualTree="OnCharacterVisible" ToolTip.Tip="{Binding Detail}">
-    <Border Width="40" Height="40" CornerRadius="5" ClipToBounds="True" Background="#263B51"><Grid><Image Source="{Binding Portrait}" Stretch="UniformToFill" /><TextBlock Text="?" IsVisible="{Binding !HasPortrait}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid></Border>
+    <Border Width="40" Height="40" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource Surface.Elevated}"><Grid><Image Source="{Binding Portrait}" Stretch="UniformToFill" /><TextBlock Text="?" IsVisible="{Binding !HasPortrait}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid></Border>
     <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Name}" MaxWidth="180" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding CharacterId}" Classes="muted" /></StackPanel>
    </StackPanel>
   </DataTemplate>
   <DataTemplate x:Key="CharacterAvatar" x:DataType="vm:TransferCharacterRow">
-   <Border Width="32" Height="32" CornerRadius="5" ClipToBounds="True" Background="#263B51" Margin="0,0,5,0" AttachedToVisualTree="OnCharacterVisible" ToolTip.Tip="{Binding Name}"><Grid><Image Source="{Binding Portrait}" Stretch="UniformToFill" /><TextBlock Text="?" IsVisible="{Binding !HasPortrait}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid></Border>
+   <Border Width="32" Height="32" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource Surface.Elevated}" Margin="0,0,5,0" AttachedToVisualTree="OnCharacterVisible" ToolTip.Tip="{Binding Name}"><Grid><Image Source="{Binding Portrait}" Stretch="UniformToFill" /><TextBlock Text="?" IsVisible="{Binding !HasPortrait}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid></Border>
   </DataTemplate>
  </Window.Resources>
  <Grid Margin="16" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
@@ -43,7 +43,7 @@
          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
         </CheckBox>
         <TextBlock Grid.Column="1" Text="{Binding Description}" Classes="muted" VerticalAlignment="Center" />
-        <rendering:ProbeFormationThumbnail Grid.Column="2" Formation="{Binding Formation}" Width="52" Height="36" />
+        <rendering:ProbeFormationThumbnail Appearance="{DynamicResource Map.Appearance}" Grid.Column="2" Formation="{Binding Formation}" Width="52" Height="36" />
        </Grid>
       </Border>
      </DataTemplate></ItemsControl.ItemTemplate>
@@ -51,7 +51,7 @@
    </Grid>
    <Grid IsVisible="{Binding IsAccounts}" RowDefinitions="Auto,*" RowSpacing="8">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-     <TextBox Text="{Binding Search}" Watermark="Search characters, accounts or profiles…" />
+     <TextBox Text="{Binding Search}" PlaceholderText="Search characters, accounts or profiles…" />
      <Button Grid.Column="1" Content="Discovery ▾" Classes="quiet"><Button.Flyout><MenuFlyout><MenuItem Header="Refresh accounts" Click="OnRefresh" /><MenuItem Header="Settings locations…" Click="OnLocations" /></MenuFlyout></Button.Flyout></Button>
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
@@ -59,7 +59,7 @@
       <Expander x:Name="AccountFilters" Header="Filter by server or profile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" Margin="0,6"><ComboBox ItemsSource="{Binding ServerOptions}" SelectedItem="{Binding ServerFilter, Mode=TwoWay}" HorizontalAlignment="Stretch" /><ComboBox Grid.Column="1" ItemsSource="{Binding ProfileOptions}" SelectedItem="{Binding ProfileFilter, Mode=TwoWay}" HorizontalAlignment="Stretch" /><Button Grid.Column="2" Content="Reset" Click="OnResetFilters" IsEnabled="{Binding HasActiveFilters}" Classes="quiet" /></Grid>
       </Expander>
-      <Grid Grid.Row="1" ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="{Binding DestinationSummary}" Foreground="#76CBF3" /><TextBlock Text="{Binding VisibleAccountSummary}" Classes="muted" /></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="Select visible" Click="OnSelectVisible" Classes="quiet" /><Button Content="Clear" Click="OnClearTargets" Classes="quiet" /></StackPanel></Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="{Binding DestinationSummary}" Foreground="{DynamicResource Status.Info}" /><TextBlock Text="{Binding VisibleAccountSummary}" Classes="muted" /></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="Select visible" Click="OnSelectVisible" Classes="quiet" /><Button Content="Clear" Click="OnClearTargets" Classes="quiet" /></StackPanel></Grid>
       <ScrollViewer Grid.Row="2"><StackPanel>
        <Border Classes="card" IsVisible="{Binding HasNoVisibleGroups}"><StackPanel Spacing="8"><TextBlock Text="No matching accounts" Classes="title" /><TextBlock Text="Try another search or add your settings folder." TextWrapping="Wrap" Classes="muted" /><Button Content="Settings locations…" Click="OnLocations" HorizontalAlignment="Left" /></StackPanel></Border>
        <ItemsControl ItemsSource="{Binding VisibleGroups}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TransferAccountGroupRow">
@@ -89,11 +89,11 @@
          <TextBlock Text="Links identify the account for you. Formations are saved to the selected profile file." Classes="muted" TextWrapping="Wrap" />
         </StackPanel></ScrollViewer></TabItem>
         <TabItem Header="Formations"><ScrollViewer><StackPanel Spacing="10" Margin="0,12,0,0"><TextBlock Text="Saved in this account file" Classes="muted" /><TextBlock Text="No saved formations." IsVisible="{Binding !HasExistingFormations}" Classes="muted" />
-         <ItemsControl ItemsSource="{Binding ExistingFormations}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="models:EveStoredFormation"><Border BorderBrush="#25384D" BorderThickness="0,0,0,1" Padding="0,8"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="{Binding Formation.Name}" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Content="Copy" Tag="{Binding}" Click="OnCopyFormation" Classes="quiet" ToolTip.Tip="Copy this formation to the HISA library" /></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+         <ItemsControl ItemsSource="{Binding ExistingFormations}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="models:EveStoredFormation"><Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,0,0,1" Padding="0,8"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="{Binding Formation.Name}" TextWrapping="Wrap" VerticalAlignment="Center" /><Button Grid.Column="1" Content="Copy" Tag="{Binding}" Click="OnCopyFormation" Classes="quiet" ToolTip.Tip="Copy this formation to the HISA library" /></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
         </StackPanel></ScrollViewer></TabItem>
         <TabItem Header="File"><ScrollViewer><StackPanel Spacing="12" Margin="0,12,0,0">
          <TextBlock Text="Destination file" Classes="muted" /><SelectableTextBlock Text="{Binding TargetPath}" TextWrapping="Wrap" FontSize="12" /><TextBlock Text="{Binding TargetModified}" Classes="muted" />
-         <Separator /><TextBlock Text="Local alias" Classes="muted" /><TextBox Text="{Binding Alias}" Watermark="Optional name for this profile" /><Button Content="Save alias" Click="OnSaveAlias" HorizontalAlignment="Left" />
+         <Separator /><TextBlock Text="Local alias" Classes="muted" /><TextBox Text="{Binding Alias}" PlaceholderText="Optional name for this profile" /><Button Content="Save alias" Click="OnSaveAlias" HorizontalAlignment="Left" />
          <Separator /><Button Content="Backups and restore…" Click="OnBackups" HorizontalAlignment="Left" />
         </StackPanel></ScrollViewer></TabItem>
        </TabControl>
@@ -120,10 +120,10 @@
         </Expander.Header>
         <StackPanel Spacing="8" Margin="0,4,0,6">
          <SelectableTextBlock Text="{Binding Target.Path}" Classes="muted" TextWrapping="Wrap" />
-         <TextBlock Text="{Binding Message}" IsVisible="{Binding HasError}" Foreground="#F3B397" TextWrapping="Wrap" />
+         <TextBlock Text="{Binding Message}" IsVisible="{Binding HasError}" Foreground="{DynamicResource Status.Warning}" TextWrapping="Wrap" />
          <ItemsControl ItemsSource="{Binding Formations}" IsVisible="{Binding HasSnapshot}">
           <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:FormationReviewRow">
-           <Border BorderBrush="#30445B" BorderThickness="0,1,0,0" Padding="0,5">
+           <Border BorderBrush="{DynamicResource Border.Default}" BorderThickness="0,1,0,0" Padding="0,5">
             <Grid ColumnDefinitions="*,165,205" ColumnSpacing="10">
              <StackPanel VerticalAlignment="Center">
               <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
@@ -141,7 +141,7 @@
                 </Grid>
                </DataTemplate></ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBox Text="{Binding NewName}" Watermark="New formation name" IsVisible="{Binding NeedsName}" />
+              <TextBox Text="{Binding NewName}" PlaceholderText="New formation name" IsVisible="{Binding NeedsName}" />
               <TextBlock Text="{Binding Outcome}" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Outcome}" />
              </StackPanel>
             </Grid>
@@ -174,8 +174,8 @@
     <WrapPanel Grid.Row="1"><Button Content="Review failed targets again" Click="OnRetryFailed" IsEnabled="{Binding HasFailed}" /><Button Content="Back to accounts" Click="OnBackToAccounts" /></WrapPanel>
    </Grid>
   </Grid>
-  <ScrollViewer Grid.Row="2" MaxHeight="60" IsVisible="{Binding HasStatus}"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="#AABFD4" /></ScrollViewer>
-  <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="#30445B" Padding="0,8,0,0">
+  <ScrollViewer Grid.Row="2" MaxHeight="60" IsVisible="{Binding HasStatus}"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource Text.Secondary}" /></ScrollViewer>
+  <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Border.Default}" Padding="0,8,0,0">
    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
     <TextBlock Text="Writes include a verified backup." IsVisible="{Binding IsReview}" Classes="muted" VerticalAlignment="Center" />
     <Button Grid.Column="1" Content="Back" Click="OnBack" IsVisible="{Binding CanBack}" />

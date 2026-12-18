@@ -19,6 +19,11 @@ public sealed partial class MapControl
         AvaloniaProperty.Register<MapControl, bool>(nameof(ReportPopupsShowKillmails), true);
     public static readonly StyledProperty<bool> ReportPopupsShowInUniverseProperty =
         AvaloniaProperty.Register<MapControl, bool>(nameof(ReportPopupsShowInUniverse), true);
+    public static readonly StyledProperty<bool> ReportPopupsShowKillmailsInUniverseProperty =
+        AvaloniaProperty.Register<MapControl, bool>(nameof(ReportPopupsShowKillmailsInUniverse), true);
+    // ReportPopupsShowKillmails applies outside Universe mode; Universe mode has its own switch.
+    public bool ReportPopupsShowKillmailsInUniverse { get => GetValue(ReportPopupsShowKillmailsInUniverseProperty); set => SetValue(ReportPopupsShowKillmailsInUniverseProperty, value); }
+    private bool ReportPopupsShowKillmailsForView => ViewMode == MapViewMode.Universe ? ReportPopupsShowKillmailsInUniverse : ReportPopupsShowKillmails;
     public bool ReportPopupsShowKillmails { get => GetValue(ReportPopupsShowKillmailsProperty); set => SetValue(ReportPopupsShowKillmailsProperty, value); }
     public bool ReportPopupsShowInUniverse { get => GetValue(ReportPopupsShowInUniverseProperty); set => SetValue(ReportPopupsShowInUniverseProperty, value); }
     public IReadOnlyList<MapReportPopupRequest> ReportPopupRequests { get => GetValue(ReportPopupRequestsProperty); set => SetValue(ReportPopupRequestsProperty, value); }
@@ -101,10 +106,11 @@ public sealed partial class MapControl
     private void OnReportOverlayPropertyChanged(AvaloniaProperty property)
     {
         _overlayLayouts?.Clear();
-        if (property == ReportPopupRequestsProperty || property == ReportPopupsEnabledProperty || property == ReportPopupSecondsProperty || property == ReportPopupsShowKillmailsProperty)
+        if (property == ReportPopupRequestsProperty || property == ReportPopupsEnabledProperty || property == ReportPopupSecondsProperty ||
+            property == ReportPopupsShowKillmailsProperty || property == ReportPopupsShowKillmailsInUniverseProperty || property == ViewModeProperty)
         {
             if (property == ReportPopupRequestsProperty && ReportPopupRequests.Count == 0) ClearReportOverlayState();
-            _reportPopups.Receive(ReportPopupRequests, ReportPopupsEnabled, ReportPopupSeconds, ReportPopupsShowKillmails);
+            _reportPopups.Receive(ReportPopupRequests, ReportPopupsEnabled, ReportPopupSeconds, ReportPopupsShowKillmailsForView);
         }
         UpdateReportOverlayTimer();
     }
@@ -284,7 +290,7 @@ public sealed partial class MapControl
                             var track = new Rect(bounds.X, bounds.Bottom - 3, bounds.Width, 3).Intersect(clip);
                             var thumbWidth = Math.Max(16, bounds.Width * bounds.Width / text.Width);
                             var thumb = new Rect(track.X + (track.Width - thumbWidth) * state.Offset / maxOffset, track.Y, thumbWidth, 3);
-                            context.FillRectangle(ParsedColors.Brush("#39465A"), track, 1);
+                            context.FillRectangle(Appearance.B("Border.Strong"), track, 1);
                             context.FillRectangle(OverlayMutedBrush, thumb, 1);
                             _overlayScrollBars.Add(new(node.Id, id, track, thumb, maxOffset));
                         }
