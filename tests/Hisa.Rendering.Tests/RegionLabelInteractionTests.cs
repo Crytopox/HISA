@@ -90,8 +90,12 @@ public sealed class RegionLabelInteractionTests
             using var withAnimation = Render(map);
 
             var y = (int)first.Y;
-            var midpoint = (int)((first.X + second.X) / 2);
-            Assert.NotEqual(withoutAnimation.GetPixel(midpoint, y), withAnimation.GetPixel(midpoint, y));
+            // The animation is only the moving dots now (no extra glow line), so look for them anywhere on the
+            // link between the two labels rather than at the exact midpoint.
+            var animated = false;
+            for (var x = (int)first.X + 25; x <= (int)second.X - 25 && !animated; x++)
+                animated = withoutAnimation.GetPixel(x, y) != withAnimation.GetPixel(x, y);
+            Assert.True(animated, "Expected the link animation to draw on the link.");
             foreach (var center in new[] { first, second })
             {
                 for (var row = y - 4; row <= y + 4; row++)
