@@ -58,6 +58,7 @@
                     <StackPanel Spacing="6">
                       <TextBlock Classes="card-title" Text="Map window layout" />
                       <CheckBox IsChecked="{Binding StretchMapToWindow}" Content="Stretch map to window" />
+                      <CheckBox IsChecked="{Binding ShowDrawingControls}" Content="Show map drawing controls" />
                       <TextBlock Classes="hint check-hint" Text="Off keeps 1:1 node spacing and avoids shape distortion when resizing." />
                       <CheckBox IsChecked="{Binding AutoHideNavigation}" Content="Auto-hide top and bottom navigation" />
                       <TextBlock Classes="hint check-hint" Text="Collapsed navigation leaves small handles to toggle them on and off." />

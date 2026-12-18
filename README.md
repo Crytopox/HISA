@@ -38,6 +38,12 @@ Open **Settings → Themes** to switch between HISA Dark (the default), HISA Lig
 - Custom, combined, and editable map layouts
 - Built-in map editor for layout creation and adjustments
 
+### Map Drawing Tools
+- Click the pencil beside Follow to sketch routes, circle systems, or write notes directly on the map
+- Pick a preset or custom color and adjust the brush and eraser sizes separately
+- Drawings stay in place as you pan and zoom. HISA saves them on each map, even after a restart
+- Erase part of a line or clear all drawings on the current map
+
 ### Fast and Lightweight
 - Responsive large maps, overlays, and live data
 - Cached refreshes to avoid unnecessary requests

@@ -271,6 +271,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private string _regionSearchText = string.Empty;
     private string _statusText = "Loading map...";
     private bool _stretchMapToWindow;
+    private bool _showDrawingControls = true;
+    private const string BrushSizeKey = "Map.BrushSize";
+    private const string EraserSizeKey = "Map.EraserSize";
+    private int _brushSize = 4;
+    private int _eraserSize = 16;
+    private bool _drawingEraser;
+    private string? _drawingMapKey;
     private bool _autoHideNavigation;
     private bool _keepRunningInTray;
     private bool _closeMapExitsApp = true;
@@ -1110,6 +1117,46 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public string SearchWatermark => SelectedViewMode == MapViewMode.UniverseRegions
         ? "Search region"
         : "Search region, constellation, system...";
+
+    public string? DrawingMapKey
+    {
+        get => _drawingMapKey;
+        private set => SetProperty(ref _drawingMapKey, value);
+    }
+
+    public bool DrawingEraser
+    {
+        get => _drawingEraser;
+        set
+        {
+            if (SetProperty(ref _drawingEraser, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DrawingSize)));
+        }
+    }
+
+    public int DrawingSize
+    {
+        get => DrawingEraser ? _eraserSize : _brushSize;
+        set
+        {
+            var size = Math.Clamp(value, 1, 100);
+            ref int current = ref (DrawingEraser ? ref _eraserSize : ref _brushSize);
+            if (SetProperty(ref current, size) && !_isInitializing)
+                _ = _settingsService.SetAsync(DrawingEraser ? EraserSizeKey : BrushSizeKey, size);
+        }
+    }
+
+    public bool ShowDrawingControls
+    {
+        get => _showDrawingControls;
+        set
+        {
+            if (SetProperty(ref _showDrawingControls, value) && !_isInitializing)
+                _ = _settingsService.SetAsync("Map.ShowDrawingControls", value);
+        }
+    }
+
+    internal void ReportDrawingError(string message) => StatusText = message;
 
     public bool StretchMapToWindow
     {
@@ -3094,6 +3141,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         _savedRegionCoordinateMode = await _settingsService.GetAsync<MapCoordinateMode?>(CoordinateModeRegionKey) ?? legacyCoordinateMode;
         SelectedCoordinateMode = _savedUniverseCoordinateMode;
         StretchMapToWindow = await _settingsService.GetAsync<bool?>(StretchMapToWindowKey) ?? false;
+        ShowDrawingControls = await _settingsService.GetAsync<bool?>("Map.ShowDrawingControls") ?? true;
+        _brushSize = Math.Clamp(await _settingsService.GetAsync<int?>(BrushSizeKey) ?? 4, 1, 100);
+        _eraserSize = Math.Clamp(await _settingsService.GetAsync<int?>(EraserSizeKey) ?? 16, 1, 100);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DrawingSize)));
         AutoHideNavigation = await _settingsService.GetAsync<bool?>(AutoHideNavigationKey) ?? false;
         KeepRunningInTray = await _settingsService.GetAsync<bool?>(KeepRunningInTrayKey) ?? false;
         CloseMapExitsApp = await _settingsService.GetAsync<bool?>(CloseMapExitsAppKey) ?? true;
@@ -3421,6 +3472,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             var layoutChanged = graph.LayoutKey is null || !ReferenceEquals(graph.LayoutKey, CurrentGraph?.LayoutKey);
+            // Use the loaded layout, not a pending selection or the transient graph cache key.
+            DrawingMapKey = viewMode switch
+            {
+                MapViewMode.Region when region is null => null,
+                MapViewMode.Region when region.Kind != RegionOptionKind.Regular => $"Layout-{region.RegionId}",
+                MapViewMode.Region => $"Region-{region.RegionId}-{coordinateMode}",
+                _ => $"{viewMode}-{coordinateMode}"
+            };
             CurrentGraph = graph;
             RebuildAnsiblexLinksForView(graph);
             OnThreatMapViewChanged();

@@ -225,6 +225,7 @@ public partial class MainWindow : Window
     {
         DataContext = vm;
         _boundVm = vm;
+        InitializeDrawingTools(vm);
         _services = services;
         StartRenderStatsLog();
         StartServerStatus(services);
@@ -1386,6 +1387,7 @@ public partial class MainWindow : Window
 
     private void OnMainMapPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (MainMapControl.DrawingEnabled) return;
         if (DataContext is MainWindowViewModel vm &&
             (MapSearchBox.IsFocused || vm.HasSearchSuggestions))
         {
@@ -2458,6 +2460,11 @@ public partial class MainWindow : Window
         {
             return;
         }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.DrawingMapKey))
+            LoadMapDrawing(_boundVm.DrawingMapKey);
+        if (e.PropertyName == nameof(MainWindowViewModel.ShowDrawingControls) && !_boundVm.ShowDrawingControls)
+            DrawingToggle.IsChecked = false;
 
         if (e.PropertyName == nameof(MainWindowViewModel.SelectedViewMode))
         {

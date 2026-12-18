@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:Hisa.App"
+        xmlns:picker="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.ColorPicker"
         xmlns:converters="clr-namespace:Hisa.App.Converters"
         xmlns:rendering="clr-namespace:Hisa.Rendering.Controls;assembly=Hisa.Rendering"
         mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="760"
@@ -494,6 +495,8 @@
         <rendering:MapControl Grid.RowSpan="2" Appearance="{DynamicResource Map.Appearance}" x:Name="MainMapControl"
                               Focusable="True"
                               Graph="{Binding CurrentGraph}"
+                              DrawingSize="{Binding DrawingSize}"
+                              UseEraser="{Binding DrawingEraser}"
                               ViewMode="{Binding SelectedViewMode}"
                               PointerPressed="OnMainMapPointerPressed"
                               PointerMoved="OnMainMapPointerMoved"
@@ -668,23 +671,30 @@
                     Margin="10"
                     Spacing="6"
                     ZIndex="20">
-          <ComboBox Width="118"
-                    MinHeight="22"
-                    Padding="4,1"
-                    FontSize="10"
-                    Opacity="0.92"
-                    HorizontalAlignment="Right"
-                    IsVisible="{Binding HasFollowableCharacters}"
-                    ItemsSource="{Binding FollowCharacterOptions}"
-                    SelectedItem="{Binding FollowedCharacter, Mode=TwoWay}"
-                    DropDownOpened="OnFollowCharacterDropDownOpened"
-                    ToolTip.Tip="Center the map when this character changes systems">
-            <ComboBox.ItemTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+            <ToggleButton x:Name="DrawingToggle" Classes="view-mode" Width="28" Padding="0"
+                          IsVisible="{Binding ShowDrawingControls}" ToolTip.Tip="Draw on this map (Esc to exit)"
+                          AutomationProperties.Name="Map drawing tools">
+              <PathIcon Width="14" Height="14" Data="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25z M20.71 7.04a1 1 0 0 0 0-1.42l-2.34-2.33a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z" />
+            </ToggleButton>
+            <ComboBox Width="118"
+                      MinHeight="22"
+                      Padding="4,1"
+                      FontSize="10"
+                      Opacity="0.92"
+                      HorizontalAlignment="Right"
+                      IsVisible="{Binding HasFollowableCharacters}"
+                      ItemsSource="{Binding FollowCharacterOptions}"
+                      SelectedItem="{Binding FollowedCharacter, Mode=TwoWay}"
+                      DropDownOpened="OnFollowCharacterDropDownOpened"
+                      ToolTip.Tip="Center the map when this character changes systems">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
           <Button Width="28"
                   Height="28"
                   Padding="0"
@@ -895,6 +905,41 @@
           </Button>
         </StackPanel>
 
+        <Border x:Name="DrawingPanel" IsVisible="False" HorizontalAlignment="Right" Grid.RowSpan="2"
+                VerticalAlignment="Top" Margin="10,42,46,10" ZIndex="21"
+                Background="{DynamicResource Surface.Menu}" BorderBrush="{DynamicResource Border.Default}"
+                BorderThickness="1" CornerRadius="6" Padding="8">
+          <StackPanel Spacing="5">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <RadioButton x:Name="DrawBrush" Content="Brush" GroupName="DrawingTool" IsChecked="True" MinHeight="24" FontSize="12" />
+                <RadioButton Content="Eraser" GroupName="DrawingTool" IsChecked="{Binding DrawingEraser, Mode=TwoWay}" MinHeight="24" FontSize="12" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="ClearDrawingButton" Content="Clear" Padding="8,2" MinHeight="24" FontSize="12" ToolTip.Tip="Clear drawings on this map">
+                <Button.Flyout>
+                  <Flyout>
+                    <Button Content="Clear this map’s drawings" Click="OnClearDrawing" />
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <TextBlock VerticalAlignment="Center" Text="Size" FontSize="12" />
+              <Slider Grid.Column="1" Margin="0,-4" Minimum="1" Maximum="100" TickFrequency="1" SmallChange="1"
+                      IsSnapToTickEnabled="True" AutomationProperties.Name="Drawing tool size"
+                      Value="{Binding DrawingSize, Mode=TwoWay}" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" MinWidth="40" FontSize="12" TextAlignment="Right"
+                         Text="{Binding DrawingSize, StringFormat={}{0} px}" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" x:Name="DrawingColors" />
+              <picker:ColorPicker Grid.Column="1" x:Name="DrawingColor" Color="#EF4444"
+                                  MinWidth="44" MinHeight="24" Height="24" ToolTip.Tip="Custom color"
+                                  AutomationProperties.Name="Custom drawing color"
+                                  HorizontalAlignment="Stretch" IsAlphaEnabled="False" IsAlphaVisible="False" />
+            </Grid>
+          </StackPanel>
+        </Border>
         <Border Grid.Row="1" Classes="activity-panel"
                 IsVisible="{Binding IsSystemMarksOverlayOpen}">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">

@@ -1197,6 +1197,7 @@ public sealed partial class MapControl : Control
     public MapControl()
     {
         AffectsRender<MapControl>(GraphProperty, SelectedNodeIdProperty, ViewModeProperty, StretchToWindowProperty,
+            DrawingSizeProperty, UseEraserProperty,
             ReportPopupRequestsProperty, ReportPopupsEnabledProperty, ReportPopupSecondsProperty,
             ReportPopupsShowKillmailsProperty, ReportPopupsShowKillmailsInUniverseProperty, ReportPopupsShowInUniverseProperty);
         AffectsRender<MapControl>(
@@ -2094,6 +2095,7 @@ public sealed partial class MapControl : Control
         {
             DrawRegionsOverviewLabels(context, bounds);
         }
+        DrawAnnotations(context);
         DrawReportOverlays(context);
     }
 
@@ -2524,6 +2526,7 @@ public sealed partial class MapControl : Control
             }
 
             DrawAnimatedIntelIcons(context, bounds, visibleNodes);
+            DrawAnnotations(context);
             DrawReportOverlays(context);
         }
 
@@ -4386,6 +4389,7 @@ public sealed partial class MapControl : Control
 
         Focus();
         var point = e.GetPosition(this);
+        if (DrawingEnabled) _lastPointerPosition = point;
         var props = e.GetCurrentPoint(this).Properties;
         if (props.IsLeftButtonPressed && DismissReportPopupAt(point))
         {
@@ -4411,6 +4415,13 @@ public sealed partial class MapControl : Control
 
         if (!UseBuiltInSelection)
         {
+            return;
+        }
+
+        if (DrawingEnabled && props.IsLeftButtonPressed)
+        {
+            BeginStroke(e.Pointer, point);
+            e.Handled = true;
             return;
         }
 
@@ -4487,6 +4498,14 @@ public sealed partial class MapControl : Control
         base.OnPointerMoved(e);
         var point = e.GetPosition(this);
         _lastPointerPosition = point;
+        if (DrawingEnabled) InvalidateOverlays();
+
+        if (_drawingPointer == e.Pointer)
+        {
+            if (TryScreenToWorld(point, out var world)) ExtendStroke(world);
+            e.Handled = true;
+            return;
+        }
 
         UpdateReportOverlayHover(point);
         if (DragOverlayScroll(point))
@@ -4517,6 +4536,14 @@ public sealed partial class MapControl : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_drawingPointer == e.Pointer)
+        {
+            _lastPointerPosition = e.GetPosition(this);
+            if (TryScreenToWorld(_lastPointerPosition, out var world)) ExtendStroke(world);
+            FinishStroke();
+            e.Handled = true;
+            return;
+        }
         if (EndOverlayDrag(e.GetPosition(this)))
         {
             e.Pointer.Capture(null);

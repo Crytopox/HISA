@@ -160,6 +160,7 @@ public sealed partial class MapControl
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_drawingPointer == e.Pointer) FinishStroke();
         EndOverlayDrag(_lastPointerPosition);
     }
 
