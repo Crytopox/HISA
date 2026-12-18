@@ -19,7 +19,7 @@ public partial class XmppWindow
         var source = tab.RoomNotices.Count == 0
             ? tab.Messages
             : tab.Messages.Concat(notices).OrderBy(message => message.Timestamp).ThenBy(message => message.LocalId).ToArray();
-        return BuildRows(BuildFilteredEntries(source), feedView, previous: null, unreadDivider: false, index: 0);
+        return BuildRows(BuildFilteredEntries(source), feedView, previous: null, tab.UnreadMarkerId, index: 0);
     }
 
     /// <summary>
@@ -28,7 +28,7 @@ public partial class XmppWindow
     /// </summary>
     private List<XmppMessageRow> BuildRows(
         IEnumerable<(XmppMessage? Message, (string Key, string Label, XmppMessage Representative)? Collapse)> entries,
-        bool feedView, XmppMessage? previous, bool unreadDivider, int index)
+        bool feedView, XmppMessage? previous, long? unreadMarkerId, int index)
     {
         var prefs = _client.DisplayPreferences;
         var (fontFamily, fontSize) = ThemeResources.JabberTypography(prefs);
@@ -53,8 +53,9 @@ public partial class XmppWindow
             var notice = message.RoomNotice;
             var highlight = !notice && XmppAlertMatching.ShouldHighlight(highlightRules, message, nickname);
             var dated = previous is null || previous.Timestamp.LocalDateTime.Date != message.Timestamp.LocalDateTime.Date;
-            var firstUnread = message.Unread && !unreadDivider;
-            unreadDivider |= message.Unread;
+            // The red line sits on the row the tab's unread marker points at (see UpdateUnreadMarker), not on
+            // whatever is still flagged unread: rows are marked read a few seconds after they are seen.
+            var firstUnread = unreadMarkerId is { } markerId && message.LocalId == markerId;
             var sameSpeaker = previous is not null && message.Outgoing == previous.Outgoing &&
                 (message.Conversation.Kind == XmppConversationKind.Direct ||
                  string.Equals(message.Sender, previous.Sender, StringComparison.Ordinal));
@@ -111,6 +112,8 @@ public partial class XmppWindow
         var rows = BuildRows(tab, tab.Conversation is null);
         _renderedTab = tab;
         tab.RenderedNoticeVersion = tab.NoticeVersion;
+        tab.RenderedMarkerId = tab.UnreadMarkerId;
+        TranscriptText.HideUnreadDivider = tab.UnreadMarkerId is null;
         tab.Follow = follow;
         var scrollToId = _pendingScrollToLocalId;
         if (scrollToId is { } pendingId && rows.Any(row => row.Message.LocalId == pendingId))
@@ -142,6 +145,7 @@ public partial class XmppWindow
         if (tab.Conversation is null || _renderedTab != tab || tab != _active || TranscriptText.IsSelecting ||
             _pendingTranscriptRender is not null || _pendingScrollToLocalId is not null ||
             tab.RenderedNoticeVersion != tab.NoticeVersion || !TranscriptText.IsVisible ||
+            tab.UnreadMarkerId != tab.RenderedMarkerId ||
             !Equals(_renderedPreferences, _client.DisplayPreferences) ||
             !SameSettings(_renderedRules, _client.Rules) || !SameSettings(_renderedRooms, _client.Rooms) ||
             !SameSettings(_renderedFilters, _client.MessageFilters) ||
@@ -182,20 +186,13 @@ public partial class XmppWindow
         var merged = new XmppMessage[old.Count + tail.Length];
         for (var k = 0; k < old.Count; k++) merged[k] = old[k];
         tail.CopyTo(merged, old.Count);
-        var unreadSeen = false;
-        foreach (var message in old)
-        {
-            if (!message.Unread) continue;
-            unreadSeen = true;
-            break;
-        }
         var rows = BuildRows(tail.Select(message => ((XmppMessage?)message,
                 ((string Key, string Label, XmppMessage Representative)?)null)),
             feedView: false,
             previous: lastNotice is not null && lastNotice.Timestamp >= old[^1].Timestamp &&
                 (!lastNotice.RoomNotice || XmppDisplayPreferences.NormalizeShowRoomPresenceNotices(
                     _client.DisplayPreferences.ShowRoomPresenceNotices)) ? lastNotice : old[^1],
-            unreadDivider: unreadSeen, index: old.Count);
+            tab.UnreadMarkerId, index: old.Count);
         if (!follow) tab.NewMessages = true;
         tab.Messages = merged;
         tab.Follow = follow;
@@ -238,6 +235,7 @@ public partial class XmppWindow
                 if (generation != _scrollGeneration || _closed) return;
                 if (scrollToId is null && follow) TranscriptScroll.ScrollToEnd();
                 _restoringScroll = false;
+                UpdateUnreadAbove();
                 VisibleRowsChanged();
             }, DispatcherPriority.Loaded);
         }, DispatcherPriority.Loaded);
@@ -459,6 +457,7 @@ public partial class XmppWindow
         _active.Follow = NearBottom();
         if (_active.Follow) NewMessagesButton.IsVisible = _active.NewMessages = false;
         UpdateOlderButton();
+        UpdateUnreadAbove();
         VisibleRowsChanged();
     }
 

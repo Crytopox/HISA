@@ -32,7 +32,7 @@ public sealed class UniverseTileRenderingTests
         Render(map);
         Assert.Same(graph, map.Graph);
         Assert.Equal(center, map.WorldToScreen(new Point(.5, .5)));
-        Assert.Equal(Avalonia.Media.Color.Parse("#DFEAF0"), map.Appearance.C("Map.Canvas"));
+        Assert.Equal(Avalonia.Media.Color.Parse("#EDF2F6"), map.Appearance.C("Map.Canvas"));
         map.ReleaseHiddenResources();
     }
 

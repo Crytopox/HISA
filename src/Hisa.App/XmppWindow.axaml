@@ -623,6 +623,10 @@
                     </ItemsControl>
                   </Panel>
                 </ScrollViewer>
+                <Button x:Name="UnreadAboveButton" Grid.Row="1" Classes="compact" Content="↑ New messages"
+                        Click="JumpToUnreadMarker" HorizontalAlignment="Center" VerticalAlignment="Top"
+                        Foreground="{DynamicResource Status.Error}" BorderBrush="{DynamicResource Status.Error}"
+                        Margin="0,4,0,0" IsVisible="False" />
                 <Button x:Name="NewMessagesButton" Grid.Row="1" Classes="compact" Content="New messages ↓"
                         Click="JumpToLatest" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                         Margin="0,0,0,4" IsVisible="False" />

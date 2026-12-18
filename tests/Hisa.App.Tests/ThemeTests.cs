@@ -97,7 +97,7 @@ public sealed class ThemeTests
             Click("DuplicateButton");
             Dispatcher.UIThread.RunJobs();
             var customCanvas = editor.FindControl<StackPanel>("Rows")!.GetVisualDescendants().OfType<TextBox>()
-                .Single(t => t.Text == "#DFEAF0");
+                .Single(t => t.Text == "#EDF2F6");
             customCanvas.Text = "#ABCDEF";
             Dispatcher.UIThread.RunJobs();
             await Task.Delay(120, TestContext.Current.CancellationToken);
@@ -113,9 +113,9 @@ public sealed class ThemeTests
             draft.Overrides["Map.Canvas"] = "#ABCDEF";
             await repo.SaveAsync(custom with { Definition = draft });
             await service.InitializeAsync();
-            Assert.Equal("#DFEAF0", ThemeResources.Current["Map.Canvas"]);
+            Assert.Equal("#EDF2F6", ThemeResources.Current["Map.Canvas"]);
             Assert.Equal(ThemeVariant.Light, Application.Current.ActualThemeVariant);
-            Assert.Equal(Color.Parse("#112B3D"), ((ISolidColorBrush)editor.Foreground!).Color);
+            Assert.Equal(Color.Parse("#182230"), ((ISolidColorBrush)editor.Foreground!).Color);
             repo.Delete(custom.Id);
             await service.InitializeAsync();
             Assert.Equal(ThemeCatalog.Dark, service.ActiveId);
