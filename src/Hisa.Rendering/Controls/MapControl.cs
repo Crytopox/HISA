@@ -99,7 +99,6 @@ public sealed partial class MapControl : Control
     private IBrush EditorMissingConnectionBrush => Appearance.EditorMissingConnectionBrush;
     private Pen MissingConnectionRingPen => Appearance.MissingConnectionRingPen;
     private Pen JumpRangeInRangeRingPen => Appearance.JumpRangeInRangeRingPen;
-    private Pen JumpRangeOriginRingPen => Appearance.JumpRangeOriginRingPen;
     private Pen LyCoverageCoveredRingPen => Appearance.LyCoverageCoveredRingPen;
     private Pen LyCoverageUncoveredRingPen => Appearance.LyCoverageUncoveredRingPen;
     private Pen JumpRoutePathPen => Appearance.JumpRoutePathPen;
@@ -3193,10 +3192,6 @@ public sealed partial class MapControl : Control
                     context.DrawEllipse(null, JumpRangeInRangeRingPen, p, inRangeRadius, inRangeRadius);
                 }
             }
-            if (_jumpRangeOriginNodeIds.Contains(node.Id))
-            {
-                context.DrawEllipse(null, JumpRangeOriginRingPen, p, radius + 6.2, radius + 6.2);
-            }
             if (ShowAnsiblexNetwork &&
                 ShowAnsiblexCapitalRing &&
                 AnsiblexCapitalSystemId is long capitalId &&
@@ -3245,6 +3240,7 @@ public sealed partial class MapControl : Control
             }
         }
 
+        DrawJumpRangeOrigins(context, bounds);
         DrawUserSystemMarks(context, bounds);
 
         for (var visibleIndex = 0; visibleIndex < nodeCount; visibleIndex++)
@@ -7520,6 +7516,28 @@ public sealed partial class MapControl : Control
         }
 
         return result;
+    }
+
+    private void DrawJumpRangeOrigins(DrawingContext context, Rect bounds)
+    {
+        // Draw origins above neighboring coverage rings and below map labels.
+        foreach (var originId in _jumpRangeOriginNodeIds)
+        {
+            if (!_nodeIndexById.TryGetValue(originId, out var index)) continue;
+            var center = _screenPositions[index];
+            if (!IsPointVisible(center, bounds, 24)) continue;
+
+            var node = Graph!.Nodes[index];
+            var selected = SelectedNodeId == originId || _additionalSelectedSet.Contains(originId);
+            var hovered = _hoveredNodeId == originId;
+            var highlighted = _searchHighlightedNodeId == originId ||
+                              (_searchHighlightedConstellationId is not null && node.ConstellationId == _searchHighlightedConstellationId) ||
+                              (_searchHighlightedRegionId is not null && node.RegionId == _searchHighlightedRegionId);
+            var radius = GetMapNodeRadius(selected, hovered, highlighted);
+            var ringRadius = Math.Max(10, radius + (_lyCoveredSet.Contains(originId) || _lyUncoveredSet.Contains(originId) ? 13.5 : 7.5));
+            context.DrawEllipse(null, Appearance.JumpRangeOriginOutlinePen, center, ringRadius, ringRadius);
+            context.DrawEllipse(null, Appearance.JumpRangeOriginRingPen, center, ringRadius, ringRadius);
+        }
     }
 
     private void DrawJumpRangeSegments(DrawingContext context, Point center, double radius, IReadOnlyList<long> originIds)

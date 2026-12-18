@@ -16,6 +16,7 @@
     <converters:MapCoordinateModeDisplayConverter x:Key="MapCoordinateModeDisplayConverter" />
     <converters:MapNodeColorModeDisplayConverter x:Key="MapNodeColorModeDisplayConverter" />
     <converters:PercentToGridLengthConverter x:Key="PercentToGridLengthConverter" />
+    <converters:JumpRangeOriginBrushConverter x:Key="JumpRangeOriginBrushConverter" />
     <Color x:Key="ActivityColor.Threats">#D46276</Color>
     <Color x:Key="ActivityColor.SystemLabels">#8AA9BA</Color>
     <Color x:Key="ActivityColor.Wormholes">#5BBCAF</Color>
@@ -609,7 +610,7 @@
                 Margin="12"
                 Padding="8"
                 Background="{DynamicResource Alert.Panel}"
-                BorderBrush="{DynamicResource Text.Secondary}"
+                BorderBrush="{DynamicResource Border.Subtle}"
                 BorderThickness="1"
                 CornerRadius="6"
                 IsVisible="{Binding HasJumpRangeOverlay}">
@@ -618,25 +619,25 @@
             <ItemsControl ItemsSource="{Binding JumpRangeOriginsDisplayForView}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center">
-                      <Border.Background>
-                        <SolidColorBrush Color="{Binding ColorHex}" />
-                      </Border.Background>
-                    </Border>
-                    <TextBlock Foreground="{DynamicResource Text.Primary}"
-                               Text="{Binding SystemName}" />
-                    <TextBlock Foreground="{DynamicResource Text.Secondary}"
+                  <Grid ColumnDefinitions="*,Auto,16" ColumnSpacing="5" Margin="0,1">
+                    <TextBlock Text="{Binding SystemName}" FontWeight="SemiBold" VerticalAlignment="Center">
+                      <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource JumpRangeOriginBrushConverter}">
+                          <Binding Path="ColorHex" />
+                          <ReflectionBinding Path="Background.Color" RelativeSource="{RelativeSource AncestorType=Border}" />
+                        </MultiBinding>
+                      </TextBlock.Foreground>
+                    </TextBlock>
+                    <TextBlock Grid.Column="1" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center"
                                Text="{Binding RangeLy, StringFormat='({0:0.0} LY)'}" />
-                    <Button Content="×"
+                    <Button Grid.Column="2"
                             Width="16"
                             Height="16"
+                            MinWidth="16"
+                            MinHeight="16"
                             Padding="0"
-                            Margin="2,0,0,0"
-                            FontSize="11"
-                            FontWeight="SemiBold"
-                            Background="{DynamicResource Surface.Elevated}"
-                            BorderBrush="{DynamicResource Status.Info}"
+                            Background="Transparent"
+                            BorderBrush="{DynamicResource Border.Default}"
                             BorderThickness="1"
                             Foreground="{DynamicResource Text.Primary}"
                             CornerRadius="3"
@@ -644,23 +645,23 @@
                             HorizontalContentAlignment="Center"
                             VerticalContentAlignment="Center"
                             Click="OnRemoveJumpRangeOriginClicked"
-                            ToolTip.Tip="Remove this jump-range source" />
-                  </StackPanel>
+                            ToolTip.Tip="Remove this jump-range source"
+                            AutomationProperties.Name="Remove jump-range origin">
+                      <PathIcon Width="8" Height="8" Data="M 1,0 L 4,3 L 7,0 L 8,1 L 5,4 L 8,7 L 7,8 L 4,5 L 1,8 L 0,7 L 3,4 L 0,1 Z" />
+                    </Button>
+                  </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Border Margin="0,4,0,0">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <Canvas Width="14" Height="14">
-                  <Ellipse Width="12" Height="12"
-                           Stroke="{DynamicResource Text.Primary}"
-                           StrokeThickness="2"
-                           StrokeDashArray="3,2"
-                           Fill="Transparent"
-                           Canvas.Left="1"
-                           Canvas.Top="1" />
-                </Canvas>
-                <TextBlock Foreground="{DynamicResource Text.Primary}" Text="Dotted ring: range origin" />
+                <Grid Width="20" Height="20" VerticalAlignment="Center">
+                  <Ellipse Stroke="{DynamicResource Map.Canvas}" StrokeThickness="4.5" />
+                  <Ellipse Width="18" Height="18" Stroke="{DynamicResource Connections.Origin}"
+                           StrokeThickness="2.7" StrokeDashArray="2.4,1.5" />
+                </Grid>
+                <TextBlock Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center"
+                           Text="Dashed ring: range origin" />
               </StackPanel>
             </Border>
           </StackPanel>

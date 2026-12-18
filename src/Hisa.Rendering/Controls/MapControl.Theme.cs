@@ -87,6 +87,7 @@ public sealed partial class MapControl
         internal readonly IBrush EditorMissingConnectionBrush;
         internal readonly Pen MissingConnectionRingPen;
         internal readonly Pen JumpRangeInRangeRingPen;
+        internal readonly Pen JumpRangeOriginOutlinePen;
         internal readonly Pen JumpRangeOriginRingPen;
         internal readonly Pen LyCoverageCoveredRingPen;
         internal readonly Pen LyCoverageUncoveredRingPen;
@@ -171,10 +172,11 @@ public sealed partial class MapControl
                 B("Connections.Range"),
                 1.9,
                 dashStyle: new DashStyle([2.2, 2.6], 0));
+            JumpRangeOriginOutlinePen = new(B("Map.Canvas"), 4.5);
             JumpRangeOriginRingPen = new(
                 B("Connections.Origin"),
-                2.5,
-                dashStyle: new DashStyle([3.2, 2.0], 0));
+                2.7,
+                dashStyle: new DashStyle([2.4, 1.5], 0));
             LyCoverageCoveredRingPen = new(
                 B("Connections.Covered"),
                 2.0,
