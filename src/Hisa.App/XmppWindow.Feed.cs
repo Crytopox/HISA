@@ -15,6 +15,7 @@ public partial class XmppWindow
     private void RenderFeedCards(ConversationTab tab)
     {
         var cards = BuildFeedCards(tab);
+        foreach (var card in cards) card.IsUnreadStart = card.LocalId == tab.UnreadMarkerId;
         _feedCards = cards;
         FeedList.ItemsSource = cards;
         FeedList.IsVisible = true;

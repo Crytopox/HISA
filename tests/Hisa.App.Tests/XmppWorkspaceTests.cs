@@ -552,7 +552,7 @@ public sealed class XmppWorkspaceTests
         try
         {
             await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
-            await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
             await client.SaveWorkspaceAsync(account, new([room], room, false, 900, 590));
             var stamp = DateTimeOffset.UtcNow.AddMinutes(-30);
             foreach (var number in Enumerable.Range(1, 3))
@@ -571,7 +571,7 @@ public sealed class XmppWorkspaceTests
 
                 await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 4",
                     stamp.AddMinutes(4), false, false, false, false, ["append-4"]), token);
-                await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+                await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
                 await Until(() => transcript.MessageBounds().Count == 4);
                 // Appended, not rebuilt: the existing runs, message blocks and their inlines are untouched,
                 // and the new message got a block of its own.
@@ -583,8 +583,8 @@ public sealed class XmppWorkspaceTests
 
                 window.WindowState = WindowState.Minimized;
                 await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 5",
-                    stamp.AddMinutes(5), false, false, false, false, ["append-5"]), token);
-                await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+                    stamp.AddMinutes(5), false, false, false, true, ["append-5"]), token);
+                await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
                 var waited = Stopwatch.StartNew();
                 while (waited.ElapsedMilliseconds < 600)
                 {
@@ -594,7 +594,11 @@ public sealed class XmppWorkspaceTests
                 Assert.Equal(4, transcript.MessageBounds().Count);
 
                 window.WindowState = WindowState.Normal;
+                window.Activate();
                 await Until(() => transcript.MessageBounds().Count == 5);
+                Assert.Equal(5, Assert.Single(transcript.Document!, run => run.UnreadDivider).MessageId);
+                Assert.False(transcript.HideUnreadDivider);
+                await Until(() => transcript.HideUnreadDivider);
             }
             finally { window.Close(); }
         }
@@ -634,7 +638,7 @@ public sealed class XmppWorkspaceTests
         {
             await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
             await client.SaveDisplayPreferencesAsync(client.DisplayPreferences with { ScrollToLatestOnTabSwitch = false });
-            await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
             await client.SaveWorkspaceAsync(account, new([room, direct], room, false, 900, 590, Pinned: true));
             var stamp = DateTimeOffset.UtcNow.AddHours(-1);
             foreach (var number in Enumerable.Range(1, 65))
@@ -1068,6 +1072,7 @@ public sealed class XmppWorkspaceTests
         try
         {
             await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
             await client.SaveWorkspaceAsync(account, new([room, direct], room, false, 900, 590));
             await history.InsertAsync(account, new(direct, direct.Jid, "Unread in the split pane",
                 DateTimeOffset.UtcNow, false, false, false, true, ["split-message"]), token);
@@ -1108,10 +1113,8 @@ public sealed class XmppWorkspaceTests
                 PressTab(splitStrip.Children[0]);
                 window.Activate();
                 await Until(() => splitTranscript.HideUnreadDivider);
-                await Task.Delay(250, token);
-                Assert.Single(splitTranscript.Document!, run => run.UnreadDivider);
                 PressTab(tabStrip.Children[1]);
-                Assert.False(splitTranscript.HideUnreadDivider);
+                Assert.True(splitTranscript.HideUnreadDivider);
                 var later = new XmppMessage(direct, direct.Jid, "Arrived after leaving the split pane",
                     DateTimeOffset.UtcNow, false, false, false, true, ["split-later"]);
                 await history.InsertAsync(account, later, token);
@@ -1119,8 +1122,11 @@ public sealed class XmppWorkspaceTests
                 await Until(() => client.ReadAsync(direct, false).GetAwaiter().GetResult() is
                     [{ Unread: false }, { Unread: true }]);
                 Assert.InRange(splitFocus.Elapsed, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4.9));
+                await Until(() => !splitTranscript.HideUnreadDivider);
+                var latestId = (await client.ReadAsync(direct, false))[^1].LocalId;
+                Assert.Equal(latestId, Assert.Single(splitTranscript.Document!, run => run.UnreadDivider).MessageId);
                 PressTab(splitStrip.Children[0]);
-                await Until(() => splitTranscript.Document?.All(run => !run.UnreadDivider) == true);
+                await Until(() => splitTranscript.HideUnreadDivider);
 
                 var feedback = window.FindControl<TextBlock>("Feedback")!;
                 foreach (var (composerName, buttonName) in new[] { ("Compose", "SendButton"), ("SplitCompose", "SplitSendButton") })

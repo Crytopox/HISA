@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -549,7 +550,7 @@ public partial class XmppWindow
         RenderTabs();
         UpdateConversation();
         tab.HasEarlier = hasEarlier;
-        UpdateUnreadMarker(tab, messages, opening: _renderedTab != tab);
+        UpdateUnreadMarker(tab, messages, follow);
         if (!noticed && _renderedTab == tab && !SameTranscript(tab.Messages, messages) &&
             TryAppendTranscript(tab, messages, follow))
         {
@@ -621,7 +622,7 @@ public partial class XmppWindow
         var messages = await ReadLatestAsync(split.Conversation,
             split.Conversation is null ? 0 : _counts.GetValueOrDefault(split.Conversation));
         if (_splitTab != split) return;
-        UpdateUnreadMarker(split, messages, opening: _renderedSplitTab != split);
+        UpdateUnreadMarker(split, messages, _renderedSplitTab != split || NearBottom(SplitTranscriptScroll));
         var changed = _renderedSplitTab != split || !SameTranscript(split.Messages, messages) || _splitNoticesChanged ||
             split.UnreadMarkerId != split.RenderedMarkerId;
         _splitNoticesChanged = false;
@@ -739,91 +740,86 @@ public partial class XmppWindow
         var focused = !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized;
         var readingSplit = ReadingSplit;
         var readingTab = focused ? (readingSplit ? _splitTab : _active) : null;
-        if (!ReferenceEquals(readingTab, _markerReadingTab))
+        if (_readFocus.Update(readingTab))
         {
-            // Coming back to the window or to a pane: whatever is still unread arrived while away.
-            _markerReadingTab = readingTab;
-            if (readingTab is not null)
+            _visibleChanged = true;
+            _markerStarted = null;
+            // Cached tab rows can predate a minimize or tab switch. Wait for the next history read.
+            _awaitingFocusedHistory = focused;
+            if (focused) Invalidate();
+        }
+        if (readingTab is null) return;
+        if (_visibleChanged) ObserveVisibleRows();
+
+        if (readingSplit ? _restoringSplitScroll || _renderedSplitTab != readingTab
+                         : _restoringScroll || _renderedTab != readingTab) return;
+        if (!NearBottom(readingSplit ? SplitTranscriptScroll : TranscriptScroll))
+        {
+            _markerStarted = null;
+            return;
+        }
+        if (_awaitingFocusedHistory || readingTab.UnreadMarkerId is null ||
+            readingTab.RenderedMarkerId != readingTab.UnreadMarkerId) return;
+        if (_markerStarted is null)
+        {
+            RecordSeenMessages(readingTab, readingTab.Messages);
+            _markerStarted = Stopwatch.GetTimestamp();
+        }
+        if (Stopwatch.GetElapsedTime(_markerStarted.Value) < UnreadMarkerLifetime) return;
+
+        ClearUnreadMarker(readingTab);
+        readingTab.RenderedMarkerId = null;
+        if (readingSplit) SplitTranscriptText.HideUnreadDivider = true;
+        else
+        {
+            TranscriptText.HideUnreadDivider = true;
+            foreach (var card in _feedCards) card.IsUnreadStart = false;
+            UpdateUnreadAbove();
+        }
+        _markerStarted = null;
+    }
+
+    private static readonly TimeSpan UnreadMarkerLifetime = TimeSpan.FromSeconds(3);
+    private long? _markerStarted;
+    private bool _awaitingFocusedHistory;
+
+    private void UpdateUnreadMarker(ConversationTab tab, IReadOnlyList<XmppMessage> messages, bool follow)
+    {
+        var focused = !_closed && Showing && IsActive && tab == (ReadingSplit ? _splitTab : _active);
+        var returning = focused && _awaitingFocusedHistory;
+        if (focused) _awaitingFocusedHistory = false;
+
+        // Read flags lag behind focus. Exclude messages already displayed live, even on a quick switch.
+        if (!focused || !follow || returning)
+        {
+            long? first = null;
+            var count = 0;
+            foreach (var entry in BuildFilteredEntries(messages))
             {
-                UpdateUnreadMarker(readingTab, readingTab.Messages, opening: true);
-                if (readingTab.UnreadMarkerId != readingTab.RenderedMarkerId) Invalidate();
+                if (entry.Message is not { Unread: true, Outgoing: false } message ||
+                    message.LocalId <= tab.LastSeenId) continue;
+                first ??= message.LocalId;
+                count++;
+            }
+            if (first is not null)
+            {
+                tab.UnreadMarkerId = first;
+                tab.UnreadMarkerCount = count;
             }
         }
-        _visibleChanged |= _readFocus.Update(focused ? (readingSplit ? _splitTab : _active) : null);
-        if (focused && _visibleChanged) ObserveVisibleRows();
+        if (focused && follow) RecordSeenMessages(tab, messages);
     }
 
-    /// <summary>How long the red "new messages" line stays after the reader comes back to the tab.</summary>
-    private static readonly TimeSpan UnreadMarkerLifetime = TimeSpan.FromSeconds(90);
-
-    private ConversationTab? _markerReadingTab;
-
-    private bool IsReading(ConversationTab tab) =>
-        !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized &&
-        ReferenceEquals(tab, ReadingSplit ? _splitTab : _active);
-
-    /// <summary>
-    /// Moves the tab's "new messages" line. Messages that arrive while the tab is being read get no line.
-    /// Messages that arrive while the window is unfocused or the tab is in the background put the line on
-    /// the first of them; it stays put once the reader is back, until <see cref="UnreadMarkerLifetime"/> passes.
-    /// </summary>
-    /// <param name="opening">The tab was just opened or the reader just came back to it, so unread rows
-    /// arrived while it was not being read even though it is being read now.</param>
-    private void UpdateUnreadMarker(ConversationTab tab, IReadOnlyList<XmppMessage> messages, bool opening)
+    private static void RecordSeenMessages(ConversationTab tab, IReadOnlyList<XmppMessage> messages)
     {
-        if (tab.UnreadMarkerExpiresUtc is { } expires && DateTime.UtcNow >= expires) ClearUnreadMarker(tab);
-        var reading = IsReading(tab);
-        if (!reading || opening) TakeUnreadMarker(tab, messages);
-        if (reading) ArmUnreadMarker(tab);
-    }
-
-    private static void TakeUnreadMarker(ConversationTab tab, IReadOnlyList<XmppMessage> messages)
-    {
-        XmppMessage? first = null;
-        var count = 0;
-        foreach (var message in messages)
-        {
-            if (!message.Unread || message.Outgoing) continue;
-            first ??= message;
-            count++;
-        }
-        if (first is null) return;
-        // A line the reader already came back to is replaced by one for the newer messages.
-        if (tab.UnreadMarkerId is null || tab.UnreadMarkerExpiresUtc is not null)
-        {
-            tab.UnreadMarkerId = first.LocalId;
-            tab.UnreadMarkerExpiresUtc = null;
-        }
-        tab.UnreadMarkerCount = count;
-    }
-
-    private void ArmUnreadMarker(ConversationTab tab)
-    {
-        if (tab.UnreadMarkerId is null || tab.UnreadMarkerExpiresUtc is not null) return;
-        tab.UnreadMarkerExpiresUtc = DateTime.UtcNow + UnreadMarkerLifetime;
-        DispatcherTimer.RunOnce(ExpireUnreadMarkers, UnreadMarkerLifetime + TimeSpan.FromMilliseconds(250));
-    }
-
-    private void ExpireUnreadMarkers()
-    {
-        if (_closed) return;
-        var now = DateTime.UtcNow;
-        foreach (var tab in _tabs)
-        {
-            if (tab.UnreadMarkerExpiresUtc is not { } expires || now < expires) continue;
-            ClearUnreadMarker(tab);
-            // The rendered row keeps its flag; hiding the line avoids a re-render just to drop it.
-            if (_renderedTab == tab) { TranscriptText.HideUnreadDivider = true; tab.RenderedMarkerId = null; }
-            if (_renderedSplitTab == tab) { SplitTranscriptText.HideUnreadDivider = true; tab.RenderedMarkerId = null; }
-        }
-        UpdateUnreadAbove();
+        if (messages.Count > 0)
+            tab.LastSeenId = Math.Max(tab.LastSeenId, messages.Max(message => message.LocalId));
     }
 
     private static void ClearUnreadMarker(ConversationTab tab)
     {
         tab.UnreadMarkerId = null;
         tab.UnreadMarkerCount = 0;
-        tab.UnreadMarkerExpiresUtc = null;
     }
 
     /// <summary>Shows "↑ N new messages" at the top while the red line is above what is on screen.</summary>
@@ -2621,8 +2617,7 @@ public partial class XmppWindow
         /// <summary>First message that arrived while this tab was not being read; the red "new messages" line.</summary>
         public long? UnreadMarkerId { get; set; }
         public int UnreadMarkerCount { get; set; }
-        /// <summary>Set once the reader comes back to the tab; the line stays until then so there is time to scroll.</summary>
-        public DateTime? UnreadMarkerExpiresUtc { get; set; }
+        public long LastSeenId { get; set; }
         public long? RenderedMarkerId { get; set; }
         public Border? Header { get; set; }
         public Button? SelectButton { get; set; }
@@ -2638,7 +2633,7 @@ public partial class XmppWindow
             HasEarlier = NewMessages = HistoryExpanded = false;
             UnreadMarkerId = RenderedMarkerId = null;
             UnreadMarkerCount = 0;
-            UnreadMarkerExpiresUtc = null;
+            LastSeenId = 0;
             LoadedCount = 0;
             Follow = true;
         }

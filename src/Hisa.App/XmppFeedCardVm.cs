@@ -100,7 +100,17 @@ public sealed class XmppFeedCardVm : INotifyPropertyChanged
     public string Body { get; }
     public double BodySize => IsRichCard ? 13 : 12;
     public bool HasBody => !string.IsNullOrWhiteSpace(Body);
-    public bool IsUnreadStart { get; internal set; }
+    private bool _isUnreadStart;
+    public bool IsUnreadStart
+    {
+        get => _isUnreadStart;
+        internal set
+        {
+            if (_isUnreadStart == value) return;
+            _isUnreadStart = value;
+            OnPropertyChanged();
+        }
+    }
     public string? PapType { get; }
     public bool HasPap => !string.IsNullOrWhiteSpace(PapType);
     public bool EmphasizePap { get; }
