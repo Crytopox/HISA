@@ -276,7 +276,7 @@ public sealed class ThreatTrackerTests
         var entry = vm.Entries[1];
         Assert.True(entry.IsDetached);
         Assert.Equal(14, entry.IndentMargin.Left);
-        Assert.Equal("↳ Scout for Alpha +1, 2j ahead (80%)", entry.DetachText);
+        Assert.Equal($"↳ Scout for Alpha +1, 2j ahead ({0.80:P0})", entry.DetachText);
         Assert.Equal("Threats 3 (1 fleet, 1 solo, 1 detached)", vm.Summary);
 
         // Its fleet filtered out: it stands on its own.
@@ -316,7 +316,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal("~40 now (30-45) · 13 tracked · up to 45 seen", entry.SizeLineText);
         Assert.Equal("Destroyers 30 · Logistics 5", entry.CompositionText);
         Assert.Equal("Kikimora ×30, Scimitar ×5", entry.ShipText);
-        Assert.StartsWith("FC: P3 (56%)", entry.LeaderText, StringComparison.Ordinal);
+        Assert.StartsWith($"FC: P3 ({0.56:P0})", entry.LeaderText, StringComparison.Ordinal);
         Assert.Equal(["P3", "Watched"], entry.KeyPilots.Select(p => p.Name));
         Assert.Equal(["FC", "★ dropper"], entry.KeyPilots.Select(p => p.RoleText));
         Assert.Equal("+11 more tracked pilots", entry.MorePilotsText);

@@ -2068,7 +2068,7 @@
           </StackPanel>
         </StackPanel>
         <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="{DynamicResource Text.Muted}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" IsVisible="{Binding IsDebugBuild}" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
           <ToggleButton Classes="activity-strip"
                         Content="Threats"
                         IsChecked="{Binding IsThreatTrackerOpen, Mode=TwoWay}"

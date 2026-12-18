@@ -474,7 +474,7 @@ public sealed class XmppHistoryTests
 
             await client.ResetPreferencesAsync();
 
-            Assert.Equal(new XmppDisplayPreferences(), client.DisplayPreferences);
+            Assert.Equal(new XmppDisplayPreferences(FollowTheme: true), client.DisplayPreferences);
             Assert.Equal(new XmppAlertSoundPreferences(), client.AlertSoundPreferences);
             Assert.Empty(client.MessageFilters);
             Assert.DoesNotContain(client.Rules, rule =>

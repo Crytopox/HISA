@@ -191,16 +191,21 @@ public sealed class UniverseTileRenderingTests
     {
         var map = CreateMap();
         WarmBackground(map);
-        Thread.Sleep(180);
-        map.OnUniverseIdleBakeTick();
-        Assert.Equal(1, map.UniverseCachedTileCount);
+        // WarmBackground pumps the dispatcher, so the idle timer may already have baked tiles.
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            if (map.UniverseCachedTileCount == 0)
+                map.OnUniverseIdleBakeTick();
+            return map.UniverseCachedTileCount > 0;
+        }, TimeSpan.FromSeconds(5)));
+        var cached = map.UniverseCachedTileCount;
 
         map.SelectedNodeId = 1;
         map.IntelHostileScoresByNodeId = new Dictionary<long, int> { [1] = 3 };
-        Assert.Equal(1, map.UniverseCachedTileCount);
+        Assert.Equal(cached, map.UniverseCachedTileCount);
 
         map.NodeColorMode = MapNodeColorMode.Region;
-        Assert.Equal(1, map.UniverseCachedTileCount);
+        Assert.Equal(cached, map.UniverseCachedTileCount);
         map.NodeBackgroundColorMode = MapNodeColorMode.Region;
         Assert.Equal(0, map.UniverseCachedTileCount);
     }
