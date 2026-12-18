@@ -42,7 +42,8 @@ public sealed class DarkThemeColorTests
         foreach (var key in ThemeCatalog.Tokens.Keys.Where(key => key.Split('.')[0] is "Hostiles" or "Threat" or "Activity"
                      or "Overlay" or "Ansiblex" || key is "Map.Default" or "Map.Selected" or "Map.Hover"
                      or "Connections.Route" or "Connections.Range" or "Connections.Covered" or "Connections.Skipped"
-                     or "Connections.Missing"))
+                     or "Connections.Missing" or "Connections.Default" or "Connections.Constellation"
+                     or "Connections.Region" or "Connections.CrossRegion"))
             data.Add(key, "Map.Canvas", 3);
         return data;
     }

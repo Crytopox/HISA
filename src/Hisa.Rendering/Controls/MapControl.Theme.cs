@@ -149,12 +149,12 @@ public sealed partial class MapControl
             SameConstellationPen = new(B("Connections.Constellation"), 1.1 * scale);
             SameRegionPen = new(B("Connections.Region"), 1.1 * scale);
             CrossRegionPen = new(B("Connections.CrossRegion"), 1.1 * scale);
-            HighlightedDefaultPen = new(B("Connections.Highlight"), 2.2 * scale);
-            HighlightedSameConstellationPen = new(B("Connections.HighlightConstellation"), 2.2 * scale);
-            HighlightedSameRegionPen = new(B("Connections.HighlightRegion"), 2.2 * scale);
-            HighlightedCrossRegionPen = new(B("Connections.HighlightCrossRegion"), 2.2 * scale);
+            HighlightedDefaultPen = new(B("Connections.Highlight"), 1.6 * scale);
+            HighlightedSameConstellationPen = new(B("Connections.HighlightConstellation"), 1.6 * scale);
+            HighlightedSameRegionPen = new(B("Connections.HighlightRegion"), 1.6 * scale);
+            HighlightedCrossRegionPen = new(B("Connections.HighlightCrossRegion"), 1.6 * scale);
             SelectionAccent = C("Map.Selected");
-            HighlightedConstellationPen = new(new ImmutableSolidColorBrush(SelectionAccent), 2.4 * scale);
+            HighlightedConstellationPen = new(new ImmutableSolidColorBrush(SelectionAccent), 1.7 * scale);
             RegionEmphasisDefaultPen = new(B("Connections.Highlight"), 1.8 * scale);
             RegionEmphasisSameConstellationPen = new(B("Connections.HighlightConstellation"), 1.8 * scale);
             RegionEmphasisSameRegionPen = new(B("Connections.HighlightRegion"), 1.8 * scale);
@@ -194,13 +194,13 @@ public sealed partial class MapControl
                 2.2,
                 dashStyle: new DashStyle([2.2, 1.8], 0));
             AnsiblexLinkPen = new(
-            B("Connections.Ansiblex"), 2.2 * scale,
+            B("Connections.Ansiblex"), 1.5 * scale,
                 dashStyle: new DashStyle([4.2, 2.8], 0));
             AnsiblexHighlightedLinkPen = new(
-            B("Connections.AnsiblexActive"), 3.1 * scale,
+            B("Connections.AnsiblexActive"), 2.0 * scale,
                 dashStyle: new DashStyle([4.2, 2.8], 0));
-            AnsiblexZonePens = CreateAnsiblexZonePens(this, 2.2 * scale, 0);
-            AnsiblexZoneHighlightPens = CreateAnsiblexZonePens(this, 3.1 * scale, 0.35);
+            AnsiblexZonePens = CreateAnsiblexZonePens(this, 1.5 * scale, 0);
+            AnsiblexZoneHighlightPens = CreateAnsiblexZonePens(this, 2.0 * scale, 0.35);
             AnsiblexCapitalRingPen = new(
             B("Connections.Origin"), 1.8 * scale,
                 dashStyle: new DashStyle([2.0, 1.6], 0));

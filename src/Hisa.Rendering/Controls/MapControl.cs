@@ -62,7 +62,7 @@ public sealed partial class MapControl : Control
     private const long UniverseTileBudget = 128L * 1024 * 1024;
     private const double IconSize = 18.0;
     private const double IndicatorIconSize = 16.0;
-    private const double SovIconSize = 21.0;
+    private const double SovIconSize = 19.0;
     private const double IndicatorIconLeftPadding = 2.0;
     private const double IndicatorIconSlotGap = 3.0;
     private const double SovIconSlotStride = IconSize + IndicatorIconSlotGap;
@@ -3060,6 +3060,14 @@ public sealed partial class MapControl : Control
                 var isHoveredLink = drawInteractive &&
                                     _hoveredNodeId is not null &&
                                     (link.FromId == _hoveredNodeId.Value || link.ToId == _hoveredNodeId.Value);
+                // The animated pass redraws the anchor's links with moving dashes; drawing them here as well
+                // stacked two dash patterns on top of each other.
+                if (drawInteractive && EnableLinkAnimations && _sceneAnimatedLinkPass == AnimatedLinkPass.Full &&
+                    (_hoveredNodeId ?? SelectedNodeId) is { } anchor && (link.FromId == anchor || link.ToId == anchor))
+                {
+                    continue;
+                }
+
                 DrawCurvedAnsiblexLink(context, from, to, link, highlighted: isSelectedLink || isHoveredLink, animate: false);
             }
         }
@@ -3915,7 +3923,7 @@ public sealed partial class MapControl : Control
                 switch (pass)
                 {
                     case AnimatedLinkPass.Static:
-                        DrawAnimatedLinkGlow(context, from, to, color);
+                        // The highlighted link line underneath is the solid part; only the dots animate.
                         break;
                     case AnimatedLinkPass.Dots:
                         DrawAnimatedLinkDots(context, from, to, color, link,
@@ -4282,7 +4290,7 @@ public sealed partial class MapControl : Control
 
     private double GetMapNodeRadius(bool isSelected, bool isHovered, bool isSearchHighlighted = false)
     {
-        var radius = (isSelected ? 9.3 : isHovered ? 8.4 : isSearchHighlighted ? 7.8 : 6.75)
+        var radius = (isSelected ? 7.6 : isHovered ? 7.6 : isSearchHighlighted ? 7.8 : 6.75)
             * GetUniverseNodeZoomScale();
         return (ViewMode == MapViewMode.Universe || ViewMode == MapViewMode.Region) &&
                (isSelected || isHovered || isSearchHighlighted)
@@ -5418,11 +5426,16 @@ public sealed partial class MapControl : Control
             EndPoint = new RelativePoint(to, RelativeUnit.Absolute),
             GradientStops =
             {
+                // Each end keeps its zone's own colour for most of the length; the blend is a short
+                // band in the middle so two zones never wash into one in-between tone.
                 new GradientStop(start, 0),
+                new GradientStop(start, 0.4),
+                new GradientStop(end, 0.6),
                 new GradientStop(end, 1)
             }
         };
-        return new Pen(brush, (highlighted ? 3.2 : 2.2) * Appearance.LineScale, dashStyle: new DashStyle([4.2, 2.8], dashOffset));
+        // Same widths as the single-zone pens (MapRenderTheme), so mixed-zone links are not thicker.
+        return new Pen(brush, (highlighted ? 2.0 : 1.5) * Appearance.LineScale, dashStyle: new DashStyle([4.2, 2.8], dashOffset));
     }
 
     private static Pen[] CreateAnsiblexZonePens(MapRenderTheme theme, double thickness, double brighten)
@@ -5677,13 +5690,9 @@ public sealed partial class MapControl : Control
 
     private void DrawAnimatedRegularLinkEffect(DrawingContext context, Point from, Point to, Color baseColor, MapLink link)
     {
-        DrawAnimatedLinkGlow(context, from, to, baseColor);
+        // The highlighted pen already draws the solid line; a second translucent line on top of it
+        // only muddied the colour, so the animation is just the moving dots.
         DrawAnimatedLinkDots(context, from, to, baseColor, link, 0, 0);
-    }
-
-    private void DrawAnimatedLinkGlow(DrawingContext context, Point from, Point to, Color baseColor)
-    {
-        context.DrawLine(_penCache.Get(Color.FromArgb(176, baseColor.R, baseColor.G, baseColor.B), 2.9), from, to);
     }
 
     /// <summary>
@@ -5707,8 +5716,8 @@ public sealed partial class MapControl : Control
             }
 
             var p = new Point(from.X + (dx * t), from.Y + (dy * t));
-            var alpha = (byte)(235 - (i * 35));
-            var radius = 3.15 - (i * 0.38);
+            var alpha = (byte)(255 - (i * 30));
+            var radius = 2.5 - (i * 0.3);
             context.DrawEllipse(GetCachedBrush(Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B)), null, p, radius, radius);
         }
     }
