@@ -24,143 +24,62 @@ HISA is actively used and developed. Bug reports, weird edge cases, and suggesti
 
 ## Features
 
-### Themes
+### Intel and alerts
 
-Open **Settings → Themes** to switch between HISA Dark (the default), HISA Light and HISA Legacy. Legacy keeps the familiar slate-blue colors with the current controls and typography.
+- **Live intel** - See hostile reports from your intel channels directly on the map.
+- **Threat Tracker** - Review pilot movements, active hours, and the reasons behind a threat score.
+- **Watchlist** - Flag pilots and corporations to follow their appearances in intel and killmails.
+- **Alert rules** - Choose which events trigger popups and sounds.
+- **Killmails** - Check recent losses on the map with data from zKillboard.
+- **Intel History** - Review earlier reports from the channels you choose.
 
-- Choose **Duplicate** to customize any theme. **New** starts from a built-in base. Rename a custom theme in the name field.
-- Preview controls, the map, Jabber and alerts without changing the live workspace. **Advanced** exposes individual colors and sizes. Search by role, or filter by modified properties and contrast warnings.
-- **Save** updates the library. **Apply** saves and activates the current revision, including after restart. **Discard** returns to the saved version. Reset a property, a selected group or the entire theme to inherit defaults.
-- **Export** writes a portable `.hisa-theme.json` file. **Import** opens a separate draft for review. Save it to keep it. Existing personal hostile colors and Jabber typography stay in effect unless you enable **Follow theme** in their respective settings.
+### Built-in Jabber/XMPP client
 
-### Interactive EVE Maps
-- Universe, region overview, and individual region map views
-- Custom, combined, and editable map layouts
-- Built-in map editor for layout creation and adjustments
+- **Chat** - Join rooms, send direct messages, and open linked systems on the map.
+- **Fleet pings** - See formup details, doctrine, and comms in a floating notification feed.
+- **Message alerts** - Highlight mentions or get sound and popup alerts by room, sender, or keyword.
+- **Chat history** - Read earlier conversations after a restart and choose how long to keep them.
 
-### Map Drawing Tools
-- Click the pencil beside Follow to sketch routes, circle systems, or write notes directly on the map
-- Pick a preset or custom color and adjust the brush and eraser sizes separately
-- Drawings stay in place as you pan and zoom. HISA saves them on each map, even after a restart
-- Erase part of a line or clear all drawings on the current map
+### Interactive maps
 
-### Fast and Lightweight
-- Responsive large maps, overlays, and live data
-- Cached refreshes to avoid unnecessary requests
-- Clean map rendering focused on readability and speed
-- Debug telemetry to track ESI usage and refresh behavior
+- **Map views** - Switch between the universe, region overview, individual regions, and custom maps.
+- **Character tracking** - See your pilots’ locations or follow one as they move between systems.
+- **Map filters** - Highlight security status, star types, ice belts, and other system details.
+- **System activity** - Compare jumps, ship losses, pod kills, and NPC kills.
+- **Drawing tools** - Sketch routes and notes that stay anchored as you zoom and save separately on each map.
+- **System marks** - Label important systems with custom icons and text.
+- **Map Editor** - Create custom layouts or combine regions into one map.
 
-### Map Visuals and Overlays
-- Map color modes and indicators for security, regions, constellations, star classes, nullsec true-sec, A0 stars, system activity, intel hostiles, character presence, jump range, wormholes, incursions, storms, ice belts, Jove Observatories, SOV upgrades, and more
-- Activity badges for jumps, ship kills, pod kills, and NPC kills
-- Configurable hover information with fields and icons
+### Routes and jump planning
 
-### Intel and Killmail Tools
-- Local intel chat log parsing
-- Hostile scoring and icons directly on the map
-- Intel overlay cards with report details
-- zKillmail integration for recent killmail overlays
+- **Route planning** - Plot a route and review each leg.
+- **Wormhole connections** - Check live connections through Thera and Turnur.
+- **Jump range** - See which systems are within reach of a selected origin.
+- **Jump Route Optimizer** - Compare routes through multiple systems within your jump limit.
+- **LY Coverage Planner** - Find staging systems that put the most destinations within range.
+- **Ansiblex Network** - Display jump bridge connections on the map.
+- **Pharolux Cyno Beacons** - Import beacon locations and see them on the map.
 
-### Character Tracking
-- Local character location tracking
-- Character names, counts, and markers displayed on the map
+### Fleet, mining, and exploration
 
-### Jabber/XMPP Client
-- Built-in Jabber client for direct chats, rooms, and fleet pings
-- Alert rules with popups, sounds, and highlights
-- Fleet ping cards in a Notifications feed, plus a floating overlay
-- Local message history and clickable systems and links
+- **Fleet Boost Tracker** - Check which boosts are covered and who’s providing them.
+- **Mining Stats** - Monitor yield, waste, and ISK per hour in a dashboard or compact overlay.
+- **Mining Sites Tracker** - Mark sites as cleared or missing and get reminders to check them again.
+- **Probe Formation Designer** - Arrange probes in 3D, share formations, and send them to EVE with a backup.
 
-See [Jabber/XMPP Client](#jabberxmpp-client-1) below for the full rundown.
+### Sovereignty and events
 
-### Fleet Boost Tracker
-- Click **Start tracking** to count new pilot declarations across Shield, Armour, Info, and Skirmish; **Reset tracking** starts a fresh session for that channel.
-- Each pilot's latest charge post replaces their previous charges. Mindlink declarations (`ML`, `+ML`, `mindlink`) remain attached to that pilot until cleared, removed, or reset.
-- View reporting pilots by clicking a charge; remove a pilot from all charge counts when needed.
+- **SOV upgrades** - Import and filter upgrades by system.
+- **SOV campaigns** - Track active sovereignty contests on the map.
+- **Incursions** - See which systems are affected by active incursions.
+- **Metaliminal storms** - Follow storm locations across New Eden.
 
-### Live Data Integrations
-- Live Thera / Turnur wormhole data
-- Live incursion and Metaliminal storm data
-- ESI public data for system kills and jumps
+### Appearance
 
-### SOV, Network, and Jump Tools
-- SOV upgrade import, filtering, and map display
-- Ansiblex network links and overlays
-- Jump range overlays and light-year coverage
-- Route planning with route leg summaries
-- Jump range calculator
+- **Themes** - Customize the interface, preview changes, and share themes.
+- **Hostile colors** - Choose how different threat levels appear on the map.
 
-### Mining Stats / Dashboard
-*Optional: enable in Settings > Preferences > Mining Logs.*
-
-Read local game logs to display live mining session information:
-- Regular yield and critical bonus yield
-- Waste
-- Mining rate
-- Estimated value and ISK rate
-
-Review current-session or recent-range stats, aggregate totals, and a compact live overlay.
-
-### Mining Sites Tracker
-Track SOV prospecting array sites and mark them as **Cleared** or **Missing**.
-
-- **Cleared:** reminders based on the upgrade's respawn timer
-- **Missing:** a configurable reminder to check whether the site has respawned
-
-Pair the tracker with **Alert Settings** and the **Mining site ready** event type.
-
-## Jabber/XMPP Client
-
-HISA includes a full Jabber client, so you don't need Pidgin or a separate app
-running just to catch pings. Open it from the main window, sign in with your
-Jabber account, and it can reconnect for you every time HISA starts.
-
-**Chat**
-- Direct messages and rooms in tabs, with an optional split view to watch two at once
-- Contacts, presence (Online, Away, Do not disturb, and so on)
-- Room topics, a people sidebar, and slash commands such as `/join`, `/me`,
-  `/nick`, `/topic`, `/invite`, `/kick`, and `/ban` (type `/help` for the list)
-- Clickable links: system names can be shown on the map, and Mumble links open directly
-
-**Fleet pings and Notifications**
-- Fleet and broadcast pings are turned into tidy, colour-coded cards showing the
-  FC, formup, doctrine, comms, and PAP type at a glance
-- Everything lands in a Notifications tab, which you can also pop out as a
-  floating, always-on-top overlay
-
-**Alerts and filters**
-- Alert rules match on room or contact, sender, and text (plain or regex), then
-  show a popup, play a sound, highlight the message, or add it to Notifications,
-  with an optional cooldown so a busy channel doesn't spam you
-- Soft pings for direct messages and mentions, each with its own sound and volume
-- Message filters hide or collapse noisy senders (bots, for example) without
-  deleting anything
-
-**History and preferences**
-- Messages are saved locally, so you can scroll back through earlier
-  conversations after a restart. Pick how many days to keep, or clear it anytime
-- Adjust fonts, spacing, timestamps, 12/24-hour clock, and how rooms behave
-- Your password is stored in the system keychain (Windows Credential Manager,
-  macOS Keychain, or the Secret Service on Linux), never in plain text
-
-## Probe Formation Designer
-
-Found under **Tools > Probe Formation Designer**, this is a place to build and
-tweak probe formations outside the game, then push them straight into your EVE
-settings.
-
-- Lay out probes in a 3D view or by typing exact coordinates, and move, rotate, etc.
-- Preview roughly where probes will land around your ship before you try it in game
-- Keep a library of formations in HISA and share them as JSON
-- **Send to EVE…** walks you through picking formations and accounts, shows
-  exactly what will change, and writes them in.
-  A backup is made before every write, and you can restore it from the same window.
-
-Windows settings and common Steam/Proton locations are found automatically, and
-you can add custom paths with **Locations…**. No ESI login is needed.
-
-Implementation references and codec licenses are listed in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[Screenshots](#screenshots) · [Supported platforms](#supported-platforms) · [Quick tips](#quick-tips) · [Build from source](#build-from-source) · [Releases](#releases)
 
 ## Screenshots
 
@@ -171,6 +90,9 @@ Implementation references and codec licenses are listed in
 ![Preview 3](https://i.imgur.com/XHqVRdr.png)
 
 ![Preview 4](https://i.imgur.com/IjNrxJX.png)
+
+<details>
+<summary>Show more screenshots</summary>
 
 ![Preview 5](https://i.imgur.com/huirzHI.png)
 
@@ -186,83 +108,53 @@ Implementation references and codec licenses are listed in
 
 ![Preview 11](https://i.imgur.com/EG5zIFK.png)
 
-## Linux support
+</details>
 
-HISA ships Linux builds for `linux-x64`, `linux-arm64`, and `linux-musl-x64`.
-In practice, the `linux-x64` build should run without issues on most modern
-glibc-based distros such as Ubuntu, Linux Mint, Debian, Fedora, Pop!_OS,
-openSUSE, Arch, EndeavourOS, and CachyOS. Use `linux-musl-x64` for musl-based
-distros such as Alpine.
+## Supported platforms
 
-Releases are self-contained, so you do not need to install .NET separately.
-HISA uses .NET 10 and Avalonia UI, so Linux systems may still need common
-desktop libraries depending on the distro, typically X11/Wayland, fontconfig,
-DBus, and OpenGL/Mesa-related packages.
+[Download the latest release](https://github.com/Crytopox/HISA/releases/latest) for your system. The packages include .NET.
 
-For Avalonia UI dependencies for Linux:
-https://docs.avaloniaui.net/docs/supported-platforms
+| Platform | Package | Notes |
+| --- | --- | --- |
+| Windows | `win-x64` | Extract the ZIP and run HISA. |
+| Linux | `linux-x64`, `linux-arm64`, `linux-musl-x64` | Use the musl build for Alpine. Some systems need [Avalonia desktop libraries](https://docs.avaloniaui.net/docs/supported-platforms). |
+| macOS | `osx-arm64` for Apple Silicon, `osx-x64` for Intel | The executable is unsigned. macOS may ask you to allow it on first launch. |
 
-## macOS support
+## Quick tips
 
-HISA ships self-contained macOS builds for Intel Macs (`osx-x64`) and Apple
-Silicon Macs (`osx-arm64`). No separate .NET installation is required.
+- **Map drawing.** Click the pencil beside **Follow**. Choose a preset or custom color and adjust brush and eraser sizes independently. Press **Esc** to stop drawing.
+- **Themes.** Open **Settings → Themes** to switch themes, customize a copy, or import and export your own.
+- **Jabber.** Sign in from the main window. Set alerts by room, sender, or keyword. Open **Notifications** for fleet pings or type `/help` in chat for commands.
+- **Fleet boosts.** Click **Start tracking** in a channel. Each pilot’s latest charge report updates the counts. Click a charge to see who reported it.
+- **Mining.** Enable **Settings → Preferences → Mining Logs** for session stats. For site reminders, choose **Mining site ready** in **Alert Settings**.
+- **Probes.** Open **Tools → Probe Formation Designer**. **Send to EVE** previews changes and backs up your settings. You can restore them from the same window.
 
-The release archives contain an unsigned standalone executable, rather than a
-signed `.app` bundle. macOS may therefore require you to explicitly allow the
-app the first time you open it.
+## Build from source
 
-## Publishing a release
+Install the .NET 10 SDK and run these commands from the repository root.
 
-Releases are built manually from the current `main` branch by GitHub Actions. The
-release workflow builds the solution, runs the test suite, publishes the Windows,
-Linux, and macOS packages, generates SHA-256 checksums and signed build
-provenance, and attaches the resulting files to a GitHub Release.
-
-To publish a release:
-
-1. Update `<Version>` in `src/Hisa.App/Hisa.App.csproj`.
-2. Commit and push the release-ready code to `main`.
-3. Open the repository's **Actions** tab on GitHub.
-4. Select **Release**, click **Run workflow**, and run it.
-
-The workflow checks out `main` explicitly and creates a matching release tag,
-such as `v1.2.0` for `<Version>1.2.0</Version>`. Local publish scripts remain
-available in `build/` for development checks, but published release files are
-produced by GitHub Actions.
-
-After downloading a release package, its provenance can be verified with the
-GitHub CLI:
-
-```powershell
-gh attestation verify HISA-win-x64-v1.2.0.zip --repo Crytopox/HISA
+```sh
+dotnet build HISA.slnx
+dotnet run --project src/Hisa.App
 ```
 
-## Building locally
+The trimmed EVE database is included. To use Jabber locally or publish a package, build the native XMPP library for your target using the [XMPP workflow](.github/workflows/xmpp-native.yml). Place its output in `build/xmpp-native/<runtime>/` before building HISA.
 
-The repository includes the trimmed `src/Hisa.App/Data/eve-hk-sde.db` database
-required by HISA. A normal source checkout is sufficient for local development
-and publishing.
+<details>
+<summary>Refresh the EVE database</summary>
 
-To regenerate or refresh that database, build the full SDE SQLite database with
-[Crytopox/HKSDEImporter](https://github.com/Crytopox/HKSDEImporter), place a copy
-at `src/Hisa.App/Data/eve-hk-sde.db`, then run the HISA-specific SQLite trimming
-script:
+Build the full SQLite database with [HKSDEImporter](https://github.com/Crytopox/HKSDEImporter). Copy it to `src/Hisa.App/Data/eve-hk-sde.db`, then trim the copy.
 
-```powershell
+```sh
 sqlite3 src/Hisa.App/Data/eve-hk-sde.db ".read build/trim-eve-hk-sde.sql"
 sqlite3 src/Hisa.App/Data/eve-hk-sde.db "VACUUM;"
 ```
 
-For Linux and macOS builds, open **Actions → Linux and macOS packages**, select
-a successful run, and download the **HISA-<runtime>** artifact from its
-**Artifacts** section. The download contains the ready-to-extract
-`.tar.gz` package. Relevant pull requests run this workflow automatically.
-Once the workflow is on `main`, use **Run workflow** to build packages on demand.
+</details>
 
-To publish locally, first build the native XMPP library for each requested
-runtime using the matching toolchain in `.github/workflows/xmpp-native.yml`.
-Keep its output under `build/xmpp-native/<runtime>/`, then run the PowerShell
-publish scripts:
+## Releases
+
+**Local packages.** Run the PowerShell script for your target. Packages land in `build/releases/`.
 
 ```powershell
 ./build/publish-windows.ps1
@@ -270,7 +162,12 @@ publish scripts:
 ./build/publish-macos.ps1
 ```
 
-The Windows script produces the `win-x64` ZIP archive. The Linux script produces
-`linux-x64`, `linux-arm64`, and `linux-musl-x64` tar archives. The macOS script
-produces `osx-x64` and `osx-arm64` tar archives. Output is written under
-`build/releases/`.
+**GitHub releases.** Update `<Version>` in [Hisa.App.csproj](src/Hisa.App/Hisa.App.csproj), push to `main`, then run **Actions → Release → Run workflow** on `main`. The [release workflow](.github/workflows/release.yml) builds and tests HISA, tags the version, and publishes packages with checksums and signed build provenance.
+
+To verify a download with the GitHub CLI, substitute your archive’s filename.
+
+```sh
+gh attestation verify HISA-win-x64-v1.2.0.zip --repo Crytopox/HISA
+```
+
+[Third-party notices and licenses](THIRD-PARTY-NOTICES.md)
