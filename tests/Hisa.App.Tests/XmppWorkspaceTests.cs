@@ -804,7 +804,7 @@ public sealed class XmppWorkspaceTests
         {
             await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
             await client.SaveDisplayPreferencesAsync(client.DisplayPreferences with { ScrollToLatestOnTabSwitch = scrollToLatest });
-            await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
             await client.SaveWorkspaceAsync(account, new([room, direct], room, false, 900, 590));
             var stamp = DateTimeOffset.UtcNow.AddHours(-1);
             foreach (var number in Enumerable.Range(1, 65))
@@ -894,6 +894,7 @@ public sealed class XmppWorkspaceTests
         try
         {
             await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
             await client.SaveWorkspaceAsync(account, new([room, direct], room, false, 900, 590));
 
             var window = new XmppWindow(client);
@@ -961,7 +962,7 @@ public sealed class XmppWorkspaceTests
         try
         {
             await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
-            await client.SaveRoomAsync(room.Jid, "pilot", false, null, false, false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
             await client.SaveWorkspaceAsync(account, new([direct, room], direct, false, 900, 590));
             var stamp = DateTimeOffset.UtcNow.AddMinutes(-1);
             var sender = split ? room.Jid + "/Scout" : direct.Jid;
