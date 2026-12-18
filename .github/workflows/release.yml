@@ -58,6 +58,8 @@ jobs:
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v5
@@ -125,4 +127,3 @@ jobs:
             build/releases/SHA256SUMS.txt \
             --target "${RELEASE_TARGET}" \
             --generate-notes
- 

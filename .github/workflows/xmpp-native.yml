@@ -24,8 +24,8 @@ jobs:
           - { runtime: linux-x64, runner: ubuntu-24.04 }
           - { runtime: linux-arm64, runner: ubuntu-24.04-arm }
           - { runtime: linux-musl-x64, runner: ubuntu-24.04 }
-          - { runtime: osx-x64, runner: macos-15-intel }
-          - { runtime: osx-arm64, runner: macos-15 }
+          - { runtime: osx-x64, runner: macos-26-intel }
+          - { runtime: osx-arm64, runner: macos-26 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
@@ -67,9 +67,17 @@ jobs:
         shell: bash
         env:
           XMPP_RUNTIME: ${{ matrix.runtime }}
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          brew install pkgconf
-          export MACOSX_DEPLOYMENT_TARGET=12.0
+          sw_vers
+          arch="$(uname -m)"
+          echo "Building $XMPP_RUNTIME on $arch"
+          if [[ "$XMPP_RUNTIME:$arch" != osx-arm64:arm64 && "$XMPP_RUNTIME:$arch" != osx-x64:x86_64 ]]; then
+            echo "::error::Unexpected runner architecture $arch for $XMPP_RUNTIME"
+            exit 1
+          fi
+          command -v pkg-config >/dev/null || brew install pkgconf
           bash build/xmpp/build-native.sh "$XMPP_RUNTIME"
       - uses: actions/setup-dotnet@v5
         if: matrix.runtime != 'linux-musl-x64'
