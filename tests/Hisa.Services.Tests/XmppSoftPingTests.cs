@@ -275,6 +275,63 @@ public sealed class XmppSoftPingTests
         Assert.True(saved.IsFleetPing);
     }
 
+    [Fact]
+    public async Task GroupingCountsOnlyUniqueMessagesAndMuteWinsIndependently()
+    {
+        await using var h = await Harness.CreateAsync();
+        var alerts = h.CaptureAlerts();
+        var message = Dm("urgent defense in 1DQ", "a");
+        var group = new XmppAlertRule(Guid.NewGuid(), message.Conversation, XmppAlertMatch.AnyMessage,
+            null, false, null, ShowInFleetFeed: true, FeedTitle: "{1} · {count}", CooldownSeconds: 60)
+        {
+            Mute = true, Repeats = XmppRepeatAction.Group, Any = ["defense", "formup"],
+            All = ["urgent", @"re:in (\w+)"], Exclude = ["cancelled"], WholeWords = true
+        };
+        await h.Client.SaveRuleAsync(group);
+        await h.Client.SaveRuleAsync(new(Guid.NewGuid(), message.Conversation, XmppAlertMatch.AnyMessage,
+            null, true, "fallback.wav", CooldownSeconds: 60) { PopupSeconds = 0, PopupBody = "Private" });
+        await h.Client.RecordAsync(Harness.Account, message, null, h.Token);
+        await h.Client.RecordAsync(Harness.Account, message, null, h.Token);
+        await h.Client.RecordAsync(Harness.Account, message with { IdentityKeys = ["b"] }, null, h.Token);
+        var alert = Assert.Single(alerts);
+        Assert.Null(alert.Sound);
+        Assert.Equal(0, alert.PopupSeconds);
+        Assert.Equal("Private", alert.Message.FeedSubtitle);
+        Assert.Equal("1DQ · 2", Assert.Single(await h.Client.ReadAsync(null, true)).FeedTitle);
+        Assert.Equal(2, (await h.Client.ReadAsync(message.Conversation, false)).Count);
+        Assert.False(XmppAlertMatching.Matches(group, message with { Body = message.Body + " cancelled" }));
+        await h.Client.ClearFeedAsync();
+        Assert.Empty(await h.Client.ReadAsync(null, true));
+        Assert.Equal(2, (await h.Client.ReadAsync(message.Conversation, false)).Count);
+    }
+
+    [Fact]
+    public async Task TopicBaselineAndCatchUpDoNotCreateTranscriptMessages()
+    {
+        await using var h = await Harness.CreateAsync();
+        var room = new XmppRoom("fleet@conference.example.org", "pilot", true);
+        var chat = new XmppConversation(XmppConversationKind.Room, room.Jid);
+        var rule = new XmppAlertRule(Guid.NewGuid(), chat, XmppAlertMatch.AnyMessage,
+            null, true, null, ShowInFleetFeed: true, FeedTitle: "{oldTopic} to {topic}") { Topics = true };
+        await h.Client.SaveRuleAsync(rule);
+        var alerts = h.CaptureAlerts();
+        Task Topic(string text, bool snapshot) =>
+            h.Client.RecordTopicAsync(Harness.Account, room, "Alice", text, snapshot, h.Token);
+        await Topic("A", true);
+        await Topic("B", true);
+        Assert.Empty(alerts);
+        await h.Client.SaveRuleAsync(rule with { CatchUp = true });
+        await Topic("C", true);
+        await Topic("C", false);
+        Assert.Equal("B to C", Assert.Single(alerts).Message.FeedTitle);
+        await Topic("", false);
+        Assert.Equal(2, (await h.Client.ReadAsync(null, true)).Count);
+        Assert.Empty(await h.Client.ReadAsync(chat, false));
+        Assert.Empty(await h.Client.CountsAsync());
+        await h.Client.ClearHistoryAsync();
+        Assert.Empty(await h.Client.ReadAsync(null, true));
+    }
+
     private sealed class Harness : IAsyncDisposable
     {
         public const string Account = "pilot@example.org";

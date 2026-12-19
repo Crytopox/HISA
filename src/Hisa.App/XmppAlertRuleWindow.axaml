@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Hisa.App.XmppAlertRuleWindow"
         Title="Alert rule"
-        Width="480" Height="620" MinWidth="420" MinHeight="460"
+        Width="560" Height="710" MinWidth="420" MinHeight="460"
         Background="{DynamicResource Jabber.Window}" FontFamily="{DynamicResource Typography.Family}"
         WindowDecorations="None" CanResize="True"
         WindowStartupLocation="CenterOwner">
@@ -71,56 +71,107 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <Border Padding="0,0,14,0">
             <StackPanel Spacing="8">
-              <CheckBox x:Name="EnabledBox" Content="Enable this rule" />
+              <Grid ColumnDefinitions="*,Auto">
+                <CheckBox x:Name="EnabledBox" Content="Enable this rule" />
+                <CheckBox Grid.Column="1" x:Name="AdvancedBox" Content="Advanced mode" />
+              </Grid>
+              <TextBox x:Name="NameBox" PlaceholderText="Rule name" />
+              <TextBlock x:Name="AdvancedHint" Classes="hint" TextWrapping="Wrap" />
 
               <StackPanel x:Name="MatchPanel" Spacing="8">
                 <TextBlock Classes="section" Text="When" />
-                <TextBlock Text="Source" Classes="hint" />
-                <ComboBox x:Name="ScopeBox" SelectionChanged="ScopeChanged" />
+                <ComboBox x:Name="EventBox" />
+                <TextBlock x:Name="SourceLabel" Text="Source" Classes="hint" />
+                <ComboBox x:Name="ScopeBox" />
+                <ComboBox x:Name="TopicScope" />
                 <TextBlock x:Name="KindLabel" Text="Conversation type" Classes="hint" />
                 <ComboBox x:Name="KindBox" />
-                <TextBlock x:Name="AddressLabel" Text="Conversation address" Classes="hint" />
-                <TextBox x:Name="AddressBox" PlaceholderText="name@example.org or room@conference…" />
-                <TextBlock Text="Sender filter (optional nick or JID)" Classes="hint" />
-                <TextBox x:Name="SenderBox" PlaceholderText="Any sender" />
-                <TextBlock Text="Body match" Classes="hint" />
-                <ComboBox x:Name="MatchBox" SelectionChanged="MatchChanged" />
-                <TextBlock x:Name="TextLabel" Text="Text to match" Classes="hint" />
+                <TextBlock x:Name="AddressLabel" Classes="hint" />
+                <TextBox x:Name="AddressBox" />
+                <TextBox x:Name="TopicAddress" PlaceholderText="room@conference.example.org" />
+                <CheckBox x:Name="CatchUp" Content="Alert on topic changes since last visit" />
+                <TextBlock x:Name="SenderLabel" Classes="hint" />
+                <TextBox x:Name="SenderBox" />
+                <TextBlock x:Name="MatchLabel" Classes="hint" />
+                <ComboBox x:Name="MatchBox" />
+                <ComboBox x:Name="TopicMatch" />
+                <TextBlock x:Name="TextLabel" Classes="hint" />
                 <TextBox x:Name="TextBox" PlaceholderText="Text or regular expression" />
+                <StackPanel x:Name="Filters" Spacing="7">
+                  <TextBlock x:Name="ListHeading" Classes="section" />
+                  <TextBlock x:Name="ListHint" Classes="hint" TextWrapping="Wrap" />
+                  <Grid x:Name="PickerRow" ColumnDefinitions="*,Auto,Auto">
+                    <AutoCompleteBox x:Name="SearchBox" FilterMode="Contains" MinimumPrefixLength="0" />
+                    <ComboBox Grid.Column="1" x:Name="Destination" />
+                    <Button Grid.Column="2" Content="Add" Click="AddSelection" />
+                  </Grid>
+                  <TextBox x:Name="IncludeChats" PlaceholderText="Include rooms / chats" />
+                  <TextBox x:Name="ExcludeChats" PlaceholderText="Exclude rooms / chats" />
+                  <TextBox x:Name="IncludePeople" PlaceholderText="Additional senders" />
+                  <TextBox x:Name="ExcludePeople" PlaceholderText="Exclude senders" />
+                  <TextBlock x:Name="ConditionsLabel" Classes="section" />
+                  <TextBlock Classes="hint" TextWrapping="Wrap" Text="One phrase per line. Prefix a regular expression with re: (e.g. re:fleet (.+))." />
+                  <TextBox x:Name="AnyBox" AcceptsReturn="True" MinHeight="50" PlaceholderText="Match any" />
+                  <TextBox x:Name="AllBox" AcceptsReturn="True" MinHeight="50" PlaceholderText="Require all" />
+                  <TextBox x:Name="ExcludeBox" AcceptsReturn="True" MinHeight="50" PlaceholderText="Exclude any" />
+                  <CheckBox x:Name="CaseBox" Content="Case sensitive" />
+                  <CheckBox x:Name="WordsBox" Content="Whole words for literal text" />
+                </StackPanel>
               </StackPanel>
 
               <TextBlock Classes="section" Text="Actions" Margin="0,8,0,0" />
-              <CheckBox x:Name="PopupBox" Content="Show popup" />
+              <TextBlock Classes="hint" Text="HISA popup" />
+              <ComboBox x:Name="PopupBox" />
+              <TextBlock Classes="hint" Text="Notifications tab" />
+              <ComboBox x:Name="FleetFeedBox" />
               <CheckBox x:Name="HighlightBox" Content="Highlight matching messages in chat" />
-              <CheckBox x:Name="FleetFeedBox" Content="Show in Notifications"
-                        IsCheckedChanged="FeedChanged" />
-              <StackPanel x:Name="FeedFields" Spacing="8">
-                <TextBlock Text="Feed title" Classes="hint" />
-                <TextBox x:Name="FeedTitleBox" PlaceholderText="Alert" />
-                <TextBlock Text="Feed subtitle (optional)" Classes="hint" />
-                <TextBox x:Name="FeedSubtitleBox" PlaceholderText="sender: body" />
-                <TextBlock Classes="hint"
-                           Text="Placeholders: {sender}, {body}, {conversation}. The original message is always shown under the title." />
+              <StackPanel x:Name="FeedFields" Spacing="7">
+                <TextBlock x:Name="TemplateHeading" Classes="section" />
+                <TextBox x:Name="FeedTitleBox" PlaceholderText="Title (optional)" />
+                <TextBox x:Name="FeedSubtitleBox" PlaceholderText="Message (optional)" />
+                <TextBlock x:Name="FieldsHint" Classes="hint" TextWrapping="Wrap" />
+                <StackPanel x:Name="PopupOverrides" Spacing="7">
+                  <TextBlock Classes="section" Text="Popup overrides" />
+                  <TextBox x:Name="PopupTitle" PlaceholderText="Use shared title" />
+                  <TextBox x:Name="PopupBody" PlaceholderText="Use shared message" />
+                </StackPanel>
+                <TextBlock x:Name="DurationLabel" Text="Popup duration" Classes="hint" />
+                <ComboBox x:Name="DurationMode" />
+                <TextBox x:Name="SecondsBox" PlaceholderText="Popup seconds" />
               </StackPanel>
               <TextBlock Text="Sound" Classes="hint" />
               <ComboBox x:Name="SoundBox" />
-              <TextBlock Text="Sound volume" Classes="hint" />
+              <TextBlock x:Name="VolumeLabel" Text="Sound volume" Classes="hint" />
               <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" />
-              <Button Classes="compact" Content="Preview sound" HorizontalAlignment="Left" Click="PreviewSound" />
-              <TextBlock Text="Cooldown seconds (0 = none)" Classes="hint" />
+              <Button x:Name="SoundPreview" Classes="compact" Content="Preview sound" HorizontalAlignment="Left" Click="PreviewSound" />
+              <TextBlock x:Name="CooldownLabel" Text="Cooldown seconds (0 = none)" Classes="hint" />
               <TextBox x:Name="CooldownBox" PlaceholderText="0" />
 
-              <TextBlock x:Name="StatusText" Classes="hint" Foreground="{DynamicResource Status.Warning}"
-                         Margin="0,4,0,0" TextWrapping="Wrap" />
+              <StackPanel x:Name="RepeatFields" Spacing="7">
+                <TextBlock x:Name="TimerLabel" Classes="hint" Text="Apply cooldown" />
+                <ComboBox x:Name="ScopeTimer" />
+                <TextBlock x:Name="RepeatLabel" Classes="hint" Text="Notifications during cooldown" />
+                <ComboBox x:Name="RepeatMode" />
+                <TextBlock Classes="section" Text="Test this rule" />
+                <TextBox x:Name="TestChat" PlaceholderText="Sample conversation address (optional)" />
+                <TextBox x:Name="TestSender" PlaceholderText="Sample sender" />
+                <TextBox x:Name="TestNick" PlaceholderText="Your nickname" />
+                <TextBox x:Name="TestOld" PlaceholderText="Previous topic" />
+                <TextBox x:Name="Sample" AcceptsReturn="True" MinHeight="58" PlaceholderText="Paste a message or topic" />
+                <TextBlock x:Name="Result" TextWrapping="Wrap" />
+              </StackPanel>
             </StackPanel>
           </Border>
         </ScrollViewer>
       </Border>
 
-      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="6,8,6,4">
+      <DockPanel Grid.Row="2">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="6,8,6,4">
         <Button Classes="compact" Content="Cancel" IsCancel="True" Click="OnCancel" />
         <Button Classes="compact" Content="Save" IsDefault="True" Click="OnSave" />
       </StackPanel>
+      <TextBlock x:Name="StatusText" Classes="hint" Foreground="{DynamicResource Status.Warning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
     </Grid>
   </Border>
 </Window>

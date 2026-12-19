@@ -11,6 +11,32 @@ namespace Hisa.Services.Tests;
 public sealed class XmppHistoryTests
 {
     [Fact]
+    public async Task GroupedCardsPersistAcrossReopeningWithoutChangingOriginalRows()
+    {
+        using var database = new TestDatabase();
+        const string account = "pilot@example.org";
+        var token = TestContext.Current.CancellationToken;
+        var batch = Guid.NewGuid();
+        var message = CreateMessage("first", "a") with { NotificationEvaluated = true, ShowInFleetFeed = true };
+        using (var history = new XmppHistoryStore(database.ConnectionString))
+        {
+            await history.InitializeAsync(token);
+            await history.InsertAsync(account, message, token, notificationBatch: batch);
+            await history.InsertAsync(account, message with
+            {
+                Body = "second", IdentityKeys = ["b"], RepeatCount = 2, FeedTitle = "Saved ×2"
+            }, token, notificationBatch: batch);
+        }
+        using var reopened = new XmppHistoryStore(database.ConnectionString);
+        await reopened.InitializeAsync(token);
+        var card = Assert.Single(await reopened.ReadAsync(account, null, true, null, token));
+        Assert.Equal("Saved ×2", card.FeedTitle);
+        Assert.Equal("second", card.Body);
+        Assert.Equal(2, (await reopened.ReadAsync(account, message.Conversation, false, null, token)).Count);
+        Assert.Empty(await reopened.ReadAsync("other@example.org", null, true, null, token));
+    }
+
+    [Fact]
     public async Task ClearingFeedPersistsPerAccountAndPreservesUnreadChatHistory()
     {
         using var database = new TestDatabase();

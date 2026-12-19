@@ -235,7 +235,7 @@ public partial class XmppFeedOverlayWindow : Window
     {
         if (sender is not Button button || button.Tag is not XmppMessage message) return;
         FlashButton(button, "Opened");
-        _owner.Navigate(message.Conversation, false, message.LocalId);
+        _owner.Navigate(message.Conversation, false, message.TopicEvent ? null : message.LocalId);
         _owner.Activate();
     }
 

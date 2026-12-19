@@ -509,7 +509,8 @@ internal sealed partial class XmppProtocolSession(
                 client.SetRoomTopic(from, topic, subjectStamp, nick, announce: subjectOnly);
                 if (subjectOnly)
                 {
-                    _joinCopies.Remove(from);
+                    var snapshot = _joinCopies.Remove(from) || delay is not null;
+                    await client.RecordTopicAsync(account, room, nick, topic, snapshot, token);
                     return;
                 }
             }

@@ -179,11 +179,14 @@
 
                   <StackPanel x:Name="RulesPanel" Spacing="8" IsVisible="False">
                     <TextBlock Classes="section" Text="Alert rules" />
-                    <TextBlock Classes="hint" Text="Popup, sound, highlight, and Notifications actions for matching messages." />
+                    <TextBlock Classes="hint" Text="Highest priority first. Each output uses the first rule that specifies it." />
                     <ListBox x:Name="RulesList" Height="260" />
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Button Classes="compact" Content="Add" Click="AddRule" />
                       <Button Classes="compact" Content="Edit" Click="EditRule" />
+                      <Button Classes="compact" Content="Up" Click="MoveUp" />
+                      <Button Classes="compact" Content="Down" Click="MoveDown" />
+                      <Button x:Name="RestoreButton" Classes="compact" Content="Restore default" IsEnabled="False" Click="Restore" />
                       <Button x:Name="RemoveRuleButton" Classes="compact" Content="Remove" Click="RemoveRule" />
                     </StackPanel>
                   </StackPanel>

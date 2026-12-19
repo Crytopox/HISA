@@ -38,6 +38,35 @@ public partial class AlertPopupWindow : Window
     {
         InitializeComponent();
         PositionChanged += OnWindowPositionChanged;
+        LayoutUpdated += UpdateOverflow;
+    }
+
+    internal int VisibleLimit { get; set; } = 1;
+    internal event Action<AlertPopupCard>? DismissRequested;
+
+    private void DismissCard(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: AlertPopupCard card }) DismissRequested?.Invoke(card);
+    }
+
+    internal void ShowNewest() => CardScroll.Offset = default;
+
+    private void UpdateOverflow(object? sender, EventArgs args)
+    {
+        var count = AlertsItemsControl.ItemCount;
+        var limit = Math.Max(1, VisibleLimit);
+        var overflow = count > limit;
+        var max = overflow && AlertsItemsControl.ContainerFromIndex(limit) is { } next && next.Bounds.Y > 0
+            ? next.Bounds.Y : double.PositiveInfinity;
+        if (CardScroll.MaxHeight != max) CardScroll.MaxHeight = max;
+        var hidden = 0;
+        if (CardScroll.Viewport.Height > 0)
+            for (var i = 0; i < count; i++)
+                if (AlertsItemsControl.ContainerFromIndex(i) is { } row &&
+                    (row.Bounds.Bottom <= CardScroll.Offset.Y || row.Bounds.Top >= CardScroll.Offset.Y + CardScroll.Viewport.Height))
+                    hidden++;
+        OverflowLabel.IsVisible = hidden > 0;
+        if (hidden > 0) OverflowLabel.Text = $"{hidden} more · Scroll for alerts";
     }
 
     private static void InvokeConversation(object? sender)

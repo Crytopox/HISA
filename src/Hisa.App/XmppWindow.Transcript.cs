@@ -381,7 +381,7 @@ public partial class XmppWindow
     {
         if (sender is not Button button || button.Tag is not XmppMessage message) return;
         FlashButton(button, "Opened");
-        Navigate(message.Conversation, false, message.LocalId);
+        Navigate(message.Conversation, false, message.TopicEvent ? null : message.LocalId);
     }
 
     private async void CopyFeedBody(object? sender, RoutedEventArgs e)
@@ -586,7 +586,7 @@ public partial class XmppWindow
         var message = FindLoadedMessage(id);
         if (message is null) return;
         if (action.StartsWith("feed-goto:", StringComparison.Ordinal))
-            Navigate(message.Conversation, false, message.LocalId);
+            Navigate(message.Conversation, false, message.TopicEvent ? null : message.LocalId);
         else if (action.StartsWith("feed-copy:", StringComparison.Ordinal))
             _ = CopyTextAsync(message.Body);
     }

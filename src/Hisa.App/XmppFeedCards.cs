@@ -133,6 +133,7 @@ internal static class XmppFeedCards
         var directorbot = accountJid is null ? null : XmppAddresses.Directorbot(accountJid);
         var fromDirectorbot = directorbot is not null && message.Conversation == directorbot;
         var time = XmppFeedAge.Format(message.Timestamp);
+        if (message.CustomCard) return SimpleCard(message, time);
         if (fromDirectorbot && !message.Outgoing && XmppFleetPingParsing.TryParseLineup(message.Body) is { } lineup)
         {
             return new(message, isFleet: true, title: lineup.Title, time: time, subtitle: null, body: lineup.Hurf,
@@ -244,6 +245,11 @@ internal static class XmppFeedCards
                 papChipForeground: PapMutedFg);
         }
 
+        return SimpleCard(message, time);
+    }
+
+    private static XmppFeedCardVm SimpleCard(XmppMessage message, string time)
+    {
         var alertTitle = string.IsNullOrWhiteSpace(message.FeedTitle) ? "Alert" : message.FeedTitle!;
         var accent = message.Highlight ? AlertBar :
             message.Mention ? MentionBar : DividerAccent;

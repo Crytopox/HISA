@@ -8,6 +8,7 @@ public sealed class AlertPopupCard
     public required string Title { get; init; }
     public required string Details { get; init; }
     public Action? OpenConversation { get; init; }
+    public bool Persistent => ExpiresAtUtc == DateTime.MaxValue;
     public bool HasConversation => OpenConversation is not null;
     public IntelOverlayCard? IntelCard { get; init; }
     public ZkillmailOverlayCard? ZkillmailCard { get; init; }

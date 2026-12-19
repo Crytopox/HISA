@@ -43,7 +43,7 @@ public sealed partial class XmppClientService : BackgroundService
     private string? _ownAvatarHash;
     private IReadOnlyList<XmppMessageFilter> _messageFilters = [];
     private HashSet<string> _trustedLinkHosts = new(StringComparer.OrdinalIgnoreCase);
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTimeOffset> _ruleCooldownUntil = new();
+
     private CancellationToken _appToken;
     private CancellationTokenSource? _sessionCancellation;
     private Task? _session;
@@ -422,13 +422,10 @@ public sealed partial class XmppClientService : BackgroundService
         if (rule.Match is XmppAlertMatch.ContainsText or XmppAlertMatch.EqualsText or XmppAlertMatch.Regex &&
             string.IsNullOrWhiteSpace(rule.Text))
             throw new ArgumentException("Enter the text to match.");
-        if (rule.Match == XmppAlertMatch.Regex)
-        {
-            try { _ = new System.Text.RegularExpressions.Regex(rule.Text!); }
-            catch (ArgumentException) { throw new ArgumentException("Enter a valid regular expression."); }
-        }
-        if (rule.Enabled && !rule.Popup && rule.Sound is null && !rule.ShowInFleetFeed && !rule.Highlight)
-            throw new ArgumentException("Select a popup, sound, highlight, or notification-feed action.");
+        XmppAlertMatching.ValidatePatterns(rule);
+        if (rule.Enabled && !rule.Popup && rule.Sound is null && !rule.ShowInFleetFeed && !rule.Highlight &&
+            !rule.Mute && !rule.SuppressPopup && !rule.SuppressFeed && !rule.IsBuiltIn)
+            throw new ArgumentException("Choose at least one alert action.");
         if (rule.CooldownSeconds < 0) throw new ArgumentException("Cooldown cannot be negative.");
         await ReadyAsync();
         await _gate.WaitAsync();
@@ -437,26 +434,19 @@ public sealed partial class XmppClientService : BackgroundService
             var account = RequireAccount();
             var rules = Rules.ToList();
             var index = rules.FindIndex(item => item.Id == rule.Id);
-            if (index >= 0 && rules[index].FleetPings)
+            if (index >= 0 && rules[index].IsBuiltIn)
+            {
+                var original = rules[index];
                 rule = rule with
                 {
-                    Source = XmppAddresses.Directorbot(account.Jid),
-                    Match = XmppAlertMatch.AnyMessage,
-                    Text = null,
-                    FleetPings = true,
-                    SourceScope = XmppAlertSourceScope.Conversation,
-                    Sender = null,
-                    ShowInFleetFeed = true,
-                    FeedTitle = string.IsNullOrWhiteSpace(rule.FeedTitle) ? "Fleet ping" : rule.FeedTitle
+                    Source = original.Source, Match = original.Match, Text = original.Text,
+                    FleetPings = original.FleetPings, DelvePing = original.DelvePing,
+                    SourceScope = XmppAlertSourceScope.Conversation, Topics = false
                 };
-            else
-                rule = rule with
-                {
-                    FleetPings = false,
-                    CooldownSeconds = Math.Clamp(rule.CooldownSeconds, 0, 86_400),
-                    FeedTitle = string.IsNullOrWhiteSpace(rule.FeedTitle) ? null : rule.FeedTitle.Trim(),
-                    FeedSubtitle = string.IsNullOrWhiteSpace(rule.FeedSubtitle) ? null : rule.FeedSubtitle.Trim()
-                };
+            }
+            else rule = rule with { FleetPings = false, DelvePing = false };
+            if (rule.CooldownSeconds > 86400 || rule.PopupSeconds is < 0 or > 86400)
+                throw new ArgumentException("Durations must be between 0 and 86400 seconds.");
             if (index < 0) rules.Add(rule);
             else rules[index] = rule;
             await SaveAsync(_saved with { Rules = rules });
@@ -482,8 +472,8 @@ public sealed partial class XmppClientService : BackgroundService
         await _gate.WaitAsync();
         try
         {
-            if (Rules.Any(rule => rule.Id == id && rule.FleetPings))
-                throw new InvalidOperationException("Edit the Directorbot rule to disable it.");
+            if (Rules.Any(rule => rule.Id == id && rule.IsBuiltIn))
+                throw new InvalidOperationException("Disable the built-in rule instead.");
             await SaveAsync(_saved with { Rules = Rules.Where(rule => rule.Id != id).ToArray() });
         }
         finally { _gate.Release(); }
@@ -678,7 +668,7 @@ public sealed partial class XmppClientService : BackgroundService
         try
         {
             var account = RequireAccount();
-            await _history.ClearAsync(account.Jid, _appToken);
+            await ClearAlertsAsync(account.Jid, true);
             StateChanged?.Invoke();
         }
         finally { _gate.Release(); }
@@ -690,7 +680,7 @@ public sealed partial class XmppClientService : BackgroundService
         await _gate.WaitAsync();
         try
         {
-            await _history.ClearFeedAsync(RequireAccount().Jid, _appToken);
+            await ClearAlertsAsync(RequireAccount().Jid, false);
             StateChanged?.Invoke();
         }
         finally { _gate.Release(); }
@@ -718,7 +708,7 @@ public sealed partial class XmppClientService : BackgroundService
                 FleetPings = true,
                 ShowInFleetFeed = true,
                 FeedTitle = string.IsNullOrWhiteSpace(rules[index].FeedTitle) ||
-                    rules[index].FeedTitle.Equals("Fleet ping", StringComparison.OrdinalIgnoreCase)
+                    string.Equals(rules[index].FeedTitle, "Fleet ping", StringComparison.OrdinalIgnoreCase)
                     ? "Directorbot" : rules[index].FeedTitle
             };
         else
@@ -730,14 +720,19 @@ public sealed partial class XmppClientService : BackgroundService
     private static IReadOnlyList<XmppAlertRule> IncludeDelveBpingRule(IReadOnlyList<XmppAlertRule> existing)
     {
         var source = XmppAddresses.Delve911;
-        if (existing.Any(rule => rule.Source == source && rule.Match == XmppAlertMatch.ContainsText &&
-                string.Equals(rule.Text, "!bping all", StringComparison.OrdinalIgnoreCase)))
-            return existing;
-
+        if (existing.Any(rule => rule.DelvePing)) return existing;
         var rules = existing.ToList();
+        var index = rules.FindIndex(rule => rule.Source == source && rule.Match == XmppAlertMatch.ContainsText &&
+            string.Equals(rule.Text, "!bping all", StringComparison.OrdinalIgnoreCase) &&
+            rule.FeedTitle == "Delve911" && rule.Sender is null && rule.SourceScope == XmppAlertSourceScope.Conversation);
+        if (index >= 0)
+        {
+            rules[index] = rules[index] with { DelvePing = true };
+            return rules;
+        }
         rules.Add(new(Guid.NewGuid(), source, XmppAlertMatch.ContainsText, "!bping all",
             true, "pidgin_alert.wav", ShowInFleetFeed: true, Highlight: true,
-            FeedTitle: "Delve911", FeedSubtitle: "{sender}: {body}"));
+            FeedTitle: "Delve911", FeedSubtitle: "{sender}: {body}") { DelvePing = true });
         return rules;
     }
 
@@ -1106,80 +1101,13 @@ public sealed partial class XmppClientService : BackgroundService
         {
             IsFleetPing = fleetPing is not null,
             IsDelveBping = delveBping is not null,
+            FeedTitle = broadcast is not null ? XmppFleetPingParsing.FeedTitleForTarget(broadcast.BroadcastTo, broadcast.IsStructured)
+                : fromDirectorbot ? "Directorbot" : delveBping?.Title,
+            FeedSubtitle = delveBping is null ? null : XmppAlertFeedFormatting.DisplaySender(message),
             BroadcastTo = broadcast?.BroadcastTo,
             Mention = !message.Outgoing && nickname is not null && XmppAddresses.Mentions(message.Body, nickname)
         };
-        var matched = message.Outgoing || message.Recovered
-            ? Array.Empty<XmppAlertRule>()
-            : Rules.Where(rule => XmppAlertMatching.Matches(rule, message)).ToArray();
-        var feedRule = matched.FirstOrDefault(rule => rule.ShowInFleetFeed);
-        var showInFeed = fromDirectorbot || feedRule is not null;
-        message = message with
-        {
-            ShowInFleetFeed = showInFeed,
-            Highlight = matched.Any(rule => rule.Highlight),
-            FeedTitle = showInFeed
-                ? (broadcast is not null
-                    ? XmppFleetPingParsing.FeedTitleForTarget(broadcast.BroadcastTo, broadcast.IsStructured)
-                    : delveBping is not null
-                        ? (string.IsNullOrWhiteSpace(delveBping.Title) ? "Delve911" : delveBping.Title)
-                        : (string.IsNullOrWhiteSpace(feedRule?.FeedTitle)
-                            ? (fromDirectorbot ? "Directorbot" : "Alert")
-                            : feedRule!.FeedTitle))
-                : null,
-            FeedSubtitle = showInFeed
-                ? (delveBping is not null
-                    ? XmppAlertFeedFormatting.DisplaySender(message)
-                    : !string.IsNullOrWhiteSpace(feedRule?.FeedSubtitle)
-                        ? XmppAlertFeedFormatting.Apply(feedRule.FeedSubtitle, message)
-                        : null)
-                : null
-        };
-        if (!await _history.InsertAsync(account, message, token, delivery, readAtJoin)) return;
-        MessageReceived?.Invoke(message);
-        if (message.Recovered || message.Outgoing) return;
-        // Do Not Disturb silences every Jabber alert: no sound, no popup. Messages still arrive, count as
-        // unread and show in the feed; rule cooldowns are left untouched so nothing is used up while muted.
-        if (OwnPresencePreferences.Show == XmppPresenceShow.DoNotDisturb) return;
-
-        var now = DateTimeOffset.UtcNow;
-        var notificationRules = matched
-            .Where(rule => rule.Popup || !string.IsNullOrWhiteSpace(rule.Sound))
-            .OrderByDescending(rule => rule.SourceScope == XmppAlertSourceScope.Conversation ? 2 :
-                rule.SourceScope == XmppAlertSourceScope.Anywhere ? 0 : 1)
-            .ThenByDescending(rule => !string.IsNullOrWhiteSpace(rule.Sender))
-            .ThenByDescending(rule => rule.Match switch
-            {
-                XmppAlertMatch.ContainsText or XmppAlertMatch.EqualsText or XmppAlertMatch.Regex => 2,
-                XmppAlertMatch.NicknameMention => 1,
-                _ => 0
-            }).ToArray();
-        var alertable = notificationRules
-            .Where(rule =>
-            {
-                if (rule.CooldownSeconds <= 0) return true;
-                if (_ruleCooldownUntil.TryGetValue(rule.Id, out var until) && until > now) return false;
-                _ruleCooldownUntil[rule.Id] = now.AddSeconds(rule.CooldownSeconds);
-                return true;
-            }).ToArray();
-        var primarySoundRule = notificationRules.FirstOrDefault(rule => !string.IsNullOrWhiteSpace(rule.Sound));
-        var soundOnCooldown = primarySoundRule is not null && !alertable.Contains(primarySoundRule);
-        var sounds = new List<XmppAlertSound>();
-        if (!soundOnCooldown && (notificationRules.Length == 0 || alertable.Length > 0))
-        {
-            sounds.AddRange(alertable.Where(rule => !string.IsNullOrWhiteSpace(rule.Sound))
-                .Select(rule => new XmppAlertSound(rule.Sound!, rule.Volume)));
-            var soft = AlertSoundPreferences;
-            if (message.Mention && soft.SoftPingMentions && !string.IsNullOrWhiteSpace(soft.SoftPingMentionSound))
-                sounds.Add(new(soft.SoftPingMentionSound, soft.SoftPingMentionVolume));
-            if (message.Conversation.Kind == XmppConversationKind.Direct && soft.SoftPingDirectMessages &&
-                !string.IsNullOrWhiteSpace(soft.SoftPingDirectSound))
-                sounds.Add(new(soft.SoftPingDirectSound, soft.SoftPingDirectVolume));
-        }
-        var popup = alertable.Any(rule => rule.Popup);
-        if (popup || sounds.Count > 0)
-            AlertReceived?.Invoke(new(message, popup, sounds.FirstOrDefault()?.Sound, sounds.FirstOrDefault()?.Volume ?? 0.4)
-                { SoundCandidates = sounds.ToArray() });
+        await ProcessEventAsync(account, message, token, delivery, readAtJoin);
     }
 
     internal async Task<(DateTimeOffset Stamp, bool New)> BaselineAsync(string account, CancellationToken token)

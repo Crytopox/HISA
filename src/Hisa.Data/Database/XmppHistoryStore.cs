@@ -20,7 +20,8 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
     // feed queries no longer parse every stored message.
     private const string FeedAlertSql = "FeedAlert = 1";
     private const string MainFeedSql = $"""
-        ((Kind = $dirKind AND Address = $dirJid AND Outgoing = 0) OR {FeedAlertSql})
+        (((Kind = $dirKind AND Address = $dirJid AND Outgoing = 0) OR {FeedAlertSql})
+          AND COALESCE(json_extract(Value, '$.NotificationEvaluated'),0) = 0)
         """;
     private const string FeedAlertColumnSql = "FeedAlert INTEGER GENERATED ALWAYS AS (json_extract(Value, '$.ShowInFleetFeed')) VIRTUAL";
     private const string OutgoingColumnSql = "Outgoing INTEGER GENERATED ALWAYS AS (json_extract(Value, '$.Outgoing')) VIRTUAL";
@@ -74,6 +75,17 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         using var command = db.CreateCommand();
         command.CommandText = SqliteDatabaseInitializer.SettingsSchema + "\n" +
             MessageSchema("main") + """
+            CREATE TABLE IF NOT EXISTS XmppNotification (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, Account TEXT NOT NULL, Batch TEXT NOT NULL,
+                MessageId INTEGER REFERENCES XmppMessage(Id) ON DELETE CASCADE,
+                Stamp INTEGER NOT NULL, Unread INTEGER NOT NULL, Value TEXT NOT NULL,
+                UNIQUE(Account, Batch)
+            );
+            CREATE INDEX IF NOT EXISTS IX_XmppNotification_Time ON XmppNotification(Account, Stamp);
+            CREATE INDEX IF NOT EXISTS IX_XmppNotification_Source ON XmppNotification(MessageId);
+            CREATE TABLE IF NOT EXISTS XmppTopic (
+                Account TEXT NOT NULL, Room TEXT NOT NULL, Value TEXT NOT NULL, PRIMARY KEY(Account, Room)
+            );
             CREATE TABLE IF NOT EXISTS XmppCheckpoint (
                 Account TEXT NOT NULL, Archive TEXT NOT NULL, Stamp INTEGER NOT NULL,
                 PRIMARY KEY (Account, Archive)
@@ -192,8 +204,55 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         CREATE INDEX IF NOT EXISTS {database}.IX_XmppHistoryCopy_Fingerprint ON XmppHistoryCopy(Account, Address, Fingerprint);
         """;
 
+    // Message-backed cards follow the unread state of their source. Topic cards have
+    // their own read flag and a distinct id range, never a row in chat history.
+    private const long TopicIdBase = 1L << 60;
+    private static readonly string NotificationsSql = $"""
+        SELECT n.Value, COALESCE(m.Unread,n.Unread) AS Unread,
+               COALESCE(n.MessageId,n.Id + {TopicIdBase}) AS LocalId, n.Stamp
+        FROM XmppNotification n LEFT JOIN XmppMessage m ON m.Id=n.MessageId
+        WHERE n.Account=$account
+        """;
+
+    public async Task<string?> LastTopicAsync(string account, string room, CancellationToken token)
+    {
+        using var lease = await OpenAsync(token);
+        using var query = Create(lease.Connection, null,
+            "SELECT Value FROM XmppTopic WHERE Account=$account AND Room=$room",
+            ("$account", account), ("$room", room));
+        return await query.ExecuteScalarAsync(token) as string;
+    }
+
+    public async Task SaveTopicAsync(string account, XmppMessage topic, Guid? batch, CancellationToken token)
+    {
+        using var lease = await OpenAsync(token);
+        var db = lease.Connection;
+        using var tx = db.BeginTransaction();
+        using var update = Create(db, tx, """
+            INSERT INTO XmppTopic(Account,Room,Value) VALUES($account,$room,$topic)
+            ON CONFLICT(Account,Room) DO UPDATE SET Value=excluded.Value
+            """, ("$account", account), ("$room", topic.Conversation.Jid), ("$topic", topic.Body));
+        await update.ExecuteNonQueryAsync(token);
+        if (batch is { } id) await SaveCardAsync(db, tx, account, topic, id, null, token);
+        await tx.CommitAsync(token);
+    }
+
+    private static async Task SaveCardAsync(SqliteConnection db, SqliteTransaction tx, string account,
+        XmppMessage card, Guid batch, long? source, CancellationToken token)
+    {
+        using var command = Create(db, tx, """
+            INSERT INTO XmppNotification(Account,Batch,MessageId,Stamp,Unread,Value)
+            VALUES($account,$batch,$source,$stamp,$unread,$value)
+            ON CONFLICT(Account,Batch) DO UPDATE SET MessageId=excluded.MessageId,
+                Stamp=excluded.Stamp, Unread=excluded.Unread, Value=excluded.Value
+            """, ("$account", account), ("$batch", batch.ToString()), ("$source", (object?)source ?? DBNull.Value),
+            ("$stamp", card.Timestamp.ToUnixTimeMilliseconds()), ("$unread", card.Unread ? 1 : 0),
+            ("$value", JsonSerializer.Serialize(card)));
+        await command.ExecuteNonQueryAsync(token);
+    }
+
     public async Task<bool> InsertAsync(string account, XmppMessage message, CancellationToken token,
-        XmppHistoryDelivery delivery = XmppHistoryDelivery.None, DateTimeOffset? readAtJoin = null)
+        XmppHistoryDelivery delivery = XmppHistoryDelivery.None, DateTimeOffset? readAtJoin = null, Guid? notificationBatch = null)
     {
         var older = MessageRetentionOrNull() is { } retention &&
             message.Timestamp < DateTimeOffset.UtcNow - retention;
@@ -274,6 +333,8 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 ("$address", message.Conversation.Jid), ("$stamp", stamp),
                 ("$unread", unread ? 1 : 0), ("$value", JsonSerializer.Serialize(message)));
             existingId = (long)(await insert.ExecuteScalarAsync(token))!;
+            if (!older && notificationBatch is { } batch)
+                await SaveCardAsync(db, transaction, account, message, batch, existingId, token);
             unreadInserted = unread;
         }
 
@@ -322,6 +383,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         var db = lease.Connection;
         using var command = Create(db, null, $$"""
             SELECT Value, Unread, LocalId FROM (
+                {{(pingsOnly ? NotificationsSql + " UNION ALL " : "")}}
                 SELECT Value, Unread, Id AS LocalId, Stamp FROM main.XmppMessage
                 WHERE Account = $account AND {{mainFilter}}
                 UNION ALL
@@ -421,6 +483,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         using var lease = await OpenAsync(CancellationToken.None);
         var db = lease.Connection;
         using var command = Create(db, null, $$"""
+            {{(pingsOnly ? "SELECT 1 FROM (" + NotificationsSql + ") WHERE (Stamp < $stamp OR (Stamp = $stamp AND LocalId < $id)) " + cutoff + " UNION ALL " : "")}}
             SELECT 1 FROM main.XmppMessage
             WHERE Account = $account
               AND (Stamp < $stamp OR (Stamp = $stamp AND Id < $id))
@@ -452,6 +515,9 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         using var lease = await OpenAsync(token);
         using var command = Create(lease.Connection, null, $$"""
             SELECT SUM(Total) FROM (
+                SELECT COUNT(*) AS Total FROM ({{NotificationsSql}})
+                WHERE Unread=1 AND Stamp > {{FeedCutoffSql}}
+                UNION ALL
                 SELECT COUNT(*) AS Total FROM main.XmppMessage
                 WHERE Account = $account AND Unread = 1 AND Stamp > {{FeedCutoffSql}} AND {{MainFeedSql}}
                 UNION ALL
@@ -475,8 +541,19 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         var db = lease.Connection;
         using var transaction = db.BeginTransaction();
         var changed = 0;
+        var topicChanges = 0;
         foreach (var row in visible.Where(row => row.Unread))
         {
+            if (row.TopicEvent)
+            {
+                using var mark = Create(db, transaction, """
+                    UPDATE XmppNotification SET Unread=0 WHERE Account=$account AND Id=$id
+                    AND Stamp=$stamp AND Unread=1
+                    """, ("$account", account), ("$id", row.LocalId - TopicIdBase),
+                    ("$stamp", row.Timestamp.ToUnixTimeMilliseconds()));
+                topicChanges += await mark.ExecuteNonQueryAsync(token);
+                continue;
+            }
             var database = row.LocalId < 0 ? "roomSession" : "main";
             using var read = Create(db, transaction, $"""
                 UPDATE {database}.XmppMessage SET Unread = 0
@@ -494,7 +571,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         }
         await transaction.CommitAsync(token);
         if (changed > 0) AdjustCount(account, conversation, -changed);
-        return changed;
+        return changed + topicChanges;
     }
 
     private static string ReadKey(XmppConversation conversation) => "$read/" + conversation.Jid;
@@ -528,7 +605,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         var parameters = Array.Empty<(string Key, object Value)>();
         if (MessageRetentionOrNull() is { } retention)
         {
-            sql += "DELETE FROM main.XmppMessage WHERE Stamp < $cutoff;";
+            sql += "DELETE FROM XmppNotification WHERE Stamp < $cutoff; DELETE FROM main.XmppMessage WHERE Stamp < $cutoff;";
             parameters = [("$cutoff", (DateTimeOffset.UtcNow - retention).ToUnixTimeMilliseconds())];
         }
         await ExecuteAsync(sql, token, parameters);
@@ -569,6 +646,8 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         using var command = Create(db, transaction, """
             INSERT INTO XmppCheckpoint (Account, Archive, Stamp) VALUES ($account, '$cleared', $stamp)
             ON CONFLICT (Account, Archive) DO UPDATE SET Stamp = MAX(Stamp, excluded.Stamp);
+            DELETE FROM XmppNotification WHERE Account = $account;
+            DELETE FROM XmppTopic WHERE Account = $account;
             DELETE FROM main.XmppMessage WHERE Account = $account;
             DELETE FROM roomSession.XmppMessage WHERE Account = $account;
             DELETE FROM XmppCheckpoint WHERE Account = $account AND Archive LIKE '$read/%';

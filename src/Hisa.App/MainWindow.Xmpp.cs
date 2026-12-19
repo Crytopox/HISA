@@ -76,7 +76,8 @@ public partial class MainWindow
             (alert.Sound is { } sound ? [new XmppAlertSound(sound, alert.Volume)] : []));
         if (!alert.Popup || !_alertPopupSettings.Enabled) return;
         var message = alert.Message;
-        var preview = message.Body.Length <= 240 ? message.Body : $"{message.Body[..240]}…";
+        var body = message.CustomCard ? message.FeedSubtitle ?? message.Body : message.Body;
+        var preview = body.Length <= 240 ? body : $"{body[..240]}…";
         var title = !string.IsNullOrWhiteSpace(message.FeedTitle) ? message.FeedTitle :
             message.IsFleetPing ? "Fleet ping · Directorbot" :
             message.ShowInFleetFeed ? $"Alert · {message.Conversation.Jid}" : message.Conversation.Jid;
@@ -89,7 +90,8 @@ public partial class MainWindow
             Title = title,
             Details = preview,
             TimestampLabel = message.Timestamp.ToLocalTime().ToString("HH:mm:ss"),
-            ExpiresAtUtc = DateTime.UtcNow.AddSeconds(_alertPopupSettings.AutoDismissSeconds),
+            ExpiresAtUtc = alert.PopupSeconds == 0 ? DateTime.MaxValue :
+                DateTime.UtcNow.AddSeconds(alert.PopupSeconds ?? _alertPopupSettings.AutoDismissSeconds),
             OpenConversation = () => ShowXmppWindow(message.Conversation, message.IsFleetPing),
             FeedCard = feedCard.IsRichCard ? feedCard : null
         });

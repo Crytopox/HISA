@@ -904,7 +904,8 @@ public partial class XmppWindow
 
     internal static bool SameTranscript(IReadOnlyList<XmppMessage> old, IReadOnlyList<XmppMessage> current) =>
         old.Count == current.Count && old.Zip(current).All(pair =>
-            pair.First.LocalId == pair.Second.LocalId && pair.First.Unread == pair.Second.Unread);
+            pair.First.LocalId == pair.Second.LocalId && pair.First.Unread == pair.Second.Unread &&
+            pair.First.RepeatCount == pair.Second.RepeatCount);
 
     private void UpdateSidebar()
     {

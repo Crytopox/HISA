@@ -738,8 +738,7 @@ public partial class MainWindow : Window
         EnsureAlertPopupWindow();
         _alertPopupCards.Insert(0, card);
         _alertPopupCleanupTimer.Start();
-        while (_alertPopupCards.Count > _alertPopupSettings.MaxCards)
-            _alertPopupCards.RemoveAt(_alertPopupCards.Count - 1);
+        _alertPopupWindow!.ShowNewest();
         if (!_isAlertPopupDragMode) PositionAlertPopupWindow();
         _alertPopupWindow!.Show();
         if (!_isAlertPopupDragMode) PositionAlertPopupWindow();
@@ -943,6 +942,12 @@ public partial class MainWindow : Window
             DataContext = _boundVm,
             XmppClient = _xmpp
         };
+        _alertPopupWindow.DismissRequested += card =>
+        {
+            _alertPopupCards.Remove(card);
+            if (_alertPopupCards.Count == 0 && !_isAlertPopupDragMode) _alertPopupWindow?.Hide();
+            UpdateAlertPopupClickThrough();
+        };
         _alertPopupWindow.DragPositionCommitted += OnAlertPopupDragPositionCommitted;
         _alertPopupWindow.SystemNavigationRequested += OnAlertPopupSystemNavigationRequested;
         _alertPopupWindow.Closed += (_, _) => _alertPopupWindow = null;
@@ -971,6 +976,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        _alertPopupWindow.VisibleLimit = _alertPopupSettings.MaxCards;
         _alertPopupWindow.Opacity = _alertPopupSettings.Opacity;
         _alertPopupWindow.IsDragModeEnabled = _isAlertPopupDragMode;
         UpdateAlertPopupClickThrough();

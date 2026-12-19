@@ -30,6 +30,138 @@ namespace Hisa.App.Tests;
 public sealed class XmppWorkspaceTests
 {
     [AvaloniaFact]
+    public async Task AlertEditorPreservesAdvancedSettingsAndPreviewsWithoutDelivery()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hisa-alert-{Guid.NewGuid():N}.db");
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
+        using var history = new XmppHistoryStore(connection);
+        using var client = new XmppClientService(new SqliteSettingsService(connection), history,
+            NullLogger<XmppClientService>.Instance);
+        var token = TestContext.Current.CancellationToken;
+        await client.StartAsync(token);
+        try
+        {
+            await client.ConfigureAsync("pilot@example.org", null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            var chat = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+            var rule = new XmppAlertRule(Guid.NewGuid(), chat, XmppAlertMatch.AnyMessage, null, true,
+                "test.wav", FeedTitle: "{room}", ShowInFleetFeed: true)
+                { All = ["urgent"], PopupBody = "Private", Repeats = XmppRepeatAction.Group };
+            var editor = new XmppAlertRuleWindow(client, rule, chat);
+            editor.Show();
+            try
+            {
+                var mode = editor.FindControl<CheckBox>("AdvancedBox")!;
+                Assert.True(mode.IsChecked);
+                editor.FindControl<TextBox>("Sample")!.Text = "urgent";
+                await WaitUntilAsync(() => editor.FindControl<TextBlock>("Result")!.Text?.Contains("Private") == true);
+                Assert.Empty(await client.ReadAsync(null, true));
+                mode.IsChecked = false;
+                editor.FindControl<Slider>("VolumeSlider")!.Value = 25;
+                editor.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Save"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitUntilAsync(() => editor.Saved);
+                var saved = Assert.Single(client.Rules);
+                Assert.Equal("urgent", Assert.Single(saved.All));
+                Assert.Equal("Private", saved.PopupBody);
+                Assert.Equal(0.25, saved.Volume);
+                Assert.Equal(XmppRepeatAction.Group, saved.Repeats);
+            }
+            finally { if (editor.IsVisible) editor.Close(); }
+        }
+        finally
+        {
+            await client.StopAsync(token);
+            history.Dispose();
+            File.Delete(path);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SwitchingFromDirectMentionsToTopicsSavesOnlyRoomScope()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hisa-topic-{Guid.NewGuid():N}.db");
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
+        using var history = new XmppHistoryStore(connection);
+        using var client = new XmppClientService(new SqliteSettingsService(connection), history,
+            NullLogger<XmppClientService>.Instance);
+        var token = TestContext.Current.CancellationToken;
+        await client.StartAsync(token);
+        try
+        {
+            await client.ConfigureAsync("pilot@example.org", null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            var editor = new XmppAlertRuleWindow(client, null, new(XmppConversationKind.Direct, "friend@example.org"));
+            editor.Show();
+            try
+            {
+                ComboBox Box(string name) => editor.FindControl<ComboBox>(name)!;
+                editor.FindControl<CheckBox>("AdvancedBox")!.IsChecked = true;
+                Box("MatchBox").SelectedIndex = 4;
+                Assert.True(editor.FindControl<TextBox>("TestNick")!.IsVisible);
+                Box("ScopeBox").SelectedIndex = (int)XmppAlertSourceScope.AnyDirect;
+                var includes = editor.FindControl<TextBox>("IncludeChats")!;
+                includes.Text = "friend@example.org";
+                Box("EventBox").SelectedIndex = 1;
+                Assert.True(string.IsNullOrEmpty(includes.Text));
+                Assert.False(Box("ScopeBox").IsVisible);
+                Assert.False(Box("KindBox").IsVisible);
+                Assert.False(editor.FindControl<TextBox>("TestNick")!.IsVisible);
+                Assert.Equal("All rooms", Box("TopicScope").SelectedItem);
+                Box("TopicScope").SelectedIndex = 1;
+                editor.FindControl<TextBox>("TopicAddress")!.Text = "ops@conference.example.org";
+                Box("EventBox").SelectedIndex = 0;
+                Assert.Equal(4, Box("MatchBox").SelectedIndex);
+                Assert.Equal("friend@example.org", includes.Text);
+                Box("ScopeBox").SelectedIndex = (int)XmppAlertSourceScope.Conversation;
+                Assert.Equal("friend@example.org", editor.FindControl<TextBox>("AddressBox")!.Text);
+                Box("EventBox").SelectedIndex = 1;
+                Box("PopupBox").SelectedIndex = 0;
+                Box("FleetFeedBox").SelectedIndex = 1;
+                Assert.False(Box("DurationMode").IsVisible);
+                Assert.False(Box("RepeatMode").IsVisible);
+                editor.FindControl<TextBox>("CooldownBox")!.Text = "60";
+                await WaitUntilAsync(() => Box("RepeatMode").IsVisible);
+                editor.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Save"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitUntilAsync(() => editor.Saved);
+                var saved = Assert.Single(client.Rules);
+                Assert.True(saved.Topics);
+                Assert.Empty(saved.Conversations);
+                Assert.Equal(XmppAlertMatch.AnyMessage, saved.Match);
+                Assert.Equal(new XmppConversation(XmppConversationKind.Room, "ops@conference.example.org"), saved.Source);
+            }
+            finally { if (editor.IsVisible) editor.Close(); }
+        }
+        finally
+        {
+            await client.StopAsync(token);
+            history.Dispose();
+            File.Delete(path);
+        }
+    }
+
+    [AvaloniaFact]
+    public void PersistentPopupOverflowRetainsCardsAndSupportsDismissal()
+    {
+        var popup = new AlertPopupWindow { Width = 360, Height = 320, VisibleLimit = 1 };
+        var cards = new System.Collections.ObjectModel.ObservableCollection<Hisa.App.ViewModels.AlertPopupCard>();
+        for (var i = 0; i < 3; i++)
+            cards.Add(new() { Title = $"Alert {i}", Details = "Test", TimestampLabel = "12:00", ExpiresAtUtc = DateTime.MaxValue });
+        popup.DismissRequested += card => cards.Remove(card);
+        popup.FindControl<ItemsControl>("AlertsItemsControl")!.ItemsSource = cards;
+        popup.Show();
+        try
+        {
+            popup.UpdateLayout();
+            Assert.True(popup.FindControl<TextBlock>("OverflowLabel")!.IsVisible);
+            popup.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Dismiss ×"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(2, cards.Count);
+            Assert.Equal("Alert 1", cards[0].Title);
+        }
+        finally { popup.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task FeedTemplatesShowCompleteBodiesAndShareTheFleetPortrait()
     {
         const string account = "pilot@example.org";

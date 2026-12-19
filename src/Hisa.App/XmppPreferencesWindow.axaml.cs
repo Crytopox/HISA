@@ -39,7 +39,10 @@ internal partial class XmppPreferencesWindow : Window
         LoadFields();
         ShowSection(section);
         RulesList.SelectionChanged += (_, _) =>
-            RemoveRuleButton.IsEnabled = RulesList.SelectedItem is RuleRow { Rule.FleetPings: false };
+        {
+            RemoveRuleButton.IsEnabled = RulesList.SelectedItem is RuleRow { Rule.IsBuiltIn: false };
+            RestoreButton.IsEnabled = RulesList.SelectedItem is RuleRow { Rule.IsBuiltIn: true };
+        };
         RemoveRuleButton.IsEnabled = false;
         UpdateAccountConnectionButtons();
         if (section == XmppPreferencesSection.MessageFilters && !string.IsNullOrWhiteSpace(prefillFilterSender))
@@ -222,7 +225,21 @@ internal partial class XmppPreferencesWindow : Window
         AlertSoundPlayer.Play(MentionSoundBox.SelectedItem as string ?? "regular_notification.wav", MentionVolume.Value / 100);
 
     private void RefreshRules() =>
-        RulesList.ItemsSource = _client.Rules.Select(rule => new RuleRow(rule)).ToArray();
+        RulesList.ItemsSource = XmppAlertMatching.Ordered(_client.Rules)
+            .Select((rule, index) => new RuleRow(rule, index + 1)).ToArray();
+
+    private void MoveUp(object? sender, RoutedEventArgs e) => ChangePriority(-1);
+    private void MoveDown(object? sender, RoutedEventArgs e) => ChangePriority(1);
+    private void Restore(object? sender, RoutedEventArgs e) => ChangePriority(0);
+
+    private async void ChangePriority(int offset) => await RunAsync(async () =>
+    {
+        if (RulesList.SelectedItem is not RuleRow row) return;
+        if (offset == 0) await _client.RestoreRuleAsync(row.Rule);
+        else await _client.MoveRuleAsync(row.Rule.Id, offset);
+        RefreshRules();
+        RulesList.SelectedItem = RulesList.Items.OfType<RuleRow>().FirstOrDefault(r => r.Rule.Id == row.Rule.Id);
+    });
 
     private void RefreshFilters() =>
         FiltersList.ItemsSource = _filters.Select(filter => new FilterRow(filter)).ToArray();
@@ -475,16 +492,17 @@ internal partial class XmppPreferencesWindow : Window
         }
     }
 
-    private sealed record RuleRow(XmppAlertRule Rule)
+    private sealed record RuleRow(XmppAlertRule Rule, int Position)
     {
         public override string ToString()
         {
-            if (Rule.FleetPings)
-                return Rule.Enabled ? "Directorbot fleet pings" : "Directorbot fleet pings · Disabled";
+            var prefix = $"{Position}. " + (Rule.Enabled ? "" : "Disabled · ") +
+                (Rule.IsBuiltIn ? "Built-in · " : "") + (Rule.Name is null ? "" : Rule.Name + " · ");
+            if (Rule.FleetPings) return prefix + "Directorbot fleet pings";
             var source = Rule.SourceScope switch
             {
-                XmppAlertSourceScope.Anywhere => "Anywhere",
-                XmppAlertSourceScope.AnyDirect => "Any direct",
+                XmppAlertSourceScope.Anywhere => Rule.Topics ? "All rooms" : "Anywhere",
+                XmppAlertSourceScope.AnyDirect => "Any direct chat",
                 XmppAlertSourceScope.AnyRoom => "Any room",
                 _ => Rule.Source.Jid
             };
@@ -499,11 +517,12 @@ internal partial class XmppPreferencesWindow : Window
             var actions = new[]
             {
                 Rule.Popup ? "Popup" : null,
-                Rule.Sound,
-                Rule.Highlight ? "Highlight" : null,
+                Rule.Mute ? "Mute" : Rule.Sound,
+                Rule.Highlight && !Rule.Topics ? "Highlight" : null,
                 Rule.ShowInFleetFeed ? "Notifications" : null
             }.OfType<string>();
-            return $"{source} · {match} · {string.Join(" + ", actions)}";
+            if (Rule.Topics) match = Rule.Match == XmppAlertMatch.AnyMessage ? "Topic change" : $"New topic · {match}";
+            return prefix + $"{source} · {match} · {string.Join(" + ", actions)}";
         }
     }
 

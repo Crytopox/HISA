@@ -159,6 +159,14 @@ public sealed record XmppMessage(XmppConversation Conversation, string Sender, s
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public long LocalId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OccupantJid { get; init; }
+    public bool TopicEvent { get; init; }
+    public string? PreviousTopic { get; init; }
+    public bool TopicSnapshot { get; init; }
+    public bool NotificationEvaluated { get; init; }
+    public int RepeatCount { get; init; }
+    public bool CustomCard { get; init; }
     public bool Mention { get; init; }
     public bool ShowInFleetFeed { get; init; }
     public bool Highlight { get; init; }
@@ -237,12 +245,42 @@ public sealed record XmppAlertRule(
     bool ShowInFleetFeed = false,
     bool Highlight = false,
     string? FeedTitle = null,
-    string? FeedSubtitle = null);
+    string? FeedSubtitle = null)
+{
+    public string? Name { get; init; }
+    public bool DelvePing { get; init; }
+    public bool IsBuiltIn => FleetPings || DelvePing;
+    public bool Topics { get; init; }
+    public bool CatchUp { get; init; }
+    public string[] Conversations { get; init; } = [];
+    public string[] ExceptConversations { get; init; } = [];
+    public string[] Senders { get; init; } = [];
+    public string[] ExceptSenders { get; init; } = [];
+    public string[] Any { get; init; } = [];
+    public string[] All { get; init; } = [];
+    public string[] Exclude { get; init; } = [];
+    public bool MatchCase { get; init; }
+    public bool WholeWords { get; init; }
+    public bool Mute { get; init; }
+    public bool SuppressPopup { get; init; }
+    public bool SuppressFeed { get; init; }
+    public string? PopupTitle { get; init; }
+    public string? PopupBody { get; init; }
+    // Null inherits the global duration. Zero keeps the card until dismissal.
+    public int? PopupSeconds { get; init; }
+    public XmppCooldownScope CooldownScope { get; init; }
+    public XmppRepeatAction Repeats { get; init; }
+    public int? Priority { get; init; }
+}
+
+public enum XmppCooldownScope { Rule, Conversation, Sender, ConversationSender }
+public enum XmppRepeatAction { Keep, Skip, Group }
 
 public sealed record XmppAlertSound(string Sound, double Volume);
 
 public sealed record XmppAlert(XmppMessage Message, bool Popup, string? Sound, double Volume)
 {
+    public int? PopupSeconds { get; init; }
     public IReadOnlyList<XmppAlertSound>? SoundCandidates { get; init; }
 }
 
@@ -308,29 +346,10 @@ public static class XmppAddresses
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 }
 
-public static class XmppAlertMatching
+public static partial class XmppAlertMatching
 {
-    public static bool Matches(XmppAlertRule rule, XmppMessage message, string? nickname = null)
-    {
-        if (!rule.Enabled) return false;
-        // System Directorbot rule: all inbound Directorbot traffic (feed/alerts), not only parsed fleet cards.
-        if (rule.FleetPings)
-            return !message.Outgoing && MatchesSource(rule, message.Conversation);
-        if (!MatchesSource(rule, message.Conversation)) return false;
-        if (!MatchesSender(rule.Sender, message)) return false;
-        return rule.Match switch
-        {
-            XmppAlertMatch.AnyMessage => true,
-            XmppAlertMatch.ContainsText => rule.Text is { Length: > 0 } text &&
-                message.Body.Contains(text, StringComparison.OrdinalIgnoreCase),
-            XmppAlertMatch.EqualsText => rule.Text is { Length: > 0 } text &&
-                message.Body.Equals(text, StringComparison.OrdinalIgnoreCase),
-            XmppAlertMatch.Regex => MatchesRegex(message.Body, rule.Text),
-            XmppAlertMatch.NicknameMention => message.Mention ||
-                (nickname is { Length: > 0 } && XmppAddresses.Mentions(message.Body, nickname)),
-            _ => false
-        };
-    }
+    public static bool Matches(XmppAlertRule rule, XmppMessage message, string? nickname = null) =>
+        Evaluate(rule, message, nickname) is not null;
 
     public static bool ShouldHighlight(IEnumerable<XmppAlertRule> rules, XmppMessage message, string? nickname = null) =>
         !message.Outgoing && rules.Any(rule => rule.Highlight && Matches(rule, message, nickname));
@@ -348,23 +367,12 @@ public static class XmppAlertMatching
     {
         if (string.IsNullOrWhiteSpace(filter)) return true;
         var needle = filter.Trim();
+        if (string.Equals(needle, message.OccupantJid, StringComparison.OrdinalIgnoreCase)) return true;
         var bare = XmppAddresses.Bare(message.Sender) ?? message.Sender;
         if (bare.Equals(needle, StringComparison.OrdinalIgnoreCase)) return true;
         var nick = message.Sender.Contains('/') ? message.Sender[(message.Sender.IndexOf('/') + 1)..] :
             bare.Contains('@') ? bare[..bare.IndexOf('@')] : bare;
         return nick.Equals(needle, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool MatchesRegex(string body, string? pattern)
-    {
-        if (string.IsNullOrWhiteSpace(pattern)) return false;
-        try
-        {
-            return Regex.IsMatch(body, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException) { return false; }
-        catch (RegexMatchTimeoutException) { return false; }
     }
 }
 

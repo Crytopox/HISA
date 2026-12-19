@@ -19,10 +19,16 @@
           BorderThickness="0"
           PointerPressed="OnRootPointerPressed"
           PointerReleased="OnRootPointerReleased">
+    <Grid RowDefinitions="Auto,*">
+      <TextBlock x:Name="OverflowLabel" Background="#ED1C2330" Foreground="White" Padding="8,4"
+                 HorizontalAlignment="Stretch" IsVisible="False" />
+      <ScrollViewer x:Name="CardScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <ItemsControl x:Name="AlertsItemsControl">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:AlertPopupCard">
           <StackPanel Spacing="0" Margin="0,0,0,5">
+            <Button IsVisible="{Binding Persistent}" Content="Dismiss ×" Click="DismissCard"
+                    HorizontalAlignment="Right" Padding="8,2" />
             <Grid ColumnDefinitions="3,*" IsVisible="{Binding HasIntelCard}">
               <Border Grid.Column="0" CornerRadius="4,0,0,4" Background="{Binding IntelCard.AccentBrush}" />
               <Border Grid.Column="1"
@@ -354,5 +360,7 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+      </ScrollViewer>
+    </Grid>
   </Border>
 </Window>
