@@ -332,6 +332,37 @@ public sealed class XmppSoftPingTests
         Assert.Empty(await h.Client.ReadAsync(null, true));
     }
 
+    [Fact]
+    public async Task BeehiveNeedsConfirmationAfterDisconnectAndRejoinEvenForIdenticalText()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var client = harness.Client;
+        const string room = XmppAddresses.BeehiveRoom;
+        const string other = "beehive@conference.example.org";
+        BeehiveState State() => client.RoomStatus(room).FleetStatus.State;
+        client.SetState("Connected", true);
+        client.PublishPresence([], [room, other]);
+        client.SetRoomTopic(other, "Status: Green", null, null, true);
+        Assert.Equal(BeehiveState.Unknown, client.RoomStatus(other).FleetStatus.State);
+        client.SetRoomTopic(room, "Status: Green", null, null, true);
+        Assert.Equal(BeehiveState.Green, State());
+        client.SetState("Disconnected");
+        Assert.Equal(BeehiveState.Unknown, State());
+        client.SetState("Connected", true);
+        Assert.Equal(BeehiveState.Unknown, State());
+        client.SetRoomTopic(room, "Status: Green", null, null, true, replayed: true);
+        Assert.Equal(BeehiveState.Unknown, State());
+        client.SetRoomTopic(room, "Status: Green", null, null, true);
+        Assert.Equal(BeehiveState.Green, State());
+        client.PublishPresence([], []);
+        client.PublishPresence([], [room]);
+        Assert.Equal(BeehiveState.Unknown, State());
+        client.SetRoomTopic(room, "Status: Red", null, null, true);
+        Assert.Equal(BeehiveState.Red, State());
+        client.SetRoomTopic(room, null, null, null, true);
+        Assert.Equal(BeehiveState.Unknown, State());
+    }
+
     private sealed class Harness : IAsyncDisposable
     {
         public const string Account = "pilot@example.org";

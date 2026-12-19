@@ -25,7 +25,10 @@ public sealed record XmppDiscoveredRoom(string Jid, string Name);
 public sealed record XmppConversation(XmppConversationKind Kind, string Jid);
 public enum XmppHistoryDelivery { None, RoomJoin, RoomArchive }
 public sealed record XmppRoomStatus(string? Topic = null, string? Detail = null,
-    DateTimeOffset? TopicChangedUtc = null, string? TopicAuthor = null);
+    DateTimeOffset? TopicChangedUtc = null, string? TopicAuthor = null)
+{
+    public BeehiveStatus FleetStatus { get; init; }
+}
 
 public static class XmppTopicAge
 {
@@ -326,6 +329,8 @@ public static class XmppAddresses
 
     public static bool IsGoonfleet(string accountJid) =>
         Domain(accountJid).Equals("goonfleet.com", StringComparison.OrdinalIgnoreCase);
+
+    public const string BeehiveRoom = "beehive@conference.goonfleet.com";
 
     public static XmppConversation Delve911 =>
         new(XmppConversationKind.Room, "delve911@conference.goonfleet.com");

@@ -1177,17 +1177,16 @@ public partial class XmppWindow
             age.IsVisible = ageCollapsed.IsVisible = false;
             return;
         }
-        var flat = string.Join(' ', topic!.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-        preview.BodyText = flat;
+        var status = _client.RoomStatus(jid!);
+        var fleet = jid == XmppAddresses.BeehiveRoom && status.Topic == topic ? status.FleetStatus : default;
+        BeehiveDisplay.SetTopic(preview, body, topic!, fleet);
         preview.DefaultTip = topic;
-        body.BodyText = topic;
         body.DefaultTip = topic;
         ToolTip.SetTip(collapsed, topic);
         ToolTip.SetTip(expanded, topic);
         var open = jid is not null && !_collapsedTopics.Contains(jid);
         collapsed.IsVisible = !open;
         expanded.IsVisible = open;
-        var status = _client.RoomStatus(jid!);
         var label = XmppTopicAge.Format(status.TopicChangedUtc, status.TopicAuthor);
         age.Text = ageCollapsed.Text = label ?? "";
         age.IsVisible = open && label is not null;
@@ -1292,6 +1291,13 @@ public partial class XmppWindow
             var count = CountLabel(UnreadCount(tab));
             var unread = count.Length > 0;
             tab.Caption!.Text = label;
+            var accessibleName = unread ? $"{label} {count}" : label;
+            if (tab.FleetDot is { } dot)
+            {
+                var fleet = _client.RoomStatus(XmppAddresses.BeehiveRoom).FleetStatus;
+                BeehiveDisplay.SetDot(dot, fleet);
+                accessibleName += $", fleet status {fleet.Label}";
+            }
             if (tab.UnreadPip is { } pip)
             {
                 if (tab.Conversation is { Kind: XmppConversationKind.Direct } direct)
@@ -1312,8 +1318,7 @@ public partial class XmppWindow
             }
             if (tab.Caption is { } caption)
                 caption.Foreground = unread ? UnreadCaption : TabCaption;
-            Avalonia.Automation.AutomationProperties.SetName(tab.SelectButton!,
-                unread ? $"{label} {count}" : label);
+            Avalonia.Automation.AutomationProperties.SetName(tab.SelectButton!, accessibleName);
             var active = tab.InSplit ? tab == _splitTab : tab == _active;
             tab.Header!.Background = active ? SelectedTab : InactiveTab;
             tab.Header.Opacity = active || unread ? 1 : 0.85;
@@ -1359,8 +1364,21 @@ public partial class XmppWindow
             VerticalAlignment = VerticalAlignment.Center, IsVisible = false, Child = badgeText
         };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(pip);
-        content.Children.Add(caption);
+        if (tab.Conversation is { Kind: XmppConversationKind.Room, Jid: XmppAddresses.BeehiveRoom })
+        {
+            tab.FleetDot = new Border
+            {
+                Width = 8, Height = 8, CornerRadius = new(4), VerticalAlignment = VerticalAlignment.Center
+            };
+            content.Children.Add(tab.FleetDot);
+            content.Children.Add(caption);
+            content.Children.Add(pip);
+        }
+        else
+        {
+            content.Children.Add(pip);
+            content.Children.Add(caption);
+        }
         content.Children.Add(badge);
         var select = new Button
         {
@@ -2625,6 +2643,7 @@ public partial class XmppWindow
         public MenuItem? MoveItem { get; set; }
         public TextBlock? Caption { get; set; }
         public Border? UnreadBadge { get; set; }
+        public Border? FleetDot { get; set; }
         public Border? UnreadPip { get; set; }
 
         public void ResetHistory()

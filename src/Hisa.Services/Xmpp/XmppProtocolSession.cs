@@ -506,7 +506,7 @@ internal sealed partial class XmppProtocolSession(
                 var nick = slash >= 0 ? fullFrom[(slash + 1)..] : null;
                 var topic = subject.Value.Length == 0 ? null : subject.Value;
                 var subjectOnly = bodyElement is null && !message.Elements().Any(child => IsClientStanza(child, "thread"));
-                client.SetRoomTopic(from, topic, subjectStamp, nick, announce: subjectOnly);
+                client.SetRoomTopic(from, topic, subjectStamp, nick, announce: subjectOnly, replayed: recovered);
                 if (subjectOnly)
                 {
                     var snapshot = _joinCopies.Remove(from) || delay is not null;

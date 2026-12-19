@@ -397,7 +397,30 @@ public sealed partial class XmppLinkText : SelectableTextBlock
         ToolTip.SetTip(this, DefaultTip);
     }
 
+    private (int Start, int Length, IBrush? Brush) _highlight;
+
+    internal void SetHighlightedText(string text, int start, int length, IBrush? brush)
+    {
+        var changed = _highlight != (start, length, brush);
+        _highlight = (start, length, brush);
+        if (BodyText != text) BodyText = text;
+        else if (changed) RebuildInlines();
+    }
+
     private void AppendPlain(string body, List<Link> links, StringBuilder full)
+    {
+        var (start, length, brush) = _highlight;
+        if (brush is not null && length > 0 && start >= 0 && start <= body.Length - length)
+        {
+            AppendPlainSegment(body[..start], links, full);
+            AppendRun(body.Substring(start, length), false, false, false, FontSize, null, links, full, brush);
+            AppendPlainSegment(body[(start + length)..], links, full);
+            return;
+        }
+        AppendPlainSegment(body, links, full);
+    }
+
+    private void AppendPlainSegment(string body, List<Link> links, StringBuilder full)
     {
         foreach (var span in XmppLinkSpans.Split(body))
             AppendRun(span.Text, false, false, span.Url is not null, FontSize, span.Url, links, full);

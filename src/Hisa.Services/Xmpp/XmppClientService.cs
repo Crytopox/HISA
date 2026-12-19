@@ -87,7 +87,12 @@ public sealed partial class XmppClientService : BackgroundService
         _trustedLinkHosts.Add(host.Trim());
         await _settings.SetAsync(TrustedLinkDomainsKey, _trustedLinkHosts.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToArray(), _appToken);
     }
-    public XmppRoomStatus RoomStatus(string jid) => _roomStatus.GetValueOrDefault(jid) ?? new();
+    public XmppRoomStatus RoomStatus(string jid)
+    {
+        var status = _roomStatus.GetValueOrDefault(jid) ?? new();
+        return jid == XmppAddresses.BeehiveRoom && (!Online || !JoinedRooms.Contains(jid))
+            ? status with { FleetStatus = default } : status;
+    }
     public IReadOnlyList<XmppOccupant> Occupants(string roomJid) =>
         _occupants.GetValueOrDefault(roomJid) ?? Array.Empty<XmppOccupant>();
 
@@ -890,8 +895,20 @@ public sealed partial class XmppClientService : BackgroundService
         }
     }
 
+    // Room text survives a disconnect. Its color is valid only for this join.
+    private void InvalidateBeehive()
+    {
+        const string jid = XmppAddresses.BeehiveRoom;
+        lock (_topicSync)
+        {
+            if (_roomStatus.TryGetValue(jid, out var status))
+                _roomStatus[jid] = status with { FleetStatus = default };
+        }
+    }
+
     private void ResetPresence()
     {
+        InvalidateBeehive();
         Volatile.Write(ref _contacts, Contacts.Select(contact => contact with { Online = false }).ToArray());
         Volatile.Write(ref _joinedRooms, new HashSet<string>());
         Volatile.Write(ref _online, false);
@@ -901,6 +918,7 @@ public sealed partial class XmppClientService : BackgroundService
 
     internal void SetState(string description, bool online = false)
     {
+        if (!online) InvalidateBeehive();
         Volatile.Write(ref _status, description);
         Volatile.Write(ref _online, online);
         StateChanged?.Invoke();
@@ -910,13 +928,16 @@ public sealed partial class XmppClientService : BackgroundService
     {
         Volatile.Write(ref _contacts, contacts.OrderByDescending(contact => contact.Online)
             .ThenBy(contact => contact.Name, StringComparer.OrdinalIgnoreCase).ToArray());
-        Volatile.Write(ref _joinedRooms, joinedRooms.ToHashSet(StringComparer.Ordinal));
+        var joined = joinedRooms.ToHashSet(StringComparer.Ordinal);
+        if (JoinedRooms.Contains(XmppAddresses.BeehiveRoom) && !joined.Contains(XmppAddresses.BeehiveRoom))
+            InvalidateBeehive();
+        Volatile.Write(ref _joinedRooms, joined);
         PresenceChanged?.Invoke();
     }
 
     public readonly record struct XmppTopicChange(string Room, string? Nick, string? Topic);
 
-    internal void SetRoomTopic(string room, string? topic, DateTimeOffset? stamp, string? nick, bool announce)
+    internal void SetRoomTopic(string room, string? topic, DateTimeOffset? stamp, string? nick, bool announce, bool replayed = false)
     {
         lock (_topicSync)
         {
@@ -927,6 +948,8 @@ public sealed partial class XmppClientService : BackgroundService
             _roomStatus[room] = existing with
             {
                 Topic = topic,
+                FleetStatus = room == XmppAddresses.BeehiveRoom && announce && !replayed
+                    ? BeehiveStatus.Parse(topic) : default,
                 TopicChangedUtc = when,
                 TopicAuthor = same ? existing.TopicAuthor : nick ?? existing.TopicAuthor
             };

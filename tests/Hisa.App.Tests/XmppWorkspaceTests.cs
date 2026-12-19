@@ -30,6 +30,87 @@ namespace Hisa.App.Tests;
 public sealed class XmppWorkspaceTests
 {
     [AvaloniaFact]
+    public void BeehiveColorsOnlyTheStatusInBothTopicLayoutsAndClearsStaleColors()
+    {
+        const string url = "https://goonfleet.com/index.php/topic/379775-active-beehive-stupid-idiot-rorquals-sir/";
+        const string topic = "Welcome to Beehive!\r\n\r\nFC: Xiopas\r\n  Status: Green \r\n" +
+            "Doctrine: SIR (Faxes > SIRorquals > Hictor > Dictor) " + url +
+            "\n\nNote: There are a lot of storms in our space.";
+        var preview = new XmppLinkText();
+        var body = new XmppLinkText();
+        var dot = new Border();
+        var status = BeehiveStatus.Parse(topic);
+        BeehiveDisplay.SetDot(dot, status);
+        BeehiveDisplay.SetTopic(preview, body, topic, status);
+        Assert.Equal(BeehiveState.Green, status.State);
+        Assert.Equal(topic, body.BodyText);
+        Assert.DoesNotContain("\n", preview.BodyText!);
+        foreach (var view in new[] { preview, body })
+        {
+            var runs = view.Inlines!.OfType<Run>().ToArray();
+            Assert.Equal(view.BodyText, string.Concat(runs.Select(r => r.Text)));
+            Assert.Equal("Status: Green", Assert.Single(runs, r => r.Foreground == dot.Background).Text);
+            Assert.NotEmpty(Assert.Single(runs, r => r.Text == url).TextDecorations!);
+        }
+        var green = dot.Background;
+        BeehiveDisplay.SetTopic(preview, body, topic, default);
+        BeehiveDisplay.SetDot(dot, default);
+        Assert.Equal(Brushes.Transparent, dot.Background);
+        Assert.DoesNotContain(body.Inlines!.OfType<Run>(), run => run.Foreground == green);
+        BeehiveDisplay.SetTopic(preview, body, topic, status);
+        Assert.Contains(preview.Inlines!.OfType<Run>(), run => run.Foreground == green);
+    }
+
+    [AvaloniaFact]
+    public async Task BeehiveTabKeepsStatusOnLeftAndUnreadOnRightAcrossSplitMove()
+    {
+        const string account = "pilot@example.org";
+        var room = new XmppConversation(XmppConversationKind.Room, XmppAddresses.BeehiveRoom);
+        var direct = new XmppConversation(XmppConversationKind.Direct, "ally@example.org");
+        var path = Path.Combine(Path.GetTempPath(), $"hisa-beehive-{Guid.NewGuid():N}.db");
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
+        using var history = new XmppHistoryStore(connection);
+        using var client = new XmppClientService(new SqliteSettingsService(connection), history,
+            NullLogger<XmppClientService>.Instance);
+        var token = TestContext.Current.CancellationToken;
+        await client.StartAsync(token);
+        try
+        {
+            await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
+            await client.SaveWorkspaceAsync(account, new([direct, room], direct, false, 900, 590));
+            await history.InsertAsync(account, new(room, room.Jid + "/Scout", "hello", DateTimeOffset.UtcNow,
+                false, false, false, true, ["test"]), token);
+            var window = new XmppWindow(client);
+            try
+            {
+                window.Show();
+                await WaitUntilAsync(() => window.FindControl<TextBlock>("ConversationTitle")!.Text == "ally");
+                const BindingFlags access = BindingFlags.Instance | BindingFlags.NonPublic;
+                var tabs = (System.Collections.IEnumerable)typeof(XmppWindow).GetField("_tabs", access)!.GetValue(window)!;
+                var tab = tabs.Cast<object>().Single(t => Equals(t.GetType().GetProperty("Conversation")!.GetValue(t), room));
+                Border Part(string name) => (Border)tab.GetType().GetProperty(name)!.GetValue(tab)!;
+                var dot = Part("FleetDot");
+                var badge = Part("UnreadBadge");
+                await WaitUntilAsync(() => badge.IsVisible);
+                var contents = Assert.IsType<StackPanel>(dot.Parent);
+                Assert.Same(dot, contents.Children.First());
+                Assert.Same(badge, contents.Children.Last());
+                Assert.True((bool)typeof(XmppWindow).GetMethod("MoveTab", access)!.Invoke(window, [tab, true])!);
+                Assert.True(Part("FleetDot").IsVisible);
+                Assert.Equal(Brushes.Transparent, Part("FleetDot").Background);
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            await client.StopAsync(token);
+            history.Dispose();
+            File.Delete(path);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task AlertEditorPreservesAdvancedSettingsAndPreviewsWithoutDelivery()
     {
         var path = Path.Combine(Path.GetTempPath(), $"hisa-alert-{Guid.NewGuid():N}.db");
