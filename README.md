@@ -14,13 +14,25 @@ Whether you're watching for hostiles, planning a route, checking what's happenin
 
 ### Built to be useful. Not in your way.
 
-The goal has always been simple: **make something practical, fast, and lightweight.** Clean map rendering, configurable overlays, and efficient refreshes help you keep an eye on New Eden without needless clutter or overhead. Because a 2D map really shouldn't be trying to mine Bitcoin with your GPU. :P
+The goal has always been simple: **make something practical, fast, and lightweight.** Clean map rendering, configurable overlays, and efficient refreshes help you keep an eye on New Eden without needless clutter or overhead. 
+
+Because a 2D map really shouldn't be trying to mine Bitcoin with your GPU. :P
+
+![ResourceUsage](https://i.imgur.com/zUncude.png)
 
 HISA is actively used and developed. Bug reports, weird edge cases, and suggestions are welcome!
 
 **Available for Windows, Linux, and macOS**, with compatibility depending on your setup.
 
 **[Download the latest release](https://github.com/Crytopox/HISA/releases/latest)** · **[Join the Discord](https://discord.gg/ByVCvC6UY9)** · **[Other EVE tools](https://haakario.com/)**
+
+## Is this vibe coded?
+
+No, although I do use AI to help with implementation and some visual assets (I can barely draw stick figures, lol). I still personally plan, design, and review every feature.
+ 
+I do software development for a living, and while I don't have multiple decades of experience under my belt, I use my personal projects as an opportunity to learn, experiment and explore different technologies I wouldn't usually use in my day job. 
+ 
+I use AI to help me build things, not to avoid learning how they work.
 
 ## Features
 
@@ -107,6 +119,14 @@ HISA is actively used and developed. Bug reports, weird edge cases, and suggesti
 ![Preview 10](https://i.imgur.com/3QSFQS6.png)
 
 ![Preview 11](https://i.imgur.com/EG5zIFK.png)
+
+![Preview 12](https://i.imgur.com/67k6Alb.png)
+
+![Preview 13](https://i.imgur.com/QKoUBYS.png)
+
+![Preview 14](https://i.imgur.com/ysLp5It.png)
+
+![Preview 15](https://i.imgur.com/y98dTZt.png)
 
 </details>
 
