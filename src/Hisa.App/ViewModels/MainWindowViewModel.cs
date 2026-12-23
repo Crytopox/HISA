@@ -1538,9 +1538,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     public bool HasOverlayAggregateMiningStats => _overlayAggregateMiningStatsCard is not null;
 
-    public bool ShowMiningOverlayPanel => HasOverlayAggregateMiningStats || ShowMiningOverlayWhenInactive;
+    internal MiningTotals SessionTotals { get; private set; }
+    internal long SessionTotalsTimestamp { get; private set; }
+    internal int MiningSessionVersion { get; private set; }
+    public bool HasMiningSessionTotals => SessionTotals.Volume > 0 || SessionTotals.Isk > 0;
+    public bool HasMiningOverlayContent => HasOverlayAggregateMiningStats || HasMiningSessionTotals;
+    public bool ShowMiningOverlayPanel => HasMiningOverlayContent || ShowMiningOverlayWhenInactive;
 
-    public bool ShowMiningOverlayIdleMessage => !HasOverlayAggregateMiningStats && ShowMiningOverlayWhenInactive;
+    public bool ShowMiningOverlayIdleMessage => !HasMiningOverlayContent && ShowMiningOverlayWhenInactive;
 
     public bool ShowMiningOverlayWhenInactive
     {
@@ -1596,6 +1601,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private void NotifyMiningOverlayPanelVisibility()
     {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMiningOverlayContent)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowMiningOverlayPanel)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowMiningOverlayIdleMessage)));
     }
@@ -3332,14 +3338,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 }
             }
         }
-        lock (_miningStatsByCharacterId)
-        {
-            _miningStatsByCharacterId.Clear();
-            foreach (var kvp in _miningSessionFeed.Snapshot)
-            {
-                _miningStatsByCharacterId[kvp.Key] = kvp.Value;
-            }
-        }
+        UpdateMiningSession(_miningSessionFeed.Snapshot, Environment.TickCount64);
         RebuildMiningStatsCards();
         ReportInitialLoad(0.85, "Building jump graph…");
         _systemJumpGraph = await _mapDataService.GetSystemJumpGraphAsync();
@@ -5513,22 +5512,46 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private void OnMiningSnapshotUpdated(object? sender, IReadOnlyDictionary<int, MiningCharacterStatsSnapshot> snapshot)
     {
+        var received = Environment.TickCount64;
         Dispatcher.UIThread.Post(() =>
         {
-            lock (_miningStatsByCharacterId)
-            {
-                _miningStatsByCharacterId.Clear();
-                foreach (var kvp in snapshot)
-                {
-                    _miningStatsByCharacterId[kvp.Key] = kvp.Value;
-                }
-            }
+            UpdateMiningSession(snapshot, received);
 
             if (SelectedMiningRangeMode == MiningStatsRangeMode.CurrentSession)
             {
                 RebuildMiningStatsCards();
             }
         });
+    }
+
+    private void UpdateMiningSession(IReadOnlyDictionary<int, MiningCharacterStatsSnapshot> snapshot, long received)
+    {
+        bool reset;
+        lock (_miningStatsByCharacterId)
+        {
+            reset = _miningStatsByCharacterId.Any(pair =>
+                !snapshot.TryGetValue(pair.Key, out var next) || next.SessionStartedUtc != pair.Value.SessionStartedUtc);
+            _miningStatsByCharacterId.Clear();
+            foreach (var pair in snapshot)
+                _miningStatsByCharacterId[pair.Key] = pair.Value;
+        }
+
+        var totals = new MiningTotals(snapshot.Values.Sum(x => x.TotalMinedVolumeM3),
+                                      snapshot.Values.Sum(x => x.TotalEstimatedIsk));
+        if (!reset && totals == SessionTotals)
+            return;
+
+        var hadTotals = HasMiningSessionTotals;
+        if (reset)
+            MiningSessionVersion++;
+        SessionTotals = totals;
+        SessionTotalsTimestamp = received;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SessionTotals)));
+        if (hadTotals != HasMiningSessionTotals)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMiningSessionTotals)));
+            NotifyMiningOverlayPanelVisibility();
+        }
     }
 
     private void RebuildMiningStatsCards()
@@ -5555,7 +5578,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         foreach (var card in next)
         {
             _miningStatsCards.Add(card);
-            _ = card.EnsurePortraitLoadedAsync();
         }
         _aggregateMiningStatsCard = aggregate;
 
@@ -5659,7 +5681,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private static MiningStatsCard BuildMiningStatsCard(MiningCharacterStatsSnapshot snapshot)
+    internal static MiningStatsCard BuildMiningStatsCard(MiningCharacterStatsSnapshot snapshot)
     {
         var oreMixSummary = string.Join(
             " | ",
@@ -8953,6 +8975,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    internal static Task<Bitmap?> GetMiningPortraitAsync(int id) =>
+        GetOrLoadCachedBitmapAsync(IntelPortraitBitmapCache, id, "characters", $"{id}.png",
+            $"https://images.evetech.net/characters/{id}/portrait?tenant=tranquility&size=64",
+            checkServerForNewer: false);
+
+    private static readonly ConcurrentDictionary<string, long> BitmapRetryAfter = new();
+
     private static async Task<Bitmap?> GetOrLoadCachedBitmapAsync(
         ConcurrentDictionary<int, Bitmap> memoryCache,
         int key,
@@ -8976,12 +9005,21 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 return cached;
             }
 
+            if (!checkServerForNewer && BitmapRetryAfter.TryGetValue(lockKey, out var retryAt)
+                && Environment.TickCount64 < retryAt)
+                return null;
+
             var filePath = Path.Combine(IntelImageCacheRoot, folderName, fileName);
             var bitmap = await LoadBitmapFromDiskOrDownloadAsync(filePath, sourceUrl, checkServerForNewer);
             if (bitmap is not null)
             {
+                BitmapRetryAfter.TryRemove(lockKey, out _);
                 memoryCache[key] = bitmap;
                 TrimBitmapCache(memoryCache, ResolveBitmapCacheLimit(folderName));
+            }
+            else if (!checkServerForNewer)
+            {
+                BitmapRetryAfter[lockKey] = Environment.TickCount64 + 300_000;
             }
 
             return bitmap;

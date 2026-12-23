@@ -26,9 +26,10 @@
       <Border Background="{DynamicResource Surface.Secondary}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" CornerRadius="8"
               Opacity="{Binding MiningOverlayFrameOpacity}" IsHitTestVisible="False" />
       <StackPanel Margin="11" Spacing="6" Opacity="{Binding MiningOverlayTextOpacity}"
-                  IsVisible="{Binding HasOverlayAggregateMiningStats}">
+                  IsVisible="{Binding HasMiningOverlayContent}">
         <!-- Each card is the data context of its rows: with no mining data the card is null and the rows don't bind. -->
-        <StackPanel Spacing="6" DataContext="{Binding OverlayAggregateMiningStatsCard}" x:DataType="cards:MiningStatsCard">
+        <StackPanel Spacing="6" DataContext="{Binding OverlayAggregateMiningStatsCard}" x:DataType="cards:MiningStatsCard"
+                    IsVisible="{Binding ., Converter={x:Static ObjectConverters.IsNotNull}}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <TextBlock Text="{Binding CharacterName}"
                        Foreground="{DynamicResource Text.Primary}"
@@ -58,9 +59,9 @@
           </Grid>
         </StackPanel>
 
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" DataContext="{Binding AggregateMiningStatsCard}" x:DataType="cards:MiningStatsCard">
-          <TextBlock Text="{Binding TotalMinedSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="11" />
-          <TextBlock Grid.Column="1" Text="{Binding TotalEstimatedIskSummary}" Foreground="{DynamicResource Text.Secondary}" FontSize="11" HorizontalAlignment="Right" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding HasMiningSessionTotals}">
+          <TextBlock x:Name="SessionVolume" Foreground="{DynamicResource Text.Secondary}" FontSize="11" />
+          <TextBlock Grid.Column="1" x:Name="SessionIsk" Foreground="{DynamicResource Text.Secondary}" FontSize="11" HorizontalAlignment="Right" />
         </Grid>
       </StackPanel>
       <StackPanel Margin="11" Spacing="6" Opacity="{Binding MiningOverlayTextOpacity}"

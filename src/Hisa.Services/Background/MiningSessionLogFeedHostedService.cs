@@ -18,7 +18,8 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
     private const string MiningOreReferenceCacheSettingsKey = "Mining.OreReferenceCache";
     private const string MiningGasPriceCacheSettingsKey = "Mining.GasPriceCache";
     private static readonly TimeSpan OreReferenceRefreshInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan GasPriceRetryInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan PriceRetryInterval = TimeSpan.FromMinutes(5);
+    private int _liveRefreshPending;
 
     private readonly ISettingsService _settingsService;
     private readonly ISdeDatabase _sdeDatabase;
@@ -143,25 +144,46 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         base.Dispose();
     }
 
-    private async void OnTrackerSnapshotUpdated(object? sender, IReadOnlyDictionary<int, MiningSessionSnapshot> snapshot)
+    private void OnTrackerSnapshotUpdated(object? sender, IReadOnlyDictionary<int, MiningSessionSnapshot> snapshot)
     {
         // The tracker's watcher sees new session files first; let the history pick them up now.
         _historicalSnapshotCache.InvalidateListing();
+        PublishCurrentSession();
+        if ((!OreRefreshCanWait() || GasPriceRefreshIsDue()) &&
+            Interlocked.Exchange(ref _liveRefreshPending, 1) == 0)
+        {
+            _ = RefreshLivePricesAsync();
+        }
+    }
+
+    private async Task RefreshLivePricesAsync()
+    {
         try
         {
             await EnsureOreValuesFreshAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to update live mining prices.");
+        }
+        finally
+        {
+            Volatile.Write(ref _liveRefreshPending, 0);
+        }
+    }
 
-            Dictionary<int, MiningCharacterStatsSnapshot> next;
+    private void PublishCurrentSession()
+    {
+        try
+        {
             lock (_gate)
             {
-                next = snapshot.ToDictionary(kvp => kvp.Key, kvp => BuildCharacterSnapshot(kvp.Value, kvp.Value.SessionStartedUtc));
+                // A price refresh may finish after newer log events. Always value the latest session.
+                var current = _tracker.Snapshot;
                 _snapshotByCharacterId.Clear();
-                foreach (var kvp in next)
-                {
-                    _snapshotByCharacterId[kvp.Key] = kvp.Value;
-                }
+                foreach (var (id, session) in current)
+                    _snapshotByCharacterId[id] = BuildCharacterSnapshot(session, session.SessionStartedUtc);
             }
-
             SnapshotUpdated?.Invoke(this, Snapshot);
         }
         catch (Exception ex)
@@ -306,6 +328,16 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
 
     private async Task EnsureOreValuesFreshAsync(CancellationToken cancellationToken)
     {
+        var ore = _oreValuesByName;
+        var gas = _gasPrices?.ValuesByName;
+        await RefreshPricesIfDueAsync(cancellationToken);
+        if ((!ReferenceEquals(ore, _oreValuesByName) || !ReferenceEquals(gas, _gasPrices?.ValuesByName))
+            && _tracker.Snapshot.Count > 0)
+            PublishCurrentSession();
+    }
+
+    private async Task RefreshPricesIfDueAsync(CancellationToken cancellationToken)
+    {
         var nextRefineYieldFactor = await ResolveRefineYieldFactorAsync(cancellationToken);
         lock (_gate)
         {
@@ -316,7 +348,7 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
             }
         }
 
-        if (_oreVolumesByName is not null && HasFreshOreValues() && !GasPriceRefreshIsDue())
+        if (_oreVolumesByName is not null && OreRefreshCanWait() && !GasPriceRefreshIsDue())
         {
             return;
         }
@@ -336,12 +368,12 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
                 }
             }
 
-            if (_oreValuesByName.Count == 0)
+            if (_oreValuesByName.Count == 0 && !OreRefreshCanWait())
             {
                 await TryLoadCachedOreValuesAsync(cancellationToken);
             }
 
-            var oreRefresh = HasFreshOreValues() ? Task.CompletedTask : RefreshOreValuesAsync(cancellationToken);
+            var oreRefresh = OreRefreshCanWait() ? Task.CompletedTask : RefreshOreValuesAsync(cancellationToken);
             var gasRefresh = GasPriceRefreshIsDue() ? EnsureGasPricesFreshAsync(cancellationToken) : Task.CompletedTask;
             await Task.WhenAll(oreRefresh, gasRefresh);
         }
@@ -397,7 +429,7 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         {
             _gasPrices = new GasPriceState(
                 _gasPrices?.ValuesByName ?? new Dictionary<string, OreReferenceValue>(StringComparer.OrdinalIgnoreCase),
-                DateTime.UtcNow + GasPriceRetryInterval);
+                DateTime.UtcNow + PriceRetryInterval);
             _logger.LogWarning(ex, "Failed to refresh mining gas prices from Haakario. Existing estimates will be used when available.");
             return;
         }
@@ -437,7 +469,7 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
     {
         try
         {
-            var client = _httpClientFactory.CreateClient(nameof(MiningSessionLogFeedHostedService));
+            using var client = _httpClientFactory.CreateClient(nameof(MiningSessionLogFeedHostedService));
             client.BaseAddress ??= new Uri("https://haakario.com/");
             client.Timeout = TimeSpan.FromSeconds(20);
 
@@ -483,6 +515,9 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
                 nextRaw[prismaticiteName] = new RawOreReferenceValue(prismaticite.OreVolume, 1, (decimal)prismaticite.ExpectedRandomValuePerOre, IsDirectPerOreValue: true);
             }
 
+            if (nextRaw.Count == 0)
+                throw new InvalidDataException("The ore price feed returned no entries.");
+
             var refreshedAtUtc = DateTime.UtcNow;
             var refreshDueUtc = refreshedAtUtc + OreReferenceRefreshInterval;
             var cachePayload = new OreReferenceCachePayload
@@ -513,7 +548,13 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Failed to refresh mining ore values from EveHakLabs. Existing estimates will be used when available.");
+            lock (_gate)
+            {
+                // Keep a successful refresh fresh even if saving the disk cache failed.
+                if (_oreValuesRefreshDueUtc <= DateTime.UtcNow)
+                    _oreValuesRefreshDueUtc = DateTime.UtcNow + PriceRetryInterval;
+            }
+            _logger.LogWarning(ex, "Failed to refresh or save mining ore values from Haakario. Existing estimates will be used when available.");
         }
     }
 
@@ -682,11 +723,11 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         return true;
     }
 
-    private bool HasFreshOreValues()
+    private bool OreRefreshCanWait()
     {
         lock (_gate)
         {
-            return _oreValuesByName.Count > 0 && DateTime.UtcNow < _oreValuesRefreshDueUtc;
+            return DateTime.UtcNow < _oreValuesRefreshDueUtc;
         }
     }
 

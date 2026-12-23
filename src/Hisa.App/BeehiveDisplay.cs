@@ -15,6 +15,7 @@ internal static class BeehiveDisplay
         [BeehiveState.Red] = Brush.Parse("#FF6464"),
         [BeehiveState.ThreatsIncoming] = Brush.Parse("#CE79FF"),
         [BeehiveState.NoNewBeacons] = Brush.Parse("#FF9F43"),
+        [BeehiveState.SpoolingUp] = Brush.Parse("#FF9F43"),
         [BeehiveState.Offline] = Brush.Parse("#A1A7B0")
     };
 

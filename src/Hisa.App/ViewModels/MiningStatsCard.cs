@@ -1,13 +1,11 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 
 namespace Hisa.App.ViewModels;
 
 public sealed class MiningStatsCard : INotifyPropertyChanged
 {
-    private static readonly HttpClient PortraitHttpClient = new();
     private Bitmap? _portraitBitmap;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -45,7 +43,7 @@ public sealed class MiningStatsCard : INotifyPropertyChanged
     public Bitmap? PortraitBitmap
     {
         get => _portraitBitmap;
-        private set
+        internal set
         {
             if (!ReferenceEquals(_portraitBitmap, value))
             {
@@ -69,30 +67,6 @@ public sealed class MiningStatsCard : INotifyPropertyChanged
             return source.Length == 0
                 ? "?"
                 : source[..Math.Min(2, source.Length)].ToUpperInvariant();
-        }
-    }
-
-    public async Task EnsurePortraitLoadedAsync(CancellationToken cancellationToken = default)
-    {
-        if (CharacterId <= 0 || PortraitBitmap is not null)
-        {
-            return;
-        }
-
-        try
-        {
-            using var stream = await PortraitHttpClient.GetStreamAsync(
-                $"https://images.evetech.net/characters/{CharacterId}/portrait?tenant=tranquility&size=128",
-                cancellationToken).ConfigureAwait(false);
-            using var memory = new MemoryStream();
-            await stream.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
-            memory.Position = 0;
-            // Drawn at 36 DIP: decode at 2x display size rather than the full 128 px portrait.
-            var bitmap = Bitmap.DecodeToWidth(memory, 72, BitmapInterpolationMode.HighQuality);
-            await Dispatcher.UIThread.InvokeAsync(() => PortraitBitmap = bitmap);
-        }
-        catch
-        {
         }
     }
 

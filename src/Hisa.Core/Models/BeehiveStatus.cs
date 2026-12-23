@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Hisa.Core.Models;
 
-public enum BeehiveState { Unknown, Green, Blue, Yellow, Red, ThreatsIncoming, NoNewBeacons, Offline }
+public enum BeehiveState { Unknown, Green, Blue, Yellow, Red, ThreatsIncoming, NoNewBeacons, Offline, SpoolingUp }
 
 /// <summary>Offsets refer to the original subject, before line breaks are collapsed.</summary>
 public readonly partial record struct BeehiveStatus(BeehiveState State, int Start, int Length)
@@ -11,12 +11,13 @@ public readonly partial record struct BeehiveStatus(BeehiveState State, int Star
     {
         BeehiveState.ThreatsIncoming => "Threats incoming",
         BeehiveState.NoNewBeacons => "No new beacons",
+        BeehiveState.SpoolingUp => "Spooling up",
         _ => State.ToString()
     };
 
     // Anchor to a field at the start of a line. Prose and links elsewhere in the
     // topic can contain color names (notably the Red Loot buyback link).
-    [GeneratedRegex(@"^[\s*#_>\[\-•]*(?<field>[a-z]{5,7})(?:[\s:*_=–—\-\[\]：]+)(?<value>[a-z]+(?:[\s_-]+[a-z]+)*)[\s!.*_\]#]*$",
+    [GeneratedRegex(@"^[\s*#_>\[\-•]*(?<field>[a-z]{5,7})[\s:*_=–—\-\[\]：]+(?<value>[a-z]+(?:[\s_-]+[a-z]+){0,2})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex Field();
 
@@ -37,9 +38,8 @@ public readonly partial record struct BeehiveStatus(BeehiveState State, int Star
             {
                 var value = match.Groups["value"];
                 var start = match.Groups["field"].Index;
-                var state = Identify(value.Value);
-                if (state == BeehiveState.Unknown) return default;
-                candidate = new(state, offset + start, value.Index + value.Length - start);
+                candidate = ReadValue(line, start, value, offset);
+                if (candidate.State == BeehiveState.Unknown) return default;
             }
             else
             {
@@ -56,6 +56,33 @@ public readonly partial record struct BeehiveStatus(BeehiveState State, int Star
         return result;
     }
 
+    private static BeehiveStatus ReadValue(string line, int start, Group value, int offset)
+    {
+        // Try the longest phrase first so internal hyphens in NO-NEW-BEACONS
+        // remain part of the status. Only a delimiter may introduce a note.
+        const string separators = "-–—|:：;,.!([";
+        var end = value.Index + value.Length;
+        while (end > value.Index)
+        {
+            var state = Identify(line[value.Index..end]);
+            if (state != BeehiveState.Unknown)
+            {
+                var tail = line.AsSpan(end).TrimStart(" \t\u00a0*_]#");
+                if (!tail.IsEmpty)
+                {
+                    if (!separators.Contains(tail[0])) return default;
+                    var note = tail.TrimStart(separators).Trim();
+                    if (note.Length <= 32 && Identify(note.ToString()) != BeehiveState.Unknown)
+                        return default; // e.g. Green - Red
+                }
+                return new(state, offset + start, end - start);
+            }
+            while (end > value.Index && char.IsLetter(line[end - 1])) end--;
+            while (end > value.Index && !char.IsLetter(line[end - 1])) end--;
+        }
+        return default;
+    }
+
     private static BeehiveState Identify(string value)
     {
         var code = string.Concat(value.Where(char.IsLetter)).ToLowerInvariant();
@@ -66,6 +93,7 @@ public readonly partial record struct BeehiveStatus(BeehiveState State, int Star
             "yellow" => BeehiveState.Yellow,
             "red" => BeehiveState.Red,
             "offline" => BeehiveState.Offline,
+            _ when CloseTo(code, "spoolingup") => BeehiveState.SpoolingUp,
             _ when CloseTo(code, "threatsincoming") => BeehiveState.ThreatsIncoming,
             _ when CloseTo(code, "nonewbeacons") => BeehiveState.NoNewBeacons,
             _ => BeehiveState.Unknown

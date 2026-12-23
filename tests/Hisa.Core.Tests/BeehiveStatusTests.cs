@@ -13,6 +13,12 @@ public sealed class BeehiveStatusTests
     [InlineData("Status: Threats Incomming", BeehiveState.ThreatsIncoming)]
     [InlineData("STATUS: NO NEW  BEACONS!", BeehiveState.NoNewBeacons)]
     [InlineData("Status: OFFLINE", BeehiveState.Offline)]
+    [InlineData("STATUS — **Spooling-Up** (please wait)", BeehiveState.SpoolingUp)]
+    [InlineData("Status: Spoling up", BeehiveState.SpoolingUp)]
+    [InlineData("Status: GREEN — Fleet is ready", BeehiveState.Green)]
+    [InlineData("Status: No-new-beacons | Wait for FC", BeehiveState.NoNewBeacons)]
+    [InlineData("Status: Threats incoming! Dock up", BeehiveState.ThreatsIncoming)]
+    [InlineData("Status: Green - Red", BeehiveState.Unknown)]
     [InlineData("Red Loot Alliance Buyback", BeehiveState.Unknown)]
     [InlineData("Status: Red Loot", BeehiveState.Unknown)]
     [InlineData("Status: Bed", BeehiveState.Unknown)]
@@ -23,6 +29,22 @@ public sealed class BeehiveStatusTests
     [InlineData("", BeehiveState.Unknown)]
     public void OnlyRecognizesClearStatusFields(string topic, BeehiveState expected) =>
         Assert.Equal(expected, BeehiveStatus.Parse(topic).State);
+
+    [Fact]
+    public void SpoolingUpExcludesBeaconInstructionsAndTranslations()
+    {
+        const string topic = """
+            Welcome to Beehive!
+
+            FC: Eaze Gamez
+            Status: SPOOLING UP - Do Not Drop Beacons Yet!
+            舰队活动即将开始，请暂勿开始。
+            Начинается активность флота. Пожалуйста, пока не начинайте.
+            """;
+        var status = BeehiveStatus.Parse(topic);
+        Assert.Equal(BeehiveState.SpoolingUp, status.State);
+        Assert.Equal("Status: SPOOLING UP", topic.Substring(status.Start, status.Length));
+    }
 
     [Fact]
     public void OfflineAnnouncementExcludesTranslationsAndBuybackText()

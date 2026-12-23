@@ -20,10 +20,19 @@ public partial class MiningOverlayWindow : Window
     private bool _isRestoringInitialPlacement = true;
     private bool _positionResetRequested;
     private MainWindowViewModel? _subscribedVm;
+    private readonly MiningCounter _counter = new();
+    private readonly DispatcherTimer _counterTimer = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    private int _sessionVersion;
 
     public MiningOverlayWindow()
     {
         InitializeComponent();
+        _counterTimer.Tick += (_, _) => DrawTotals();
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsVisibleProperty)
+                SyncTotals(reset: true);
+        };
         Opened += OnOpened;
         Closing += OnClosing;
         Closed += OnClosed;
@@ -54,6 +63,7 @@ public partial class MiningOverlayWindow : Window
     private async void OnOpened(object? sender, EventArgs e)
     {
         Current = this;
+        SyncTotals(reset: true);
         UpdateClickThrough();
 
         if (DataContext is not MainWindowViewModel vm)
@@ -100,6 +110,7 @@ public partial class MiningOverlayWindow : Window
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         SubscribeToViewModel(DataContext as MainWindowViewModel);
+        SyncTotals(reset: true);
         UpdateClickThrough();
     }
 
@@ -124,10 +135,40 @@ public partial class MiningOverlayWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainWindowViewModel.SessionTotals))
+            SyncTotals(reset: false);
         if (e.PropertyName == nameof(MainWindowViewModel.ShowMiningOverlayPanel))
         {
             UpdateClickThrough();
         }
+    }
+
+    private void SyncTotals(bool reset)
+    {
+        if (!IsVisible || _subscribedVm is not { } vm || !vm.HasMiningSessionTotals)
+        {
+            _counterTimer.Stop();
+            _counter.Reset(default, Environment.TickCount64);
+            return;
+        }
+
+        if (reset || _sessionVersion != vm.MiningSessionVersion)
+            _counter.Reset(vm.SessionTotals, Environment.TickCount64);
+        else
+            _counter.Update(vm.SessionTotals, vm.SessionTotalsTimestamp);
+        _sessionVersion = vm.MiningSessionVersion;
+        DrawTotals();
+        if (_counter.Moving && !_counterTimer.IsEnabled)
+            _counterTimer.Start();
+    }
+
+    private void DrawTotals()
+    {
+        var total = _counter.Read(Environment.TickCount64);
+        SessionVolume.Text = $"{total.Volume:N0} m3 mined";
+        SessionIsk.Text = _subscribedVm?.SessionTotals.Isk > 0 ? $"{total.Isk:N0} ISK Total" : "Price unavailable";
+        if (!_counter.Moving)
+            _counterTimer.Stop();
     }
 
     private void UpdateClickThrough()
@@ -216,6 +257,7 @@ public partial class MiningOverlayWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _counterTimer.Stop();
         SubscribeToViewModel(null);
         if (ReferenceEquals(Current, this))
         {

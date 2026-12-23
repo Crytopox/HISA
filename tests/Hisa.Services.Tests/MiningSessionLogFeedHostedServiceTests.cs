@@ -17,6 +17,26 @@ public sealed class MiningSessionLogFeedHostedServiceTests
     private const string OreCacheKey = "Mining.OreReferenceCache";
     private const string GasCacheKey = "Mining.GasPriceCache";
 
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task OreOutageRetainsPreviousPricesAndLimitsRetries(HttpStatusCode status)
+    {
+        var settings = new InMemorySettingsService();
+        using var handler = new CountingOreHttpMessageHandler();
+        var factory = new TestHttpClientFactory(handler);
+        using var seed = CreateService(settings, factory);
+        await seed.GetSnapshotAsync(MiningStatsRangeMode.CurrentSession);
+        settings.SetCacheTimestamp(OreCacheKey, "RefreshDueUtc", DateTime.UtcNow.AddMinutes(-1));
+        handler.OreOutage = status;
+        using var service = CreateService(settings, factory);
+        for (var i = 0; i < 10; i++)
+            await service.GetSnapshotAsync(MiningStatsRangeMode.CurrentSession);
+
+        Assert.Equal(9, handler.RequestCount); // Five initial endpoints, then one four-endpoint ore refresh.
+        Assert.Equal(GetOreCacheState(seed).OreCount, GetOreCacheState(service).OreCount);
+    }
+
     [Fact]
     public async Task GetSnapshotAsync_ConcurrentCallsOnlyRefreshOreValuesOnce()
     {
@@ -391,6 +411,7 @@ public sealed class MiningSessionLogFeedHostedServiceTests
         public int RequestCount => Volatile.Read(ref _requestCount);
         public int GasRequestCount => Volatile.Read(ref _gasRequestCount);
         public bool GasUnavailable { get; set; }
+        public HttpStatusCode? OreOutage { get; set; }
         public int GasUnitPrice { get; set; } = 12000;
         public int VeldsparReferenceValue { get; init; } = 1000;
 
@@ -411,6 +432,14 @@ public sealed class MiningSessionLogFeedHostedServiceTests
                 {
                     return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
                 }
+            }
+
+            else if (OreOutage is { } status)
+            {
+                return new HttpResponseMessage(status)
+                {
+                    Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+                };
             }
 
             var generatedAt = DateTime.UtcNow.ToString("O");
