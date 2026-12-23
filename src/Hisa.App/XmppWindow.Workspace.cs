@@ -1298,19 +1298,8 @@ public partial class XmppWindow
                 BeehiveDisplay.SetDot(dot, fleet);
                 accessibleName += $", fleet status {fleet.Label}";
             }
-            if (tab.UnreadPip is { } pip)
-            {
-                if (tab.Conversation is { Kind: XmppConversationKind.Direct } direct)
-                {
-                    pip.Background = PresenceBrush(_client.ShowFor(direct.Jid));
-                    pip.IsVisible = true;
-                }
-                else
-                {
-                    pip.Background = Active;
-                    pip.IsVisible = unread;
-                }
-            }
+            if (tab.PresenceDot is { } presence && tab.Conversation is { } contact)
+                presence.Background = PresenceBrush(_client.ShowFor(contact.Jid));
             if (tab.UnreadBadge is { } badge)
             {
                 badge.IsVisible = unread;
@@ -1348,11 +1337,6 @@ public partial class XmppWindow
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = TabCaptionMaxWidth
         };
-        var pip = new Border
-        {
-            Width = 7, Height = 7, CornerRadius = new(4), Background = Active,
-            VerticalAlignment = VerticalAlignment.Center, IsVisible = false, Margin = new(0, 0, 2, 0)
-        };
         var badgeText = new TextBlock
         {
             FontSize = 10, Foreground = UnreadFg,
@@ -1371,14 +1355,17 @@ public partial class XmppWindow
                 Width = 8, Height = 8, CornerRadius = new(4), VerticalAlignment = VerticalAlignment.Center
             };
             content.Children.Add(tab.FleetDot);
-            content.Children.Add(caption);
-            content.Children.Add(pip);
         }
-        else
+        else if (tab.Conversation is { Kind: XmppConversationKind.Direct })
         {
-            content.Children.Add(pip);
-            content.Children.Add(caption);
+            tab.PresenceDot = new Border
+            {
+                Width = 7, Height = 7, CornerRadius = new(4),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 2, 0)
+            };
+            content.Children.Add(tab.PresenceDot);
         }
+        content.Children.Add(caption);
         content.Children.Add(badge);
         var select = new Button
         {
@@ -1435,7 +1422,6 @@ public partial class XmppWindow
         tab.SelectButton = select;
         tab.Caption = caption;
         tab.UnreadBadge = badge;
-        tab.UnreadPip = pip;
         tab.Header = new Border { Child = buttons, CornerRadius = new(3), Padding = new(1) };
         PrepareTabDrag(tab);
     }
@@ -2644,7 +2630,7 @@ public partial class XmppWindow
         public TextBlock? Caption { get; set; }
         public Border? UnreadBadge { get; set; }
         public Border? FleetDot { get; set; }
-        public Border? UnreadPip { get; set; }
+        public Border? PresenceDot { get; set; }
 
         public void ResetHistory()
         {
