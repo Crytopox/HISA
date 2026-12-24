@@ -9,50 +9,15 @@ permissions:
   attestations: write
 
 jobs:
-  xmpp-native:
+  packages:
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: ./.github/workflows/xmpp-native.yml
-    with:
-      upload-artifacts: true
-
-  windows-package:
-    name: Publish Windows package
-    needs: xmpp-native
-    runs-on: windows-2025
-    permissions:
-      contents: read
-
-    steps:
-      - name: Check out the tested commit
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "10.0.x"
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: win-x64
-          path: build/xmpp-native/win-x64
-
-      - name: Publish Windows package
-        shell: pwsh
-        run: ./build/publish-windows.ps1
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: HISA-win-x64
-          path: build/releases/windows/win-x64/*.zip
-          if-no-files-found: error
+    uses: ./.github/workflows/linux-macos-packages.yml
 
   release:
     name: Build and publish release
-    needs: [xmpp-native, windows-package]
+    needs: packages
     runs-on: ubuntu-latest
 
     steps:
@@ -65,9 +30,6 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
-      - uses: actions/download-artifact@v4
-        with:
-          path: build/xmpp-native
 
       - name: Set release metadata
         shell: pwsh
@@ -89,19 +51,12 @@ jobs:
       - name: Run tests
         run: dotnet test HISA.slnx --configuration Release --no-build --no-restore
 
-      - name: Get the Windows package
+      - name: Get the packages
         uses: actions/download-artifact@v4
         with:
-          name: HISA-win-x64
-          path: build/releases/windows/win-x64
-
-      - name: Publish Linux packages
-        shell: pwsh
-        run: ./build/publish-linux.ps1
-
-      - name: Publish macOS packages
-        shell: pwsh
-        run: ./build/publish-macos.ps1
+          pattern: HISA-*
+          merge-multiple: true
+          path: build/releases
 
       - name: Generate checksums
         shell: bash
@@ -121,9 +76,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${RELEASE_TAG}" \
-            build/releases/windows/win-x64/*.zip \
-            build/releases/linux/*/*.tar.gz \
-            build/releases/macos/*/*.tar.gz \
+            build/releases/*.zip \
+            build/releases/*.tar.gz \
             build/releases/SHA256SUMS.txt \
             --target "${RELEASE_TARGET}" \
             --generate-notes

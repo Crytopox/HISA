@@ -6,6 +6,7 @@ param(
     [switch]$IncludeSymbols
 )
 
+# Native code has to be compiled on Linux, so this builds in Docker and also works from Windows and macOS.
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -17,7 +18,7 @@ $missingLibraries = foreach ($runtime in $Runtimes) {
 }
 if ($missingLibraries) {
     $paths = $missingLibraries -join "`n"
-    throw "Missing native XMPP libraries:`n$paths`nUse the Linux and macOS packages workflow in GitHub Actions, or build the missing native libraries before publishing locally."
+    throw "Missing native XMPP libraries:`n$paths`nUse the Packages workflow in GitHub Actions, or build the missing native libraries before publishing locally."
 }
 
 $projectPath = Join-Path $repoRoot "src/Hisa.App/Hisa.App.csproj"
@@ -44,28 +45,20 @@ foreach ($runtime in $Runtimes) {
         Remove-Item -Force $archivePath
     }
 
-    dotnet publish $projectPath `
-        -c $Configuration `
-        -f $Framework `
-        -r $runtime `
-        --self-contained true `
-        -p:PublishSingleFile=true `
-        -p:RequireXmppNative=true `
-        -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=false `
-        -p:PublishTrimmed=false `
-        -p:PublishReadyToRun=true `
-        -p:DebugType=none `
-        -p:DebugSymbols=false `
-        -o $publishDir
+    docker build --platform linux/amd64 --target $runtime -t "hisa-aot:$runtime" (Join-Path $PSScriptRoot "linux-aot")
+    if ($LASTEXITCODE -ne 0) { throw "Could not prepare the build image for $runtime." }
 
+    New-Item -ItemType Directory -Force $publishDir | Out-Null
+    docker run --rm --platform linux/amd64 `
+        -v "${repoRoot}:/repo:ro" -v "${publishDir}:/out" `
+        "hisa-aot:$runtime" sh /repo/build/linux-aot/publish.sh $runtime $Configuration $Framework
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $runtime." }
     if (-not (Test-Path $publishDir)) {
         throw "Publish output folder was not created: $publishDir"
     }
 
     if (-not $IncludeSymbols) {
-        Get-ChildItem -Path $publishDir -Filter *.pdb -File | Remove-Item -Force
+        Get-ChildItem -Path $publishDir -File | Where-Object Extension -In ".pdb", ".dbg" | Remove-Item -Force
     }
 
     tar -czf $archivePath -C $publishDir .

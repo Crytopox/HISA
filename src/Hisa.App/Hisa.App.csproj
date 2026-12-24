@@ -63,6 +63,9 @@
     <!-- Desktop tool with small heaps: no background GC thread, lower idle working set. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
+    <!-- Windows and Linux releases are native code. This also turns reflection-based JSON off in normal builds,
+         so a type missing from the JSON contexts (see CoreJson) fails there too and not only in a release. -->
+    <PublishAot>true</PublishAot>
   </PropertyGroup>
 
   <ItemGroup>

@@ -624,7 +624,7 @@
                       <TextBlock.Foreground>
                         <MultiBinding Converter="{StaticResource JumpRangeOriginBrushConverter}">
                           <Binding Path="ColorHex" />
-                          <ReflectionBinding Path="Background.Color" RelativeSource="{RelativeSource AncestorType=Border}" />
+                          <Binding Path="$parent[Border].((ISolidColorBrush)Background).Color" />
                         </MultiBinding>
                       </TextBlock.Foreground>
                     </TextBlock>
