@@ -336,7 +336,7 @@ public sealed partial class MapOverlayLayoutTests
                 map.DrawStaticScene(context, new Rect(map.Bounds.Size));
                 map.DrawReportOverlays(context);
             }
-            bitmap.Save(Path.Combine(directory, $"{(automatic ? "automatic" : "history")}-{scaling * 100:0}.png"));
+            bitmap.Save(Path.Combine(directory, $"{(automatic ? "automatic" : "history")}-{scaling * 100:0}.png"), PngBitmapEncoderOptions.Default);
         }
     }
 
@@ -379,7 +379,7 @@ public sealed partial class MapOverlayLayoutTests
     private static SKBitmap DecodeBitmap(RenderTargetBitmap bitmap)
     {
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         return SKBitmap.Decode(stream);
     }

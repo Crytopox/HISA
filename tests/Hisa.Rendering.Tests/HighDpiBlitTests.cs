@@ -72,7 +72,7 @@ public sealed class HighDpiBlitTests
     private static Point? FindMarker(RenderTargetBitmap bitmap)
     {
         using var encoded = new MemoryStream();
-        bitmap.Save(encoded);
+        bitmap.Save(encoded, PngBitmapEncoderOptions.Default);
         encoded.Position = 0;
         using var decoded = SKBitmap.Decode(encoded)
             ?? throw new InvalidOperationException($"Saved bitmap was not a readable image ({encoded.Length} bytes).");

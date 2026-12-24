@@ -53,7 +53,7 @@ jobs:
         run: dotnet test HISA.slnx --configuration Release --no-build --no-restore
 
       - name: Get the packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: HISA-*
           merge-multiple: true

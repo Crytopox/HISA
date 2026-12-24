@@ -122,7 +122,7 @@ public sealed class IntelHistoryTests
                 Assert.InRange(parsedRow.Bounds.Height, 30, 78);
             }
             using var image = new RenderTargetBitmap(new(width, height)); image.Render(window);
-            image.Save(Path.Combine(AppContext.BaseDirectory, $"intel-history-{width}-{height}.png"));
+            image.Save(Path.Combine(AppContext.BaseDirectory, $"intel-history-{width}-{height}.png"), PngBitmapEncoderOptions.Default);
             window.Close(); Assert.False(window.IsVisible);
             window.Show(); Assert.True(window.IsVisible);
         }
@@ -268,7 +268,7 @@ public sealed class IntelHistoryTests
             Dispatcher.UIThread.RunJobs(); settingsWindow.UpdateLayout();
             Assert.DoesNotContain(settingsWindow.GetVisualDescendants().OfType<TextBlock>(), text => text.Text is "Width" or "Height" or "Intel History overlay");
             using var image = new RenderTargetBitmap(new((int)settingsWindow.Bounds.Width, (int)settingsWindow.Bounds.Height));
-            image.Render(settingsWindow); image.Save(Path.Combine(AppContext.BaseDirectory, "intel-settings.png"));
+            image.Render(settingsWindow); image.Save(Path.Combine(AppContext.BaseDirectory, "intel-settings.png"), PngBitmapEncoderOptions.Default);
         }
         finally { settingsWindow.Close(); }
     }

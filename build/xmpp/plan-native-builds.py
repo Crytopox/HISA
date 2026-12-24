@@ -1,12 +1,24 @@
 """Decides which XMPP libraries the workflow has to build.
 
 A library that an earlier run built and tested from the same inputs is reused, so a run only waits for a macOS or
-Windows runner when something changed. Expects KEY (a hash of those inputs), GITHUB_REPOSITORY and GITHUB_TOKEN,
-and writes "key" and "matrix" to GITHUB_OUTPUT.
+Windows runner when something changed. Expects GITHUB_REPOSITORY and GITHUB_TOKEN, and writes "key" and "matrix" to
+GITHUB_OUTPUT.
 """
+import hashlib
 import json
 import os
+from pathlib import Path
+import re
 import urllib.request
+
+INPUTS = (
+    ".github/workflows/xmpp-native.yml",
+    "build/xmpp/build-native.sh",
+    "build/xmpp/harden-libstrophe.py",
+    "build/xmpp/native-smoke.c",
+    "src/Hisa.Services/Xmpp/LibstropheSession.cs",
+    "tests/Hisa.Services.Tests/XmppNativeTests.cs",
+)
 
 RUNNERS = {
     "win-x64": "windows-2025",
@@ -16,6 +28,17 @@ RUNNERS = {
     "osx-x64": "macos-26-intel",
     "osx-arm64": "macos-26",
 }
+
+
+def input_key():
+    digest = hashlib.sha256()
+    for name in INPUTS:
+        text = (Path(__file__).parents[2] / name).read_bytes().replace(b"\r\n", b"\n")
+        if name.endswith(".yml"):
+            # A newer version of an action does not change the libraries.
+            text = re.sub(rb"(?m)^( *(?:- )?uses: \S+)@\S+", rb"\1", text)
+        digest.update(name.encode() + b"\0" + text + b"\0")
+    return digest.hexdigest()[:16]
 
 
 def find_run(name):
@@ -39,9 +62,7 @@ def find_run(name):
     return ""
 
 
-key = os.environ["KEY"][:16]
-if not key:
-    raise SystemExit("KEY is empty.")
+key = input_key()
 matrix = []
 for runtime, runner in RUNNERS.items():
     run = find_run(f"xmpp-{runtime}-{key}")

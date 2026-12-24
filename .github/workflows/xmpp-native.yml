@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # Runners for macOS can take very long to start, so libraries are only built when one of these files changed.
+  # Runners for macOS can take very long to start, so libraries are only built when their inputs changed.
   plan:
     name: Find libraries to reuse
     runs-on: ubuntu-24.04
@@ -27,10 +27,6 @@ jobs:
       - id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          KEY: >-
-            ${{ hashFiles('.github/workflows/xmpp-native.yml', 'build/xmpp/build-native.sh',
-            'build/xmpp/harden-libstrophe.py', 'build/xmpp/native-smoke.c',
-            'src/Hisa.Services/Xmpp/LibstropheSession.cs', 'tests/Hisa.Services.Tests/XmppNativeTests.cs') }}
         run: python3 build/xmpp/plan-native-builds.py
 
   xmpp-native:
@@ -94,7 +90,7 @@ jobs:
           bash build/xmpp/build-native.sh "$XMPP_RUNTIME"
       - name: Get the library from the earlier run
         if: matrix.reuse_run
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: xmpp-${{ matrix.runtime }}-${{ needs.plan.outputs.key }}
           path: build/xmpp-native/${{ matrix.runtime }}
@@ -119,7 +115,7 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo -e HISA_TEST_XMPP_NATIVE=1 mcr.microsoft.com/dotnet/sdk:10.0-alpine \
             dotnet test tests/Hisa.Services.Tests -p:XmppNativeTestRuntime=linux-musl-x64 --filter FullyQualifiedName~XmppNativeTests
       # Uploaded again when reused, which also restarts the 90 days that GitHub keeps it.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xmpp-${{ matrix.runtime }}-${{ needs.plan.outputs.key }}
           path: build/xmpp-native/${{ matrix.runtime }}
