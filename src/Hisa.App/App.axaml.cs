@@ -73,7 +73,7 @@ public partial class App : Application
             splash.SetProgress(0.94, "Connecting services…");
             await YieldToRenderAsync();
             var xmpp = services.GetRequiredService<XmppClientService>();
-            mainWindow.AttachXmpp(xmpp, services.GetRequiredService<XmppFeedPortraitLoader>());
+            var xmppPortraits = services.GetRequiredService<XmppFeedPortraitLoader>();
 
             splash.SetProgress(1, "Ready");
             await Task.WhenAny(splash.WhenFilledAsync(), Task.Delay(MaximumFillWait));
@@ -88,6 +88,9 @@ public partial class App : Application
             mainWindow.Show();
             if (themes.Warning is { } notice) vm.ShowThemeNotice(notice);
             splash.Close();
+            // Only now may anything else show or sound: held alerts, the restored Jabber window, the Jabber connection.
+            mainWindow.CompleteStartup();
+            mainWindow.AttachXmpp(xmpp, xmppPortraits);
             xmpp.DesktopReady();
         }
 
