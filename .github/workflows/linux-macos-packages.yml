@@ -141,5 +141,6 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo alpine:3.22 sh -euc '
             apk add --no-cache bash python3 procps xvfb-run libstdc++ libgcc icu-libs \
               libx11 libice libsm libxcursor libxext libxi libxrandr fontconfig font-dejavu
-            xvfb-run -a bash build/smoke-test.sh app
+            # Several times, because a stack problem that only Alpine has made some starts crash and others not.
+            for start in 1 2 3 4 5; do xvfb-run -a bash build/smoke-test.sh app; done
           '
