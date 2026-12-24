@@ -16,15 +16,18 @@ public partial class MainWindow
     private static readonly IBrush ServerOfflineTextBrush = ThemeResources.Brush("Status.Error");
     private static readonly IBrush ServerMutedTextBrush = ThemeResources.Brush("Text.Muted");
 
+    // Bounds how long the clock can be wrong after the computer sleeps or its time is changed.
+    private const int UtcClockMaxSeconds = 15;
+
     private DispatcherTimer? _utcClockTimer;
     private CancellationTokenSource? _serverStatusCts;
 
     private void StartServerStatus(IServiceProvider services)
     {
-        UpdateUtcClock();
-        _utcClockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _utcClockTimer = new DispatcherTimer();
         _utcClockTimer.Tick += (_, _) => UpdateUtcClock();
-        _utcClockTimer.Start();
+        Closed += (_, _) => _utcClockTimer.Stop();
+        UpdateUtcClock();
 
         var client = services.GetService<IEveServerStatusClient>();
         if (client is null)
@@ -34,21 +37,33 @@ public partial class MainWindow
         }
 
         _serverStatusCts = new CancellationTokenSource();
-        Closed += (_, _) =>
-        {
-            _utcClockTimer?.Stop();
-            _serverStatusCts?.Cancel();
-        };
+        Closed += (_, _) => _serverStatusCts?.Cancel();
         _ = RunServerStatusLoopAsync(client, _serverStatusCts.Token);
     }
 
+    /// <summary>Shows the current minute and waits for the next one. Stops while the window is hidden.</summary>
     private void UpdateUtcClock()
     {
+        if (_utcClockTimer is null) return;
+        _utcClockTimer.Stop();
+        if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            _utcClockTimer.Interval = GetUtcClockDelay(DateTime.UtcNow);
+            _utcClockTimer.Start();
+        }
+
         var text = DateTime.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture);
         if (!string.Equals(ServerUtcClockText.Text, text, StringComparison.Ordinal))
         {
             ServerUtcClockText.Text = text;
         }
+    }
+
+    internal static TimeSpan GetUtcClockDelay(DateTime nowUtc)
+    {
+        var untilNextMinute = TimeSpan.TicksPerMinute - nowUtc.Ticks % TimeSpan.TicksPerMinute;
+        // Just past the minute, so an early timer doesn't find the old one.
+        return TimeSpan.FromTicks(Math.Min(untilNextMinute, UtcClockMaxSeconds * TimeSpan.TicksPerSecond)) + TimeSpan.FromMilliseconds(20);
     }
 
     // The client owns the cache/backoff schedule; this loop only asks when that schedule allows,

@@ -83,7 +83,8 @@ public sealed class FleetBoostTrackerViewModel : INotifyPropertyChanged, IDispos
     }
     public async Task StartOrResetAsync()
     {
-        if (SelectedChannel is { } channel) await _tracker.StartOrResetAsync(channel);
+        // Reads every log of the channel, which must not hold up the window.
+        if (SelectedChannel is { } channel) await Task.Run(() => _tracker.StartOrResetAsync(channel));
         Refresh();
     }
     public async Task RemovePilotAsync(string pilot)

@@ -1161,6 +1161,11 @@ public partial class MainWindow : Window
             UpdateMapAnimationSuspension();
         }
 
+        if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty || e.Property == IsActiveProperty)
+        {
+            UpdateUtcClock();
+        }
+
         if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
         {
             (DataContext as MainWindowViewModel)?.SetMainWindowShown(IsVisible && WindowState != WindowState.Minimized);

@@ -50,6 +50,8 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         _httpClientFactory = httpClientFactory;
         _logger = logger;
         _tracker.SnapshotUpdated += OnTrackerSnapshotUpdated;
+        _tracker.ReadFailed += (_, failure) =>
+            _logger.LogWarning(failure.Exception, "Could not read {Path} for mining sessions. Retrying.", failure.Path);
     }
 
     public event EventHandler<IReadOnlyDictionary<int, MiningCharacterStatsSnapshot>>? SnapshotUpdated;

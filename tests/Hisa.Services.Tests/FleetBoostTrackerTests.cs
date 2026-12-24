@@ -165,22 +165,101 @@ public class FleetBoostTrackerTests
         Assert.Equal(3, f.Service.GetSnapshot("Fleet").Pilots.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunningTrackerFindsNewLogsAndCompletedLines(bool watcher)
+    {
+        // Either the watcher reports the log or, without one, every scan lists the folder.
+        using var f = new Fixture(new()
+        {
+            UseWatcher = watcher, ListingInterval = TimeSpan.FromHours(1),
+            FallbackScanInterval = watcher ? TimeSpan.FromHours(1) : TimeSpan.FromMilliseconds(50)
+        });
+        await f.Run();
+        await f.Start();
+        var start = f.Service.GetSnapshot("Fleet").StartedUtc!.Value;
+        var line = Line(start, "Pilot", "Shield Extension Charge");
+        await File.WriteAllTextAsync(f.PathFor("Fleet"), "Channel Name: Fleet\n" + line[..^12]);
+        await Wait(() => f.Service.GetSnapshot("Fleet").Status == "Listening");
+        Assert.Empty(f.Service.GetSnapshot("Fleet").Pilots);
+        await File.AppendAllTextAsync(f.PathFor("Fleet"), line[^12..]);
+        await Wait(() => f.Service.GetSnapshot("Fleet").Pilots.Count == 1);
+        // A relog: the client writes to a new file from now on.
+        await File.WriteAllTextAsync(f.PathFor("Fleet", 2), line + Line(start, "Relogged", "Shield Extension Charge"));
+        await Wait(() => f.Service.GetSnapshot("Fleet").Pilots.Count == 2);
+    }
+
+    [Fact]
+    public async Task RunningTrackerListsTheFolderOnlyNowAndThen()
+    {
+        using var f = new Fixture(new() { ListingInterval = TimeSpan.FromHours(1), FallbackScanInterval = TimeSpan.FromMilliseconds(20) });
+        await File.WriteAllTextAsync(f.PathFor("Fleet"), "Channel Name: Fleet\n");
+        await f.Run();
+        await Task.Delay(300);
+        Assert.Equal(0, f.Service.ListingCount);
+        await f.Start();
+        await Wait(() => f.Service.GetSnapshot("Fleet").Status == "Listening");
+        await Task.Delay(300);
+        // Once for the starting positions and once by the first scan.
+        Assert.Equal(2, f.Service.ListingCount);
+    }
+
+    [Fact]
+    public async Task LongIdleLogStillCountsAndIsReadWhenItGrows()
+    {
+        using var f = new Fixture(new() { ListingInterval = TimeSpan.FromMilliseconds(200), FallbackScanInterval = TimeSpan.FromMilliseconds(20) });
+        var path = f.PathFor("Fleet");
+        await File.WriteAllTextAsync(path, "Channel Name: Fleet\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-30));
+        await f.Run();
+        await f.Start();
+        await Wait(() => f.Service.GetSnapshot("Fleet").Status == "Listening");
+        await File.AppendAllTextAsync(path, Line(f.Service.GetSnapshot("Fleet").StartedUtc!.Value, "Pilot", "Shield Extension Charge"));
+        await Wait(() => f.Service.GetSnapshot("Fleet").Pilots.Count == 1);
+    }
+
+    private static async Task Wait(Func<bool> condition)
+    {
+        for (var i = 0; !condition(); i++)
+        {
+            if (i == 500) throw new TimeoutException("Timed out waiting for the boost tracker.");
+            await Task.Delay(20);
+        }
+    }
+
     private static string Line(DateTime time, string pilot, string text) => $"[ {time:yyyy.MM.dd HH:mm:ss} ] {pilot} > {text}\n";
     private sealed class Fixture : IDisposable
     {
         public readonly string DirectoryPath = Path.Combine(Path.GetTempPath(), "hisa-boost-" + Guid.NewGuid().ToString("N"));
         public readonly MemorySettings Settings = new();
         public readonly FleetBoostTrackerService Service;
-        public Fixture()
+        public Fixture(Options? options = null)
         {
             Directory.CreateDirectory(Path.Combine(DirectoryPath, "ChatLogs"));
             Settings.Values["Tracking.LogsRootPath"] = DirectoryPath;
             Settings.Values[FleetBoostTrackerService.ChannelsKey] = new[] { "Fleet", "Other" };
-            Service = new(Settings, NullLogger<FleetBoostTrackerService>.Instance);
+            options ??= new();
+            Service = new(Settings, NullLogger<FleetBoostTrackerService>.Instance)
+            {
+                UseWatcher = options.UseWatcher, ListingInterval = options.ListingInterval, FallbackScanInterval = options.FallbackScanInterval
+            };
         }
+        public Task Run() => Service.StartAsync(CancellationToken.None);
         public string PathFor(string channel, int account = 1) => Path.Combine(DirectoryPath, "ChatLogs", $"{channel}_20261021_233000_{account}.txt");
         public async Task Start() { await Service.ApplySettingsAsync(); await Service.StartOrResetAsync("Fleet"); }
-        public void Dispose() { Service.Dispose(); Directory.Delete(DirectoryPath, true); }
+        public void Dispose()
+        {
+            Service.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Service.Dispose();
+            Directory.Delete(DirectoryPath, true);
+        }
+    }
+    private sealed record Options
+    {
+        public bool UseWatcher { get; init; } = true;
+        public TimeSpan ListingInterval { get; init; } = TimeSpan.FromSeconds(60);
+        public TimeSpan FallbackScanInterval { get; init; } = TimeSpan.FromSeconds(2);
     }
     private sealed class MemorySettings : ISettingsService
     {

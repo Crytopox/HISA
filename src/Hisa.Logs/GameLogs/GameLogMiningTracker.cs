@@ -1,26 +1,29 @@
-using System.Collections.Concurrent;
 using Hisa.Core.Models;
 
 namespace Hisa.Logs.GameLogs;
 
-public sealed class GameLogMiningTracker : IDisposable
+/// <summary>Mining totals of every character's newest game log.</summary>
+public sealed class GameLogMiningTracker : ISessionLogReader<MiningLogEvent>, IDisposable
 {
+    private const string FileFilter = "*.txt";
     private readonly object _stateGate = new();
-    private readonly ConcurrentDictionary<string, byte> _dirtyFiles = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<int, TrackedGameLogFile> _activeByCharacterId = [];
-    private readonly Dictionary<string, TrackedGameLogFile> _activeByPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, MiningSessionSnapshot> _snapshotByCharacterId = [];
-    private readonly TimeSpan _scanInterval = TimeSpan.FromSeconds(15);
-    private TimeSpan _initialScanLookback = TimeSpan.FromHours(24);
-    private HashSet<string> _startupSeedPaths = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly SessionLogFollower<MiningLogEvent> _follower;
 
-    private FileSystemWatcher? _watcher;
-    private CancellationTokenSource? _cts;
-    private Task? _workerTask;
-    private string? _gameLogsDirectory;
+    // Only used by the follower's worker.
+    private readonly Dictionary<int, SessionTotals> _totalsByCharacterId = [];
+    private bool _snapshotChanged;
+
+    public GameLogMiningTracker() : this(new SessionLogTiming())
+    {
+    }
+
+    internal GameLogMiningTracker(SessionLogTiming timing) => _follower = new(this, FileFilter, timing);
 
     public event EventHandler<IReadOnlyDictionary<int, MiningSessionSnapshot>>? SnapshotUpdated;
+
+    /// <summary>A log or the folder could not be read or watched. The tracker keeps retrying.</summary>
+    public event EventHandler<LogReadFailedEventArgs>? ReadFailed;
 
     public IReadOnlyDictionary<int, MiningSessionSnapshot> Snapshot
     {
@@ -33,7 +36,12 @@ public sealed class GameLogMiningTracker : IDisposable
         }
     }
 
-    public Task StartAsync(string gameLogsDirectory, TimeSpan? initialScanLookback = null, CancellationToken cancellationToken = default)
+    internal SessionLogFollower<MiningLogEvent> Follower => _follower;
+
+    /// <param name="recentSessionLookback">
+    /// Logs idle for longer than this still give their totals, but are then rarely checked. Default 24 hours.
+    /// </param>
+    public Task StartAsync(string gameLogsDirectory, TimeSpan? recentSessionLookback = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameLogsDirectory);
 
@@ -43,249 +51,94 @@ public sealed class GameLogMiningTracker : IDisposable
             throw new DirectoryNotFoundException($"GameLogs directory was not found: {fullPath}");
         }
 
-        StopInternal();
         lock (_stateGate)
         {
-            _activeByCharacterId.Clear();
-            _activeByPath.Clear();
             _snapshotByCharacterId.Clear();
         }
-        _dirtyFiles.Clear();
-        _startupSeedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        _gameLogsDirectory = fullPath;
-        _initialScanLookback = initialScanLookback is { } lb && lb > TimeSpan.Zero ? lb : TimeSpan.FromHours(24);
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        SetupWatcher(fullPath);
-        EnqueueAllKnownFiles(fullPath, treatNewestPerCharacterAsStartupSeed: true);
-        _workerTask = Task.Run(() => RunAsync(_cts.Token), _cts.Token);
+        var lookback = recentSessionLookback is { } lb && lb > TimeSpan.Zero ? lb : TimeSpan.FromHours(24);
+        _follower.Start(fullPath, lookback, cancellationToken);
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync()
+    public Task StopAsync() => _follower.StopAsync();
+
+    public void Dispose() => _follower.Dispose();
+
+    bool ISessionLogReader<MiningLogEvent>.TryParseFileName(string fileName, out int characterId, out DateTime sessionStartedUtc)
     {
-        var task = _workerTask;
-        StopInternal();
-        if (task is not null)
-        {
-            try
-            {
-                await task.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
+        var parsed = GameLogFileName.TryParse(fileName, out var key);
+        characterId = key.CharacterId;
+        sessionStartedUtc = key.SessionStartedUtc;
+        return parsed;
     }
 
-    private async Task RunAsync(CancellationToken cancellationToken)
+    bool ISessionLogReader<MiningLogEvent>.TryParseLine(string line, out MiningLogEvent logEvent) =>
+        GameLogMiningParser.TryParseMiningEvent(line, out logEvent);
+
+    void ISessionLogReader<MiningLogEvent>.Apply(SessionLogFile file, IReadOnlyList<MiningLogEvent> events, bool fromStart)
     {
-        try
+        if (fromStart)
         {
-            var nextScanAtUtc = DateTime.UtcNow;
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                var now = DateTime.UtcNow;
-                if (now >= nextScanAtUtc && _gameLogsDirectory is not null)
-                {
-                    EnqueueAllKnownFiles(_gameLogsDirectory, treatNewestPerCharacterAsStartupSeed: false);
-                    nextScanAtUtc = now + _scanInterval;
-                }
-
-                await FlushDirtyFilesAsync(cancellationToken).ConfigureAwait(false);
-
-                // Sleep until the watcher reports a change or the periodic rescan is due.
-                var untilScan = nextScanAtUtc - DateTime.UtcNow;
-                if (untilScan > TimeSpan.Zero && _dirtyFiles.IsEmpty)
-                {
-                    await _wake.WaitAsync(untilScan, cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
-    private async Task FlushDirtyFilesAsync(CancellationToken cancellationToken)
-    {
-        if (_dirtyFiles.IsEmpty)
-        {
-            return;
-        }
-
-        foreach (var entry in _dirtyFiles.ToArray())
-        {
-            _dirtyFiles.TryRemove(entry.Key, out _);
-            cancellationToken.ThrowIfCancellationRequested();
-            await ProcessFileAsync(entry.Key, entry.Value == 1, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private Task ProcessFileAsync(string fullPath, bool fromWatcherEvent, CancellationToken cancellationToken)
-    {
-        if (!File.Exists(fullPath))
-        {
+            _totalsByCharacterId[file.CharacterId] = new SessionTotals();
             lock (_stateGate)
             {
-                if (_activeByPath.TryGetValue(fullPath, out var removed))
-                {
-                    _activeByPath.Remove(fullPath);
-                    _activeByCharacterId.Remove(removed.CharacterId);
-                    _snapshotByCharacterId.Remove(removed.CharacterId);
-                }
+                _snapshotByCharacterId.Remove(file.CharacterId);
             }
-
-            PublishSnapshot();
-            return Task.CompletedTask;
         }
 
-        var fileName = Path.GetFileName(fullPath);
-        if (!GameLogFileName.TryParse(fileName, out var key))
+        var totals = _totalsByCharacterId[file.CharacterId];
+        foreach (var miningEvent in events)
         {
-            return Task.CompletedTask;
+            ApplyEvent(totals, miningEvent);
         }
 
-        if (!fromWatcherEvent && !ShouldTrackSessionFromInitialScan(key, fullPath))
-        {
-            return Task.CompletedTask;
-        }
+        UpdateSnapshot(file, totals);
+    }
 
-        var created = false;
-        var replaced = false;
-        TrackedGameLogFile tracked;
+    void ISessionLogReader<MiningLogEvent>.OnFileDeleted(SessionLogFile file)
+    {
+        _totalsByCharacterId.Remove(file.CharacterId);
         lock (_stateGate)
         {
-            if (_activeByCharacterId.TryGetValue(key.CharacterId, out var existing))
-            {
-                if (existing.SessionStartedUtc > key.SessionStartedUtc)
-                {
-                    return Task.CompletedTask;
-                }
-
-                if (existing.SessionStartedUtc < key.SessionStartedUtc ||
-                    !string.Equals(existing.FilePath, fullPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    _activeByPath.Remove(existing.FilePath);
-                    tracked = new TrackedGameLogFile(key.CharacterId, key.SessionStartedUtc, fullPath);
-                    _activeByCharacterId[key.CharacterId] = tracked;
-                    _activeByPath[fullPath] = tracked;
-                    _snapshotByCharacterId.Remove(key.CharacterId);
-                    replaced = true;
-                }
-                else
-                {
-                    tracked = existing;
-                }
-            }
-            else
-            {
-                tracked = new TrackedGameLogFile(key.CharacterId, key.SessionStartedUtc, fullPath);
-                _activeByCharacterId[key.CharacterId] = tracked;
-                _activeByPath[fullPath] = tracked;
-                created = true;
-            }
+            _snapshotByCharacterId.Remove(file.CharacterId);
         }
 
-        if (created || replaced)
-        {
-            InitializeTrackedFile(tracked);
-        }
-
-        ReadNewEntries(tracked);
-        return Task.CompletedTask;
+        _snapshotChanged = true;
     }
 
-    private void InitializeTrackedFile(TrackedGameLogFile tracked)
+    void ISessionLogReader<MiningLogEvent>.OnPassCompleted()
     {
-        using var stream = OpenForRead(tracked.FilePath);
-        tracked.Encoding = LogFileText.TryDetectEncoding(stream);
-
-        // One pass: the header names the listener, the body replays the session so far.
-        var headerState = 0; // 0 = before header, 1 = in header, 2 = done
-        tracked.ReadOffset = LogFileText.ReadCompleteLines(stream, 0, tracked.Encoding ?? LogFileEncoding.Utf8NoBom, line =>
-        {
-            if (headerState < 2)
-            {
-                var normalized = NormalizeLine(line);
-                if (normalized.StartsWith("------------------------------------------------------------", StringComparison.Ordinal))
-                {
-                    headerState++;
-                    return;
-                }
-
-                if (headerState == 1)
-                {
-                    var listener = GameLogMiningParser.TryParseListener(normalized);
-                    if (!string.IsNullOrWhiteSpace(listener))
-                    {
-                        tracked.CharacterName = listener;
-                    }
-
-                    return;
-                }
-            }
-
-            if (GameLogMiningParser.TryParseMiningEvent(line, out var miningEvent))
-            {
-                ApplyEvent(tracked, miningEvent);
-            }
-        });
-
-        PublishTrackedSnapshot(tracked);
-    }
-
-    private void ReadNewEntries(TrackedGameLogFile tracked)
-    {
-        using var stream = OpenForRead(tracked.FilePath);
-        if (tracked.ReadOffset > stream.Length)
-        {
-            tracked.ReadOffset = 0;
-            tracked.Encoding = null;
-        }
-
-        tracked.Encoding ??= LogFileText.TryDetectEncoding(stream);
-        if (tracked.Encoding is null)
+        if (!_snapshotChanged)
         {
             return;
         }
 
-        var changed = false;
-        tracked.ReadOffset = LogFileText.ReadCompleteLines(stream, tracked.ReadOffset, tracked.Encoding, line =>
-        {
-            if (!GameLogMiningParser.TryParseMiningEvent(line, out var miningEvent))
-            {
-                return;
-            }
-
-            ApplyEvent(tracked, miningEvent);
-            changed = true;
-        });
-
-        if (changed)
-        {
-            PublishTrackedSnapshot(tracked);
-        }
+        _snapshotChanged = false;
+        SnapshotUpdated?.Invoke(this, Snapshot);
     }
 
-    private static void ApplyEvent(TrackedGameLogFile tracked, MiningLogEvent miningEvent)
+    void ISessionLogReader<MiningLogEvent>.OnError(Exception exception, string path) =>
+        ReadFailed?.Invoke(this, new LogReadFailedEventArgs(path, exception));
+
+    private static void ApplyEvent(SessionTotals totals, MiningLogEvent miningEvent)
     {
-        var oreName = miningEvent.OreName.Length > 0 ? miningEvent.OreName : tracked.LastRegularOreName;
+        var oreName = miningEvent.OreName.Length > 0 ? miningEvent.OreName : totals.LastRegularOreName;
         if (miningEvent.Kind == MiningLogEventKind.Residue && oreName is null)
         {
             return;
         }
 
-        tracked.LastActivityUtc = miningEvent.TimestampUtc;
-        if (tracked.FirstActivityUtc == default || miningEvent.TimestampUtc < tracked.FirstActivityUtc)
+        totals.LastActivityUtc = miningEvent.TimestampUtc;
+        if (totals.FirstActivityUtc == default || miningEvent.TimestampUtc < totals.FirstActivityUtc)
         {
-            tracked.FirstActivityUtc = miningEvent.TimestampUtc;
+            totals.FirstActivityUtc = miningEvent.TimestampUtc;
         }
 
         switch (miningEvent.Kind)
         {
             case MiningLogEventKind.Yield:
-                var ore = GetOrCreateOre(tracked, miningEvent.OreName);
+                var ore = GetOrCreateOre(totals, miningEvent.OreName);
                 if (miningEvent.IsCriticalBonus)
                 {
                     ore.BonusUnits += miningEvent.Units;
@@ -293,38 +146,38 @@ public sealed class GameLogMiningTracker : IDisposable
                 else
                 {
                     ore.MinedUnits += miningEvent.Units;
-                    tracked.LastRegularOreName = miningEvent.OreName;
+                    totals.LastRegularOreName = miningEvent.OreName;
                 }
                 ore.LastMinedUtc = miningEvent.TimestampUtc;
-                if (tracked.CurrentEfficiencyPercent is { } efficiencyPercent)
+                if (totals.CurrentEfficiencyPercent is { } efficiencyPercent)
                 {
                     ore.LastKnownEfficiencyPercent = efficiencyPercent;
                 }
                 break;
             case MiningLogEventKind.Residue:
-                var residueOre = GetOrCreateOre(tracked, oreName!);
+                var residueOre = GetOrCreateOre(totals, oreName!);
                 residueOre.WasteUnits += miningEvent.Units;
                 break;
             case MiningLogEventKind.SiteEfficiencyChanged:
-                tracked.CurrentEfficiencyPercent = miningEvent.EfficiencyPercent;
+                totals.CurrentEfficiencyPercent = miningEvent.EfficiencyPercent;
                 break;
         }
     }
 
-    private static MutableOreTotals GetOrCreateOre(TrackedGameLogFile tracked, string oreName)
+    private static MutableOreTotals GetOrCreateOre(SessionTotals totals, string oreName)
     {
-        if (!tracked.OresByName.TryGetValue(oreName, out var ore))
+        if (!totals.OresByName.TryGetValue(oreName, out var ore))
         {
             ore = new MutableOreTotals { OreName = oreName };
-            tracked.OresByName[oreName] = ore;
+            totals.OresByName[oreName] = ore;
         }
 
         return ore;
     }
 
-    private void PublishTrackedSnapshot(TrackedGameLogFile tracked)
+    private void UpdateSnapshot(SessionLogFile file, SessionTotals totals)
     {
-        var ores = tracked.OresByName.Values
+        var ores = totals.OresByName.Values
             .Where(x => x.MinedUnits > 0 || x.BonusUnits > 0 || x.WasteUnits > 0)
             .OrderByDescending(x => x.MinedUnits + x.BonusUnits)
             .Select(x => new MiningOreTotals
@@ -345,183 +198,21 @@ public sealed class GameLogMiningTracker : IDisposable
 
         lock (_stateGate)
         {
-            _snapshotByCharacterId[tracked.CharacterId] = new MiningSessionSnapshot
+            _snapshotByCharacterId[file.CharacterId] = new MiningSessionSnapshot
             {
-                CharacterId = tracked.CharacterId,
-                CharacterName = tracked.CharacterName ?? $"Character {tracked.CharacterId}",
-                SessionStartedUtc = tracked.SessionStartedUtc,
-                FirstActivityUtc = tracked.FirstActivityUtc == default ? tracked.SessionStartedUtc : tracked.FirstActivityUtc,
-                LastActivityUtc = tracked.LastActivityUtc == default ? tracked.SessionStartedUtc : tracked.LastActivityUtc,
-                SourceFilePath = tracked.FilePath,
-                CurrentEfficiencyPercent = tracked.CurrentEfficiencyPercent,
+                CharacterId = file.CharacterId,
+                CharacterName = file.CharacterName ?? $"Character {file.CharacterId}",
+                SessionStartedUtc = file.SessionStartedUtc,
+                FirstActivityUtc = totals.FirstActivityUtc == default ? file.SessionStartedUtc : totals.FirstActivityUtc,
+                LastActivityUtc = totals.LastActivityUtc == default ? file.SessionStartedUtc : totals.LastActivityUtc,
+                SourceFilePath = file.Path,
+                CurrentEfficiencyPercent = totals.CurrentEfficiencyPercent,
                 Ores = ores
             };
         }
 
-        PublishSnapshot();
+        _snapshotChanged = true;
     }
-
-    private void PublishSnapshot() => SnapshotUpdated?.Invoke(this, Snapshot);
-
-    private void SetupWatcher(string directory)
-    {
-        var watcher = new FileSystemWatcher(directory)
-        {
-            IncludeSubdirectories = false,
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            InternalBufferSize = 64 * 1024,
-            EnableRaisingEvents = true
-        };
-        watcher.Filters.Add("*.txt");
-        watcher.Changed += OnWatcherChanged;
-        watcher.Created += OnWatcherChanged;
-        watcher.Renamed += OnWatcherRenamed;
-        watcher.Deleted += OnWatcherChanged;
-        watcher.Error += OnWatcherError;
-        _watcher = watcher;
-    }
-
-    private void OnWatcherChanged(object sender, FileSystemEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(e.FullPath))
-        {
-            MarkDirty(e.FullPath);
-        }
-    }
-
-    private void OnWatcherRenamed(object sender, RenamedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(e.OldFullPath))
-        {
-            MarkDirty(e.OldFullPath);
-        }
-
-        if (!string.IsNullOrWhiteSpace(e.FullPath))
-        {
-            MarkDirty(e.FullPath);
-        }
-    }
-
-    private void OnWatcherError(object sender, ErrorEventArgs e)
-    {
-        if (_gameLogsDirectory is not null)
-        {
-            EnqueueAllKnownFiles(_gameLogsDirectory, treatNewestPerCharacterAsStartupSeed: false);
-            WakeWorker();
-        }
-    }
-
-    private void EnqueueAllKnownFiles(string directory, bool treatNewestPerCharacterAsStartupSeed)
-    {
-        var newestFileByCharacterId = new Dictionary<int, (string Path, DateTime SessionStartedUtc)>();
-        foreach (var filePath in Directory.EnumerateFiles(directory, "*.txt", SearchOption.TopDirectoryOnly))
-        {
-            var fileName = Path.GetFileName(filePath);
-            if (!GameLogFileName.TryParse(fileName, out var key))
-            {
-                continue;
-            }
-
-            if (!newestFileByCharacterId.TryGetValue(key.CharacterId, out var existing) ||
-                key.SessionStartedUtc > existing.SessionStartedUtc ||
-                (key.SessionStartedUtc == existing.SessionStartedUtc &&
-                 string.Compare(filePath, existing.Path, StringComparison.OrdinalIgnoreCase) > 0))
-            {
-                newestFileByCharacterId[key.CharacterId] = (filePath, key.SessionStartedUtc);
-            }
-        }
-
-        HashSet<string>? startupSeedPaths = null;
-        if (treatNewestPerCharacterAsStartupSeed)
-        {
-            startupSeedPaths = newestFileByCharacterId.Values
-                .Select(x => x.Path)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            lock (_stateGate)
-            {
-                _startupSeedPaths = startupSeedPaths;
-            }
-        }
-
-        foreach (var newest in newestFileByCharacterId.Values)
-        {
-            var fromWatcherEvent = startupSeedPaths is null || !startupSeedPaths.Contains(newest.Path);
-            _dirtyFiles.AddOrUpdate(newest.Path, fromWatcherEvent ? (byte)1 : (byte)0, (_, old) => old == 1 || fromWatcherEvent ? (byte)1 : (byte)0);
-        }
-    }
-
-    private bool ShouldTrackSessionFromInitialScan(GameLogFileKey sessionKey, string fullPath)
-    {
-        lock (_stateGate)
-        {
-            if (_startupSeedPaths.Contains(fullPath))
-            {
-                return true;
-            }
-        }
-
-        lock (_stateGate)
-        {
-            if (_activeByPath.ContainsKey(fullPath) || _activeByCharacterId.ContainsKey(sessionKey.CharacterId))
-            {
-                return true;
-            }
-        }
-
-        var sessionCutoffUtc = DateTime.UtcNow - _initialScanLookback;
-        return sessionKey.SessionStartedUtc >= sessionCutoffUtc;
-    }
-
-    private static FileStream OpenForRead(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-
-    private static string NormalizeLine(string line) => line.TrimStart('\uFEFF').Trim();
-
-    private void MarkDirty(string path)
-    {
-        _dirtyFiles[path] = 1;
-        WakeWorker();
-    }
-
-    private void WakeWorker()
-    {
-        if (_wake.CurrentCount > 0)
-        {
-            return;
-        }
-
-        try
-        {
-            _wake.Release();
-        }
-        catch (SemaphoreFullException)
-        {
-            // Another event already woke the worker.
-        }
-    }
-
-    private void StopInternal()
-    {
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = null;
-        _workerTask = null;
-
-        if (_watcher is not null)
-        {
-            _watcher.EnableRaisingEvents = false;
-            _watcher.Changed -= OnWatcherChanged;
-            _watcher.Created -= OnWatcherChanged;
-            _watcher.Renamed -= OnWatcherRenamed;
-            _watcher.Deleted -= OnWatcherChanged;
-            _watcher.Error -= OnWatcherError;
-            _watcher.Dispose();
-            _watcher = null;
-        }
-    }
-
-    public void Dispose() => StopInternal();
 
     private sealed class MutableOreTotals
     {
@@ -533,11 +224,8 @@ public sealed class GameLogMiningTracker : IDisposable
         public int? LastKnownEfficiencyPercent { get; set; }
     }
 
-    private sealed record TrackedGameLogFile(int CharacterId, DateTime SessionStartedUtc, string FilePath)
+    private sealed class SessionTotals
     {
-        public long ReadOffset { get; set; }
-        public LogFileEncoding? Encoding { get; set; }
-        public string? CharacterName { get; set; }
         public string? LastRegularOreName { get; set; }
         public DateTime FirstActivityUtc { get; set; }
         public DateTime LastActivityUtc { get; set; }

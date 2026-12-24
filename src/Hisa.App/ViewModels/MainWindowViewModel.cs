@@ -8591,7 +8591,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         _isMainWindowShown = shown;
         UpdateOverlayAgeTimer();
-        if (shown) RunDeferredIntelPresenceRebuild();
+        if (!shown) return;
+        RunDeferredIntelPresenceRebuild();
+        if (_threatTrackerRowsDeferred) RefreshThreatTracker();
     }
 
     private bool AreOverlayAgesVisible =>
