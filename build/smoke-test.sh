@@ -9,6 +9,8 @@ case "$(uname -s)" in
   *) database="$(cygpath -u "$LOCALAPPDATA")/HISA/hisa.db" ;;
 esac
 database="${2:-$database}"
+# .NET reports no data folder at all when it does not exist yet, as in a bare container.
+mkdir -p "$(dirname "$(dirname "$database")")"
 python=""
 for candidate in python3 python; do
   # Windows can have a python3 that only opens the Microsoft Store.
