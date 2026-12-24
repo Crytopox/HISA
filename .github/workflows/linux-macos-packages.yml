@@ -13,13 +13,12 @@ on:
       - 'tests/Hisa.Services.Tests/**'
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   xmpp-native:
     uses: ./.github/workflows/xmpp-native.yml
-    with:
-      upload-artifacts: true
 
   # Windows and Linux packages are native code, which can only be compiled on its own system (Linux in Docker).
   package:
@@ -50,7 +49,7 @@ jobs:
           dotnet-version: '10.0.x'
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ matrix.runtime }}
+          name: xmpp-${{ matrix.runtime }}-${{ needs.xmpp-native.outputs.key }}
           path: build/xmpp-native/${{ matrix.runtime }}
       - name: Publish package
         shell: pwsh

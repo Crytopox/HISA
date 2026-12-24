@@ -12,6 +12,7 @@ jobs:
   packages:
     if: github.ref == 'refs/heads/main'
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/linux-macos-packages.yml
 

@@ -2,37 +2,50 @@ name: XMPP native transport
 
 on:
   workflow_call:
-    inputs:
-      upload-artifacts:
-        type: boolean
-        default: false
+    outputs:
+      key:
+        description: The libraries are in the artifacts xmpp-<runtime>-<key>.
+        value: ${{ jobs.plan.outputs.key }}
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
+  # Runners for macOS can take very long to start, so libraries are only built when one of these files changed.
+  plan:
+    name: Find libraries to reuse
+    runs-on: ubuntu-24.04
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KEY: >-
+            ${{ hashFiles('.github/workflows/xmpp-native.yml', 'build/xmpp/build-native.sh',
+            'build/xmpp/harden-libstrophe.py', 'build/xmpp/native-smoke.c',
+            'src/Hisa.Services/Xmpp/LibstropheSession.cs', 'tests/Hisa.Services.Tests/XmppNativeTests.cs') }}
+        run: python3 build/xmpp/plan-native-builds.py
+
   xmpp-native:
-    name: Build and smoke test libstrophe (${{ matrix.runtime }})
-    permissions:
-      contents: read
+    name: ${{ matrix.reuse_run && 'Reuse' || 'Build and smoke test' }} libstrophe (${{ matrix.runtime }})
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { runtime: win-x64, runner: windows-2025 }
-          - { runtime: linux-x64, runner: ubuntu-24.04 }
-          - { runtime: linux-arm64, runner: ubuntu-24.04-arm }
-          - { runtime: linux-musl-x64, runner: ubuntu-24.04 }
-          - { runtime: osx-x64, runner: macos-26-intel }
-          - { runtime: osx-arm64, runner: macos-26 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: msys2/setup-msys2@v2
-        if: matrix.runtime == 'win-x64'
+        if: matrix.runtime == 'win-x64' && !matrix.reuse_run
         with:
           msystem: UCRT64
           update: true
@@ -40,11 +53,11 @@ jobs:
             make perl python curl diffutils
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf
       - name: Build for Windows
-        if: matrix.runtime == 'win-x64'
+        if: matrix.runtime == 'win-x64' && !matrix.reuse_run
         shell: msys2 {0}
         run: bash build/xmpp/build-native.sh win-x64
       - name: Build for Linux (glibc)
-        if: matrix.runtime == 'linux-x64' || matrix.runtime == 'linux-arm64'
+        if: (matrix.runtime == 'linux-x64' || matrix.runtime == 'linux-arm64') && !matrix.reuse_run
         shell: bash
         env:
           XMPP_RUNTIME: ${{ matrix.runtime }}
@@ -55,7 +68,7 @@ jobs:
             bash build/xmpp/build-native.sh "$1"
           ' bash "$XMPP_RUNTIME"
       - name: Build for Linux (musl)
-        if: matrix.runtime == 'linux-musl-x64'
+        if: matrix.runtime == 'linux-musl-x64' && !matrix.reuse_run
         shell: bash
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo alpine:3.22 sh -euc '
@@ -63,7 +76,7 @@ jobs:
             bash build/xmpp/build-native.sh linux-musl-x64
           '
       - name: Build for macOS
-        if: startsWith(matrix.runtime, 'osx-')
+        if: startsWith(matrix.runtime, 'osx-') && !matrix.reuse_run
         shell: bash
         env:
           XMPP_RUNTIME: ${{ matrix.runtime }}
@@ -79,26 +92,37 @@ jobs:
           fi
           command -v pkg-config >/dev/null || brew install pkgconf
           bash build/xmpp/build-native.sh "$XMPP_RUNTIME"
+      - name: Get the library from the earlier run
+        if: matrix.reuse_run
+        uses: actions/download-artifact@v4
+        with:
+          name: xmpp-${{ matrix.runtime }}-${{ needs.plan.outputs.key }}
+          path: build/xmpp-native/${{ matrix.runtime }}
+          run-id: ${{ matrix.reuse_run }}
+          github-token: ${{ github.token }}
+      # Linux x64 is tested every time, because this also covers HISA's own Jabber code.
       - uses: actions/setup-dotnet@v5
-        if: matrix.runtime != 'linux-musl-x64'
+        if: matrix.runtime != 'linux-musl-x64' && (!matrix.reuse_run || matrix.runtime == 'linux-x64')
         with:
           dotnet-version: "10.0.x"
       - name: Test packaged XMPP transport
-        if: matrix.runtime != 'linux-musl-x64'
+        if: matrix.runtime != 'linux-musl-x64' && (!matrix.reuse_run || matrix.runtime == 'linux-x64')
         env:
           HISA_TEST_XMPP_NATIVE: '1'
           XMPP_RUNTIME: ${{ matrix.runtime }}
         shell: pwsh
         run: dotnet test tests/Hisa.Services.Tests -p:XmppNativeTestRuntime=$env:XMPP_RUNTIME --filter FullyQualifiedName~XmppNativeTests
       - name: Test packaged XMPP transport (musl)
-        if: matrix.runtime == 'linux-musl-x64'
+        if: matrix.runtime == 'linux-musl-x64' && !matrix.reuse_run
         shell: bash
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo -e HISA_TEST_XMPP_NATIVE=1 mcr.microsoft.com/dotnet/sdk:10.0-alpine \
             dotnet test tests/Hisa.Services.Tests -p:XmppNativeTestRuntime=linux-musl-x64 --filter FullyQualifiedName~XmppNativeTests
+      # Uploaded again when reused, which also restarts the 90 days that GitHub keeps it.
       - uses: actions/upload-artifact@v4
-        if: inputs.upload-artifacts
         with:
-          name: ${{ matrix.runtime }}
+          name: xmpp-${{ matrix.runtime }}-${{ needs.plan.outputs.key }}
           path: build/xmpp-native/${{ matrix.runtime }}
           if-no-files-found: error
+          overwrite: true
+          retention-days: 90
