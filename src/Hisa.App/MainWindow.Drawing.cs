@@ -83,7 +83,7 @@ public partial class MainWindow
             if (!_unsavedDrawings.TryGetValue(path, out _mapDrawing))
             {
                 var saved = File.Exists(path)
-                    ? JsonSerializer.Deserialize<SavedStroke[]>(File.ReadAllBytes(path))
+                    ? JsonSerializer.Deserialize(File.ReadAllBytes(path), AppJson.Default.SavedStrokeArray)
                         ?? throw new InvalidDataException("Empty drawing file.")
                     : [];
                 _mapDrawing = new MapDrawing(saved);
@@ -105,7 +105,7 @@ public partial class MainWindow
         {
             Directory.CreateDirectory(DrawingDirectory);
             var temp = _drawingPath + ".tmp";
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(_mapDrawing.Save()));
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(_mapDrawing.Save(), AppJson.Default.SavedStrokeArray));
             File.Move(temp, _drawingPath, overwrite: true);
             _unsavedDrawings.Remove(_drawingPath);
         }

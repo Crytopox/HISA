@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -67,7 +68,7 @@ internal static class DatabaseMaintenance
         if (await command.ExecuteScalarAsync(cancellationToken) is not string json || string.IsNullOrWhiteSpace(json)) return default;
         try
         {
-            return JsonSerializer.Deserialize<T>(json);
+            return JsonSerializer.Deserialize(json, SettingsJson.TypeInfo<T>(CoreJson.Default.Options));
         }
         catch (JsonException)
         {
@@ -83,7 +84,7 @@ internal static class DatabaseMaintenance
             ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value;
             """;
         command.Parameters.AddWithValue("$key", key);
-        command.Parameters.AddWithValue("$value", JsonSerializer.Serialize(value));
+        command.Parameters.AddWithValue("$value", JsonSerializer.Serialize(value, SettingsJson.TypeInfo<T>(CoreJson.Default.Options)));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

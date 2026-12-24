@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
@@ -85,7 +86,7 @@ public sealed class EveCharacterResolver(IHttpClientFactory factory, ISettingsSe
         {
             using var request = new HttpRequestMessage(HttpMethod.Post,
                 "https://esi.evetech.net/universe/ids/");
-            request.Content = new StringContent(JsonSerializer.Serialize(new[] { name }), System.Text.Encoding.UTF8, "application/json");
+            request.Content = new StringContent(JsonSerializer.Serialize([name], CoreJson.Default.StringArray), System.Text.Encoding.UTF8, "application/json");
             using var response = await SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode) return null;
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

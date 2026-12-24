@@ -20,7 +20,7 @@ internal sealed class EsiSovCampaignDto
     public double? DefenderScore { get; init; }
 
     [JsonPropertyName("event_type")]
-    public string EventType { get; init; } = string.Empty;
+    public string EventType { get; set; } = string.Empty;
 
     [JsonPropertyName("participants")]
     public List<EsiSovCampaignParticipantDto>? Participants { get; init; }

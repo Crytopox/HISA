@@ -46,13 +46,13 @@ public enum MapNodeColorMode
 public sealed class HostileColorSettings
 {
     public bool FollowTheme { get; init; }
-    public int LowMaxHostiles { get; init; } = 5;
-    public int MediumMaxHostiles { get; init; } = 15;
-    public int HighMaxHostiles { get; init; } = 25;
-    public string LowColorHex { get; init; } = "#E6D86C";
-    public string MediumColorHex { get; init; } = "#EE8639";
-    public string HighColorHex { get; init; } = "#D90F13";
-    public string AboveHighColorHex { get; init; } = "#DD008C";
+    public int LowMaxHostiles { get; set; } = 5;
+    public int MediumMaxHostiles { get; set; } = 15;
+    public int HighMaxHostiles { get; set; } = 25;
+    public string LowColorHex { get; set; } = "#E6D86C";
+    public string MediumColorHex { get; set; } = "#EE8639";
+    public string HighColorHex { get; set; } = "#D90F13";
+    public string AboveHighColorHex { get; set; } = "#DD008C";
 }
 
 public static class RegionIds
@@ -411,7 +411,7 @@ public sealed class UserSystemMark
     public SystemMarkIconKind? IconKind { get; init; }
     public string? Label { get; init; }
     public required string ColorHex { get; init; }
-    public bool ShowIcon { get; init; } = true;
+    public bool ShowIcon { get; set; } = true;
     public bool ShowLabel { get; init; }
 }
 

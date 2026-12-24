@@ -61,7 +61,6 @@ public sealed class EveServerStatusClient : IEveServerStatusClient
     private readonly IEsiMetricsStore _metricsStore;
     private readonly ILogger<EveServerStatusClient> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _time;
 
     private string? _etag;
@@ -138,7 +137,7 @@ public sealed class EveServerStatusClient : IEveServerStatusClient
                     case HttpStatusCode.OK:
                     {
                         var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                        var dto = await JsonSerializer.DeserializeAsync<EsiServerStatusDto>(stream, _jsonOptions, cancellationToken).ConfigureAwait(false);
+                        var dto = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.EsiServerStatusDto, cancellationToken).ConfigureAwait(false);
                         _current = dto is null
                             ? _current with { State = EveServerState.Unknown, LastCheckedUtc = now }
                             : new EveServerStatus(EveServerState.Online, dto.Players, dto.Vip == true, dto.StartTime, dto.ServerVersion, now);

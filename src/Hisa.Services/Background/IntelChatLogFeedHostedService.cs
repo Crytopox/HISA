@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using Hisa.Core.Json;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -1127,7 +1128,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         {
             try
             {
-                var payload = JsonSerializer.Serialize(batch);
+                var payload = JsonSerializer.Serialize(batch, CoreJson.Default.StringArray);
                 using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/latest/universe/ids/?datasource=tranquility")
                 {
                     Content = new StringContent(payload, Encoding.UTF8, "application/json")
@@ -1139,7 +1140,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 }
 
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                var result = await JsonSerializer.DeserializeAsync<EsiUniverseIdsResponse>(stream, cancellationToken: cancellationToken);
+                var result = await JsonSerializer.DeserializeAsync(stream, ServicesJson.Default.EsiUniverseIdsResponse, cancellationToken);
                 var charactersByName = (result?.Characters ?? [])
                     .Where(x => x.Id > 0 && !string.IsNullOrWhiteSpace(x.Name))
                     .ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
@@ -2083,7 +2084,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         try
         {
             var client = CreateZkillHttpClient();
-            var seq = await client.GetFromJsonAsync<ZkillSequenceDto>(ZkillSequenceEndpoint, cancellationToken);
+            var seq = await client.GetFromJsonAsync(ZkillSequenceEndpoint, ServicesJson.Web.ZkillSequenceDto, cancellationToken);
             if (seq?.Sequence is null or <= 0)
             {
                 return;
@@ -2388,25 +2389,25 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
     [GeneratedRegex(@"^\[\s*(?<timestamp>\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2})\s*\]\s*(?<reporter>.+?)\s*>\s*(?<message>.+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex BuildChatLineRegex();
 
-    private sealed class ZkillSequenceDto
+    internal sealed class ZkillSequenceDto
     {
         [JsonPropertyName("sequence")]
         public long? Sequence { get; init; }
     }
 
-    private sealed class EsiUniverseIdsResponse
+    internal sealed class EsiUniverseIdsResponse
     {
         [JsonPropertyName("characters")]
-        public List<EsiUniverseId> Characters { get; init; } = [];
+        public List<EsiUniverseId> Characters { get; set; } = [];
     }
 
-    private sealed class EsiUniverseId
+    internal sealed class EsiUniverseId
     {
         [JsonPropertyName("id")]
         public int Id { get; init; }
 
         [JsonPropertyName("name")]
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
     }
 
     private sealed record CharacterNameResolution(string? CanonicalName, DateTime ExpiresAtUtc, long CharacterId = 0);

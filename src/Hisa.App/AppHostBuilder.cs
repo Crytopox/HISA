@@ -4,6 +4,7 @@ using Hisa.App.Services;
 using Hisa.Data.Database;
 using Hisa.Services;
 using System.Diagnostics;
+using System.Text.Json.Serialization.Metadata;
 using Hisa.Services.Background;
 using Hisa.Services.Xmpp;
 using Microsoft.Extensions.Configuration;
@@ -33,6 +34,7 @@ internal static class AppHostBuilder
         builder.Logging.AddProvider(new InMemoryLoggerProvider(appLogStore));
 
         builder.Services.AddSingleton(appLogStore);
+        builder.Services.AddSingleton<IJsonTypeInfoResolver>(AppJson.Default);
         builder.Services.AddSingleton<Hisa.Services.Theming.ThemeRepository>();
         builder.Services.AddSingleton<ThemeService>();
         builder.Services.AddSingleton<IAppLogFileService, AppLogFileService>();

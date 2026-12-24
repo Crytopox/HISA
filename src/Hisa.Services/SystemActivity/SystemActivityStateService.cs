@@ -18,6 +18,8 @@ public sealed class SystemActivityStateService : ISystemActivityStateService
         _logger = logger;
     }
 
+    internal sealed record Fingerprint(IReadOnlyDictionary<int, SystemKillInfo> Kills, IReadOnlyDictionary<int, SystemJumpInfo> Jumps);
+
     public SystemActivitySnapshot Current { get; private set; } = SystemActivitySnapshot.Empty;
     public event EventHandler<SystemActivitySnapshot>? SystemActivitySnapshotUpdated;
 
@@ -37,7 +39,7 @@ public sealed class SystemActivityStateService : ISystemActivityStateService
                 JumpsBySystemId = jumps
             };
 
-            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new { kills, jumps }))
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new Fingerprint(kills, jumps), ServicesJson.Default.ActivityFingerprint))
             {
                 return;
             }

@@ -15,6 +15,7 @@ using Avalonia.Platform;
 using Hisa.App.ViewModels;
 using Hisa.Core;
 using Hisa.Core.Abstractions;
+using Hisa.Core.Json;
 using Hisa.Core.Models;
 using Hisa.Logs.LocalChatLogs;
 using Hisa.Rendering;
@@ -23,7 +24,7 @@ namespace Hisa.App;
 
 public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 {
-    private sealed class CharacterTrackingPreference
+    internal sealed class CharacterTrackingPreference
     {
         public required int CharacterId { get; init; }
         public string CharacterName { get; set; } = string.Empty;
@@ -221,7 +222,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private sealed class SavedRegionToken
+    internal sealed class SavedRegionToken
     {
         public required string RegionName { get; init; }
         public required RegionOptionKind Kind { get; init; }
@@ -1623,7 +1624,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private sealed record MiningOverlayAppearance(
+    internal sealed record MiningOverlayAppearance(
         bool ShowWhenInactive, double? TextOpacityPercent, double? FrameOpacityPercent,
         double? BackgroundAndBorderOpacityPercent);
 
@@ -6007,14 +6008,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             try
             {
-                var payload = JsonSerializer.Serialize(unresolved);
+                var payload = JsonSerializer.Serialize(unresolved, CoreJson.Default.ListString);
                 using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/latest/universe/ids/?datasource=tranquility");
                 request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await IntelPortraitHttpClient.SendAsync(request);
                 if (response.IsSuccessStatusCode)
                 {
                     await using var responseStream = await response.Content.ReadAsStreamAsync();
-                    var result = await JsonSerializer.DeserializeAsync<EsiUniverseIdsResponse>(responseStream);
+                    var result = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiUniverseIdsResponse);
                     foreach (var match in result?.Characters ?? [])
                     {
                         if (match.Id <= 0 || string.IsNullOrWhiteSpace(match.Name))
@@ -8688,7 +8689,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             var searchNames = new List<string> { characterName };
 
-            var payload = JsonSerializer.Serialize(searchNames);
+            var payload = JsonSerializer.Serialize(searchNames, CoreJson.Default.ListString);
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/latest/universe/ids/?datasource=tranquility");
             request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
             using var response = await IntelPortraitHttpClient.SendAsync(request);
@@ -8698,7 +8699,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             await using var responseStream = await response.Content.ReadAsStreamAsync();
-            var result = await JsonSerializer.DeserializeAsync<EsiUniverseIdsResponse>(responseStream);
+            var result = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiUniverseIdsResponse);
             var orderedMatches = result?.Characters?
                 .OrderBy(x => searchNames.FindIndex(n => string.Equals(n, x.Name, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
@@ -9141,7 +9142,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             await using var responseStream = await response.Content.ReadAsStreamAsync();
-            var details = await JsonSerializer.DeserializeAsync<EsiCharacterDetailsResponse>(responseStream);
+            var details = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiCharacterDetailsResponse);
             if (details is null || details.CorporationId <= 0)
             {
                 return null;
@@ -9203,7 +9204,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             await using var responseStream = await response.Content.ReadAsStreamAsync();
-            var details = await JsonSerializer.DeserializeAsync<EsiOrganizationDetailsResponse>(responseStream);
+            var details = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiOrganizationDetailsResponse);
             return details?.Ticker?.Trim() ?? string.Empty;
         }
         catch
@@ -9212,21 +9213,21 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private sealed class EsiUniverseIdsResponse
+    internal sealed class EsiUniverseIdsResponse
     {
         [JsonPropertyName("characters")]
         public List<EsiUniverseIdEntry>? Characters { get; init; }
     }
 
-    private sealed class EsiUniverseIdEntry
+    internal sealed class EsiUniverseIdEntry
     {
         [JsonPropertyName("id")]
         public int Id { get; init; }
         [JsonPropertyName("name")]
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
     }
 
-    private sealed class EsiCharacterDetailsResponse
+    internal sealed class EsiCharacterDetailsResponse
     {
         [JsonPropertyName("corporation_id")]
         public int CorporationId { get; init; }
@@ -9243,7 +9244,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         public string Name { get; init; } = string.Empty;
     }
 
-    private sealed class EsiOrganizationDetailsResponse
+    internal sealed class EsiOrganizationDetailsResponse
     {
         [JsonPropertyName("ticker")]
         public string? Ticker { get; init; }

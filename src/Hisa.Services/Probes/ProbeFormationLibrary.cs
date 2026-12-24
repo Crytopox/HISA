@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Text.Json;
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
@@ -7,7 +8,7 @@ namespace Hisa.Services.Probes;
 public sealed class ProbeFormationLibrary(ISettingsService settings) : IProbeFormationLibrary
 {
     private const string Key = "probes.library.v1";
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, MaxDepth = 32 };
+    private static readonly CoreJson Json = new(new JsonSerializerOptions { WriteIndented = true, PropertyNameCaseInsensitive = true, MaxDepth = 32 });
     public async Task<FormationLibrary> LoadAsync(CancellationToken cancellationToken = default)
     {
         var library = await settings.GetAsync<FormationLibrary>(Key, cancellationToken) ?? new(1, "meters", []);
@@ -17,12 +18,12 @@ public sealed class ProbeFormationLibrary(ISettingsService settings) : IProbeFor
     public string Export(IEnumerable<ProbeFormation> formations)
     {
         var library = new FormationLibrary(1, "meters", formations.ToArray()); Validate(library);
-        return JsonSerializer.Serialize(library, Json);
+        return JsonSerializer.Serialize(library, Json.FormationLibrary);
     }
     public FormationLibrary Import(string json, FormationLibrary current, FormationImportAction conflicts)
     {
         if (json.Length > 8 * 1024 * 1024) throw new ArgumentException("Formation import is too large.");
-        var incoming = JsonSerializer.Deserialize<FormationLibrary>(json, Json) ?? throw new ArgumentException("Empty formation file.");
+        var incoming = JsonSerializer.Deserialize(json, Json.FormationLibrary) ?? throw new ArgumentException("Empty formation file.");
         Validate(incoming); Validate(current);
         var list = current.Formations.ToList();
         foreach (var f in incoming.Formations)

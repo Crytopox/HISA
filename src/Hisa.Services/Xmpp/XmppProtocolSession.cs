@@ -978,7 +978,7 @@ internal sealed partial class XmppProtocolSession(
     private static string? Attr(XElement? node, string name) => (string?)node?.Attribute(name);
     private static string NewId() => Guid.NewGuid().ToString("N");
     private static string ScopedKey(XmppConversation conversation, string type, string sender, string id) =>
-        System.Text.Json.JsonSerializer.Serialize(new[] { conversation.Kind.ToString(), conversation.Jid, type, sender, id });
+        System.Text.Json.JsonSerializer.Serialize([conversation.Kind.ToString(), conversation.Jid, type, sender, id], Hisa.Core.Json.CoreJson.Default.StringArray);
 
     private sealed class RoomArchive(string jid, DateTimeOffset end)
     {

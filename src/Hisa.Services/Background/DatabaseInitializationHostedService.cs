@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using Hisa.Data.Database;
 using Hisa.Core.Abstractions;
 using Hisa.Esi;
@@ -56,6 +57,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddHostedService<DatabaseInitializationHostedService>();
         services.AddHisaEsi();
+        services.AddSingleton<IJsonTypeInfoResolver>(ServicesJson.Default);
         services.Configure<StormRefreshOptions>(configuration.GetSection("Hisa:Storms"));
         services.Configure<IncursionRefreshOptions>(options =>
         {

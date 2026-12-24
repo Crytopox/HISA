@@ -19,7 +19,7 @@ public sealed class SovCampaignInfo
     public string? DefenderName { get; init; }
     public double? DefenderScore { get; init; }
     public double? AttackersScore { get; init; }
-    public IReadOnlyList<SovCampaignParticipant> Participants { get; init; } = [];
+    public IReadOnlyList<SovCampaignParticipant> Participants { get; set; } = [];
     public SovSystemClaimInfo? SystemClaim { get; init; }
 
     /// <summary>

@@ -86,10 +86,10 @@ public sealed class ZkillCharacterStats
     /// <summary>Kills in the last 7 days (zKill "activepvp").</summary>
     public int ActivePvpKills { get; init; }
     public int KillsLast90Days { get; init; }
-    public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
-    public IReadOnlyList<ZkillTopEntry> TopSystems { get; init; } = [];
+    public IReadOnlyList<ZkillTopEntry> TopShips { get; set; } = [];
+    public IReadOnlyList<ZkillTopEntry> TopSystems { get; set; } = [];
     /// <summary>Kill counts per UTC hour (24 buckets), summed over the week.</summary>
-    public IReadOnlyList<int> ActivityByHour { get; init; } = [];
+    public IReadOnlyList<int> ActivityByHour { get; set; } = [];
     public bool HasData => ShipsDestroyed > 0 || ShipsLost > 0;
 }
 
@@ -184,7 +184,7 @@ public sealed record PilotThreatProfile
 
     public int SchemaVersion { get; init; }
     public required long CharacterId { get; init; }
-    public string Name { get; init; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
     public long CorporationId { get; init; }
     public long? AllianceId { get; init; }
     public DateTime? BirthdayUtc { get; init; }
@@ -196,21 +196,21 @@ public sealed record PilotThreatProfile
     public int CapabilityScore { get; init; }
     public double Confidence { get; init; }
     public ThreatLevel Level { get; init; }
-    public IReadOnlyList<string> Reasons { get; init; } = [];
+    public IReadOnlyList<string> Reasons { get; set; } = [];
     /// <summary>Times of the pilot's recent kills from the deep pass, for "active today / last hours".</summary>
-    public IReadOnlyList<DateTime> RecentKillTimesUtc { get; init; } = [];
+    public IReadOnlyList<DateTime> RecentKillTimesUtc { get; set; } = [];
     /// <summary>Classifier observations ("Lost a ship with a covert cyno fitted"), shown under the score.</summary>
-    public IReadOnlyList<string> Signals { get; init; } = [];
+    public IReadOnlyList<string> Signals { get; set; } = [];
     public int DeepKillmailCount { get; init; }
     /// <summary>Days of killmails the tags were judged on (14, or 30 when sparse); 0 before the deep pass.</summary>
     /// <summary>Kills and losses from zKill in the last few hours, checked when the pilot reappears after a gap.</summary>
-    public IReadOnlyList<RecentKillActivity> RecentKills { get; init; } = [];
+    public IReadOnlyList<RecentKillActivity> RecentKills { get; set; } = [];
     public DateTime? RecentKillsCheckedUtc { get; init; }
-    public IReadOnlyDictionary<ThreatArchetype, double> ArchetypeStrength { get; init; } = new Dictionary<ThreatArchetype, double>();
+    public IReadOnlyDictionary<ThreatArchetype, double> ArchetypeStrength { get; set; } = new Dictionary<ThreatArchetype, double>();
     public int EvidenceWindowDays { get; init; }
-    public IReadOnlyList<ZkillTopEntry> TopShips { get; init; } = [];
-    public IReadOnlyList<ZkillTopEntry> TopSystems { get; init; } = [];
-    public IReadOnlyList<int> ActivityByHour { get; init; } = [];
+    public IReadOnlyList<ZkillTopEntry> TopShips { get; set; } = [];
+    public IReadOnlyList<ZkillTopEntry> TopSystems { get; set; } = [];
+    public IReadOnlyList<int> ActivityByHour { get; set; } = [];
     public int KillsLast7Days { get; init; }
     public int KillsLast90Days { get; init; }
     public int ShipsDestroyed { get; init; }

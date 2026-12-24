@@ -20,11 +20,11 @@ internal sealed class EsiIncursionDto
     public int StagingSolarSystemId { get; init; }
 
     [JsonPropertyName("state")]
-    public string State { get; init; } = string.Empty;
+    public string State { get; set; } = string.Empty;
 
     [JsonPropertyName("type")]
-    public string Type { get; init; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
 
     [JsonPropertyName("infested_solar_systems")]
-    public List<int> InfestedSolarSystems { get; init; } = [];
+    public List<int> InfestedSolarSystems { get; set; } = [];
 }

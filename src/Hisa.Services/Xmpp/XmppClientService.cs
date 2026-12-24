@@ -1233,7 +1233,7 @@ public sealed partial class XmppClientService : BackgroundService
     internal sealed record Request(Func<XmppProtocolSession, Task<object?>> Handle, TaskCompletionSource<object?> Result);
     public sealed record SavedSettings(XmppAccount? Account, IReadOnlyList<XmppRoom> Rooms, IReadOnlyList<XmppAlertRule> Rules)
     {
-        public IReadOnlyList<string> PendingCredentialDeletes { get; init; } = [];
+        public IReadOnlyList<string> PendingCredentialDeletes { get; set; } = [];
     }
 }
 

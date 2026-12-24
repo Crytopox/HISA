@@ -42,28 +42,28 @@ public sealed class AlertRule
 {
     public required string Id { get; init; }
     public required string Name { get; init; }
-    public bool Enabled { get; init; } = true;
-    public AlertEventType EventType { get; init; } = AlertEventType.IntelReport;
-    public AlertLocationScopeMode ScopeMode { get; init; } = AlertLocationScopeMode.Global;
-    public IReadOnlyList<int> CharacterIds { get; init; } = [];
-    public IReadOnlyList<string> CharacterNames { get; init; } = [];
-    public IReadOnlyList<int> RegionIds { get; init; } = [];
-    public AlertDistanceMode DistanceMode { get; init; } = AlertDistanceMode.Any;
-    public int MaxJumps { get; init; } = 0;
-    public bool IncludeAnsiblexLinks { get; init; } = false;
-    public bool ShowClearIntelReports { get; init; } = false;
+    public bool Enabled { get; set; } = true;
+    public AlertEventType EventType { get; set; } = AlertEventType.IntelReport;
+    public AlertLocationScopeMode ScopeMode { get; set; } = AlertLocationScopeMode.Global;
+    public IReadOnlyList<int> CharacterIds { get; set; } = [];
+    public IReadOnlyList<string> CharacterNames { get; set; } = [];
+    public IReadOnlyList<int> RegionIds { get; set; } = [];
+    public AlertDistanceMode DistanceMode { get; set; } = AlertDistanceMode.Any;
+    public int MaxJumps { get; set; } = 0;
+    public bool IncludeAnsiblexLinks { get; set; } = false;
+    public bool ShowClearIntelReports { get; set; } = false;
     // Used only by IntelTextMatch rules. Literal matching is case-insensitive;
     // regex matching is opt-in so ordinary phrases stay simple and safe.
-    public string TextPattern { get; init; } = string.Empty;
-    public bool UseRegex { get; init; } = false;
+    public string TextPattern { get; set; } = string.Empty;
+    public bool UseRegex { get; set; } = false;
     // Legacy: ThreatSighting rules used to mix watchlist and score. Kept so old settings can be migrated.
-    public bool ThreatIncludeWatchlist { get; init; } = true;
+    public bool ThreatIncludeWatchlist { get; set; } = true;
     // Used only by ThreatScore rules: alert for any pilot at or above this score (0 = off).
-    public int ThreatMinimumScore { get; init; } = 0;
-    public int CooldownSeconds { get; init; } = 0;
-    public string SoundFile { get; init; } = "default-alert.wav";
-    public double SoundVolume { get; init; } = 1.0;
-    public IReadOnlyList<AlertActionType> Actions { get; init; } = [];
+    public int ThreatMinimumScore { get; set; } = 0;
+    public int CooldownSeconds { get; set; } = 0;
+    public string SoundFile { get; set; } = "default-alert.wav";
+    public double SoundVolume { get; set; } = 1.0;
+    public IReadOnlyList<AlertActionType> Actions { get; set; } = [];
 }
 
 public sealed class AlertSourceEvent

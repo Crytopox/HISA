@@ -14,7 +14,7 @@ public enum StandingRelation
 public sealed record AllianceInfo
 {
     [JsonPropertyName("id")] public long Id { get; init; }
-    [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
     [JsonPropertyName("ticker")] public string? Ticker { get; init; }
 
     [JsonIgnore]
@@ -26,19 +26,19 @@ public sealed record AllianceInfo
 /// <summary>A group of allied alliances. Coalitions have no in-game record, so they come from curated data.</summary>
 public sealed record CoalitionDefinition
 {
-    [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
-    [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
-    [JsonPropertyName("color")] public string Color { get; init; } = "#98A6B8";
-    [JsonPropertyName("alliances")] public IReadOnlyList<AllianceInfo> Alliances { get; init; } = [];
+    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("color")] public string Color { get; set; } = "#98A6B8";
+    [JsonPropertyName("alliances")] public IReadOnlyList<AllianceInfo> Alliances { get; set; } = [];
 }
 
 /// <summary>A colour pinned to an alliance that is in no coalition.</summary>
 public sealed record AllianceColorOverride
 {
     [JsonPropertyName("id")] public long Id { get; init; }
-    [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
     [JsonPropertyName("ticker")] public string? Ticker { get; init; }
-    [JsonPropertyName("color")] public string Color { get; init; } = "#98A6B8";
+    [JsonPropertyName("color")] public string Color { get; set; } = "#98A6B8";
 }
 
 /// <summary>
@@ -47,11 +47,11 @@ public sealed record AllianceColorOverride
 /// </summary>
 public sealed record CoalitionDataSet
 {
-    [JsonPropertyName("version")] public int Version { get; init; } = 1;
+    [JsonPropertyName("version")] public int Version { get; set; } = 1;
     /// <summary>Date the data was curated (yyyy-MM-dd); the newer data set wins.</summary>
-    [JsonPropertyName("updated")] public string Updated { get; init; } = string.Empty;
-    [JsonPropertyName("coalitions")] public IReadOnlyList<CoalitionDefinition> Coalitions { get; init; } = [];
-    [JsonPropertyName("allianceColors")] public IReadOnlyList<AllianceColorOverride> AllianceColors { get; init; } = [];
+    [JsonPropertyName("updated")] public string Updated { get; set; } = string.Empty;
+    [JsonPropertyName("coalitions")] public IReadOnlyList<CoalitionDefinition> Coalitions { get; set; } = [];
+    [JsonPropertyName("allianceColors")] public IReadOnlyList<AllianceColorOverride> AllianceColors { get; set; } = [];
 }
 
 /// <summary>The user's own alliance, chosen in Preferences (no ESI login needed).</summary>

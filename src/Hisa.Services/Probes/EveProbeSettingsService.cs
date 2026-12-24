@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -144,7 +145,7 @@ public sealed class EveProbeSettingsService : IEveProbeSettingsService
         var list = new List<EveSettingsBackup>();
         foreach (var metadata in Directory.EnumerateFiles(dir, "*.json")) {
             try {
-                var backup = JsonSerializer.Deserialize<EveSettingsBackup>(await File.ReadAllTextAsync(metadata, cancellationToken));
+                var backup = JsonSerializer.Deserialize(await File.ReadAllTextAsync(metadata, cancellationToken), CoreJson.Default.EveSettingsBackup);
                 if (backup is not null && SamePath(backup.SourcePath, account.Path) && SamePath(System.IO.Path.GetDirectoryName(backup.Path)!, dir) && File.Exists(backup.Path)) list.Add(backup);
             } catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
         }
@@ -175,7 +176,7 @@ public sealed class EveProbeSettingsService : IEveProbeSettingsService
             await WriteNewAsync(backupPath, original, ct);
             if (Hash(await ReadBytesAsync(backupPath, ct)) != expected) throw new IOException("Backup verification failed.");
             var backup = new EveSettingsBackup(backupPath, path, DateTimeOffset.UtcNow, expected);
-            await WriteNewAsync(backupPath + ".json", JsonSerializer.SerializeToUtf8Bytes(backup), ct);
+            await WriteNewAsync(backupPath + ".json", JsonSerializer.SerializeToUtf8Bytes(backup, CoreJson.Default.EveSettingsBackup), ct);
             checkpoint?.Invoke("backup");
             temp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, $".hisa-probe-{Guid.NewGuid():N}.tmp");
             await WriteNewAsync(temp, output, ct);

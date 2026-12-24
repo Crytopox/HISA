@@ -32,13 +32,13 @@ namespace Hisa.Rendering.Controls;
 
 public sealed partial class MapControl : Control
 {
-    private sealed class VoronoiCacheModel
+    internal sealed class VoronoiCacheModel
     {
         public required string Key { get; init; }
         public required Dictionary<long, List<PointDto>> Polygons { get; init; }
     }
 
-    private sealed class PointDto
+    internal sealed class PointDto
     {
         public double X { get; init; }
         public double Y { get; init; }
@@ -47,7 +47,6 @@ public sealed partial class MapControl : Control
     private static readonly string VoronoiCacheDirectory =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hisa", "voronoi-cache-v2");
     private static readonly VoronoiCacheStore VoronoiMemoryCache = new();
-    private static readonly JsonSerializerOptions VoronoiJsonOptions = new() { WriteIndented = false };
 
     private static readonly Point NodeLabelOffset = new(14, 8);
     private double NodeLabelFontSize => Appearance.LabelSize;
@@ -6148,7 +6147,7 @@ public sealed partial class MapControl : Control
             }
 
             var json = File.ReadAllText(path);
-            var model = JsonSerializer.Deserialize<VoronoiCacheModel>(json, VoronoiJsonOptions);
+            var model = JsonSerializer.Deserialize(json, RenderingJson.Default.VoronoiCacheModel);
             if (model is null || model.Polygons.Count == 0)
             {
                 return false;
@@ -6194,7 +6193,7 @@ public sealed partial class MapControl : Control
                     kvp => kvp.Value.Select(p => new PointDto { X = p.X, Y = p.Y }).ToList())
             };
 
-            var json = JsonSerializer.Serialize(model, VoronoiJsonOptions);
+            var json = JsonSerializer.Serialize(model, RenderingJson.Default.VoronoiCacheModel);
             var path = Path.Combine(VoronoiCacheDirectory, $"{key}.json");
             File.WriteAllText(path, json);
         }
