@@ -279,6 +279,8 @@ public partial class XmppWindow
                 if (generation != _scrollGeneration || _closed) return;
                 if (scrollToId is null && follow) TranscriptScroll.ScrollToEnd();
                 _restoringScroll = false;
+                // Scroll events were ignored until now, and none follows if this already is the bottom.
+                if (NearBottom()) FollowLatest();
                 UpdateUnreadAbove();
                 VisibleRowsChanged();
             }, DispatcherPriority.Loaded);
@@ -498,11 +500,17 @@ public partial class XmppWindow
     private void TranscriptScrolled(object? sender, ScrollChangedEventArgs args)
     {
         if (_restoringScroll) return;
-        _active.Follow = NearBottom();
-        if (_active.Follow) NewMessagesButton.IsVisible = _active.NewMessages = false;
+        if (NearBottom()) FollowLatest();
+        else _active.Follow = false;
         UpdateOlderButton();
         UpdateUnreadAbove();
         VisibleRowsChanged();
+    }
+
+    private void FollowLatest()
+    {
+        _active.Follow = true;
+        NewMessagesButton.IsVisible = _active.NewMessages = false;
     }
 
     /// <summary>"Earlier messages" only appears once the reader has scrolled back to the top of what is loaded.</summary>

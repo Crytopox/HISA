@@ -805,13 +805,13 @@ public partial class XmppWindow
 
     private void UpdateReadFocus()
     {
+        ExpireSeenMarkers();
         var focused = !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized;
         var readingSplit = ReadingSplit;
         var readingTab = focused ? (readingSplit ? _splitTab : _active) : null;
         if (_readFocus.Update(readingTab))
         {
             _visibleChanged = true;
-            _markerStarted = null;
             // Cached tab rows can predate a minimize or tab switch. Wait for the next history read.
             _awaitingFocusedHistory = focused;
             if (focused) Invalidate();
@@ -821,34 +821,59 @@ public partial class XmppWindow
 
         if (readingSplit ? _restoringSplitScroll || _renderedSplitTab != readingTab
                          : _restoringScroll || _renderedTab != readingTab) return;
-        if (!NearBottom(readingSplit ? SplitTranscriptScroll : TranscriptScroll))
-        {
-            _markerStarted = null;
-            return;
-        }
-        if (_awaitingFocusedHistory || readingTab.UnreadMarkerId is null ||
-            readingTab.RenderedMarkerId != readingTab.UnreadMarkerId) return;
-        if (_markerStarted is null)
-        {
-            RecordSeenMessages(readingTab, readingTab.Messages);
-            _markerStarted = Stopwatch.GetTimestamp();
-        }
-        if (Stopwatch.GetElapsedTime(_markerStarted.Value) < UnreadMarkerLifetime) return;
+        if (_awaitingFocusedHistory || readingTab.UnreadMarkerId is not { } markerId ||
+            readingTab.RenderedMarkerId != markerId || readingTab.MarkerSeen is not null ||
+            !MarkerReached(markerId, readingSplit)) return;
+        RecordSeenMessages(readingTab, readingTab.Messages);
+        readingTab.MarkerSeen = (markerId, Stopwatch.GetTimestamp());
+    }
 
-        ClearUnreadMarker(readingTab);
-        readingTab.RenderedMarkerId = null;
-        if (readingSplit) SplitTranscriptText.HideUnreadDivider = true;
-        else
+    /// <summary>
+    /// Removes red lines whose time is up. Like the read delay of the rows, the countdown keeps running when
+    /// the reader scrolls, switches tabs or leaves the window, so the line goes away along with the tab's count.
+    /// </summary>
+    private void ExpireSeenMarkers()
+    {
+        foreach (var tab in _tabs)
         {
+            if (tab.MarkerSeen is not { } seen) continue;
+            if (seen.Id != tab.UnreadMarkerId)
+            {
+                // Newer messages moved the line; it has to be seen again.
+                tab.MarkerSeen = null;
+                continue;
+            }
+            if (Stopwatch.GetElapsedTime(seen.Started) < UnreadMarkerLifetime) continue;
+
+            ClearUnreadMarker(tab);
+            tab.RenderedMarkerId = null;
+            if (_renderedSplitTab == tab) SplitTranscriptText.HideUnreadDivider = true;
+            if (_renderedTab != tab) continue;
             TranscriptText.HideUnreadDivider = true;
             foreach (var card in _feedCards) card.IsUnreadStart = false;
             UpdateUnreadAbove();
         }
-        _markerStarted = null;
+    }
+
+    /// <summary>True once the red line is on screen or above it, so only a line still further down is kept.</summary>
+    private bool MarkerReached(long markerId, bool split)
+    {
+        var scroll = split ? SplitTranscriptScroll : TranscriptScroll;
+        if (NearBottom(scroll)) return true;
+        if (!split && FeedList.IsVisible)
+        {
+            // Only cards near the viewport have a position: look for any visible one from the line onwards.
+            var fromMarker = _feedCards.SkipWhile(card => card.LocalId != markerId)
+                .Select(card => card.LocalId).ToHashSet();
+            return RealizedFeedRows(readableOnly: false).Any(row =>
+                row.Bottom > 0 && row.Top < scroll.Viewport.Height && fromMarker.Contains(row.Message.LocalId));
+        }
+        foreach (var bounds in (split ? SplitTranscriptText : TranscriptText).MessageBounds())
+            if (bounds.Id == markerId) return bounds.Top < scroll.Offset.Y + scroll.Viewport.Height;
+        return false;
     }
 
     private static readonly TimeSpan UnreadMarkerLifetime = TimeSpan.FromSeconds(3);
-    private long? _markerStarted;
     private bool _awaitingFocusedHistory;
 
     private void UpdateUnreadMarker(ConversationTab tab, IReadOnlyList<XmppMessage> messages, bool follow)
@@ -888,6 +913,7 @@ public partial class XmppWindow
     {
         tab.UnreadMarkerId = null;
         tab.UnreadMarkerCount = 0;
+        tab.MarkerSeen = null;
     }
 
     /// <summary>Shows "↑ N new messages" at the top while the red line is above what is on screen.</summary>
@@ -911,7 +937,9 @@ public partial class XmppWindow
 
     private void JumpToUnreadMarker(object? sender, RoutedEventArgs args)
     {
-        if (_active.UnreadMarkerId is { } id && TryScrollToMessage(id)) UpdateUnreadAbove();
+        if (_active.UnreadMarkerId is not { } id) return;
+        _active.MarkerSeen = null; // give the reader the full time to find the line they jumped to
+        if (TryScrollToMessage(id)) UpdateUnreadAbove();
     }
 
     private void VisibleRowsChanged()
@@ -2718,6 +2746,8 @@ public partial class XmppWindow
         public int UnreadMarkerCount { get; set; }
         public long LastSeenId { get; set; }
         public long? RenderedMarkerId { get; set; }
+        /// <summary>The red line the reader has reached, and when; it is removed shortly after.</summary>
+        public (long Id, long Started)? MarkerSeen { get; set; }
         public Border? Header { get; set; }
         public Button? SelectButton { get; set; }
         public MenuItem? MoveItem { get; set; }
@@ -2732,6 +2762,7 @@ public partial class XmppWindow
             Anchor = null;
             HasEarlier = NewMessages = HistoryExpanded = false;
             UnreadMarkerId = RenderedMarkerId = null;
+            MarkerSeen = null;
             UnreadMarkerCount = 0;
             LastSeenId = 0;
             LoadedCount = 0;

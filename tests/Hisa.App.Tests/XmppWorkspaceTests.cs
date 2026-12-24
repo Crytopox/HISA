@@ -834,6 +834,123 @@ public sealed class XmppWorkspaceTests
     }
 
     [AvaloniaFact]
+    public async Task NewMessagesButtonsAndDividerClearOnceSeen()
+    {
+        const string account = "pilot@example.org";
+        var room = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        var direct = new XmppConversation(XmppConversationKind.Direct, "ally@example.org");
+        var database = Path.Combine(Path.GetTempPath(), $"hisa-marker-{Guid.NewGuid():N}.db");
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString();
+        using var history = new XmppHistoryStore(connectionString);
+        using var client = new XmppClientService(new SqliteSettingsService(connectionString), history,
+            NullLogger<XmppClientService>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var token = timeout.Token;
+        await client.StartAsync(token);
+        try
+        {
+            await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
+            await client.SaveWorkspaceAsync(account, new([room, direct], room, false, 900, 590));
+            var stamp = DateTimeOffset.UtcNow.AddMinutes(-30);
+            var next = 1;
+            while (next <= 60) await Insert(unread: false);
+
+            var window = new XmppWindow(client);
+            try
+            {
+                window.Show();
+                window.Activate();
+                var title = window.FindControl<TextBlock>("ConversationTitle")!;
+                var transcript = window.FindControl<XmppTranscript>("TranscriptText")!;
+                var scroll = window.FindControl<ScrollViewer>("TranscriptScroll")!;
+                var latest = window.FindControl<Button>("NewMessagesButton")!;
+                var above = window.FindControl<Button>("UnreadAboveButton")!;
+                await Until(() => transcript.MessageBounds().Count == 60 &&
+                    scroll.Extent.Height > scroll.Viewport.Height + 300 && AtBottom(), "opened");
+
+                // Messages arrive while scrolled up. Coming back to the tab lands on the latest one.
+                scroll.Offset = new(0, 100);
+                await Until(() => scroll.Offset.Y is > 90 and < 110, "scrolled up");
+                await Insert(unread: false);
+                await Refresh();
+                await Until(() => latest.IsVisible, "button for messages below");
+                window.Navigate(direct, fleetPing: false);
+                await Until(() => title.Text == "ally", "other tab");
+                window.Navigate(room, fleetPing: false);
+                await Until(() => title.Text == "fleet" && transcript.MessageBounds().Count == 61 && AtBottom(), "back");
+                await Until(() => !latest.IsVisible, "button gone at the latest message");
+
+                // Unread messages arrive on another tab. The reader goes up to the line and stays off the bottom.
+                window.Navigate(direct, fleetPing: false);
+                await Until(() => title.Text == "ally", "other tab again");
+                for (var i = 0; i < 40; i++) await Insert(unread: true);
+                window.Navigate(room, fleetPing: false);
+                await Until(() => above.IsVisible && !transcript.HideUnreadDivider, "line above");
+                above.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => !AtBottom() && !above.IsVisible, "jumped to the line");
+                Assert.False(transcript.HideUnreadDivider);
+                scroll.Offset = new(0, scroll.Offset.Y + 60);
+                await Until(() => transcript.HideUnreadDivider && !above.IsVisible, "line gone off the bottom");
+                Assert.False(AtBottom());
+
+                // A look shorter than the delay is enough, like it is for the tab's unread count.
+                window.Navigate(direct, fleetPing: false);
+                await Until(() => title.Text == "ally", "other tab once more");
+                await Insert(unread: true);
+                window.Navigate(room, fleetPing: false);
+                await Until(() => !transcript.HideUnreadDivider && AtBottom(), "line shown");
+                await Wait(600);
+                window.Navigate(direct, fleetPing: false);
+                await Wait(3500);
+                window.Navigate(room, fleetPing: false);
+                await Wait(100);
+                Assert.Equal("fleet", title.Text);
+                Assert.True(transcript.HideUnreadDivider);
+
+                bool AtBottom() => scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y < 3;
+            }
+            finally { window.Close(); }
+
+            async Task Insert(bool unread)
+            {
+                await history.InsertAsync(account, new(room, room.Jid + "/Ally", $"Message {next}\nSecond line",
+                    stamp.AddSeconds(next), false, false, false, unread, [$"marker-{next}"]), token);
+                next++;
+            }
+        }
+        finally
+        {
+            await client.StopAsync(CancellationToken.None);
+            history.Dispose();
+            File.Delete(database);
+        }
+
+        Task Refresh() => client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
+
+        async Task Wait(int milliseconds)
+        {
+            var waited = Stopwatch.StartNew();
+            while (waited.ElapsedMilliseconds < milliseconds)
+            {
+                await Task.Delay(20, token);
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+
+        async Task Until(Func<bool> condition, string step)
+        {
+            var waited = Stopwatch.StartNew();
+            while (!condition())
+            {
+                Assert.True(waited.ElapsedMilliseconds < 8000, $"Timed out: {step}");
+                await Task.Delay(20, token);
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task PeopleComingAndGoingUpdateTheRoomWithoutRereadingOrRebuildingIt()
     {
         const string account = "pilot@example.org";
