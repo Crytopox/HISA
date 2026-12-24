@@ -48,6 +48,8 @@ public partial class CharactersWindow : Window
     public CharactersWindow(MainWindowViewModel vm) : this()
     {
         DataContext = vm;
+        Opened += (_, _) => vm.SetCharacterPortraitsWanted(true);
+        Closed += (_, _) => vm.SetCharacterPortraitsWanted(false);
     }
 
     private async void OnDragEnabledCharacterPointerPressed(object? sender, PointerPressedEventArgs e)

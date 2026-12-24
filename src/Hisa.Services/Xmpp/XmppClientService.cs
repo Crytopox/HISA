@@ -32,7 +32,7 @@ public sealed partial class XmppClientService : BackgroundService
     private readonly object _topicSync = new();
     private readonly HashSet<string> _topicSeen = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<XmppTopicChange> _topicChanges = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<XmppOccupant>> _occupants =
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, RoomOccupants> _occupants =
         new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (XmppContactProfile Profile, DateTimeOffset CachedAt)> _profiles =
         new(StringComparer.Ordinal);
@@ -94,14 +94,19 @@ public sealed partial class XmppClientService : BackgroundService
             ? status with { FleetStatus = default } : status;
     }
     public IReadOnlyList<XmppOccupant> Occupants(string roomJid) =>
-        _occupants.GetValueOrDefault(roomJid) ?? Array.Empty<XmppOccupant>();
+        _occupants.GetValueOrDefault(roomJid)?.Sorted ?? Array.Empty<XmppOccupant>();
 
     public event Action? StateChanged;
     /// <summary>
-    /// Roster presence, joined rooms, room details or occupant lists changed. Raised instead of
+    /// Roster presence, joined rooms or room details changed. Raised instead of
     /// <see cref="StateChanged"/> for these, so views can skip history and transcript work.
     /// </summary>
     public event Action? PresenceChanged;
+    /// <summary>
+    /// Someone entered, left or changed status in a joined room. Busy rooms raise this all the time, so
+    /// views collect these and update at a slower pace than for the other events.
+    /// </summary>
+    public event Action? OccupantsChanged;
     public event Action<XmppMessage>? MessageReceived;
     public event Action<XmppAlert>? AlertReceived;
 
@@ -973,7 +978,7 @@ public sealed partial class XmppClientService : BackgroundService
             while (_occupantChanges.Count >= MaxQueuedOccupantChanges) _occupantChanges.Dequeue();
             _occupantChanges.Enqueue(change);
         }
-        StateChanged?.Invoke();
+        OccupantsChanged?.Invoke();
     }
 
     public bool TryDequeueOccupantChange(out XmppOccupantChange? change)
@@ -1040,7 +1045,7 @@ public sealed partial class XmppClientService : BackgroundService
         if (slash > 0 && slash < jid.Length - 1 && _occupants.TryGetValue(bare, out var room))
         {
             var nick = jid[(slash + 1)..];
-            return room.FirstOrDefault(occupant => occupant.Nick == nick)?.Show ?? XmppPresenceShow.Offline;
+            return room.Raw.FirstOrDefault(occupant => occupant.Nick == nick)?.Show ?? XmppPresenceShow.Offline;
         }
         var contact = Contacts.FirstOrDefault(item => item.Jid == bare);
         if (contact is { Online: true }) return contact.EffectiveShow;
@@ -1053,21 +1058,18 @@ public sealed partial class XmppClientService : BackgroundService
         var at = bare.IndexOf('@');
         var local = at > 0 ? NickKey(bare[..at]) : null;
         XmppPresenceShow? best = null;
-        foreach (var occupants in _occupants.Values)
+        foreach (var room in _occupants.Values)
         {
-            foreach (var occupant in occupants)
-            {
-                // Rooms that reveal real JIDs match exactly. Anonymous rooms hide them, so fall back to a
-                // nickname equal to the account name (the alliance's rooms use account names as nicks).
-                var match = occupant.Jid is { } real
-                    ? string.Equals(XmppAddresses.Bare(real) ?? real, bare, StringComparison.Ordinal)
-                    : local is not null && NickKey(occupant.Nick) == local;
-                if (match && (best is null || PresenceRank(occupant.Show) > PresenceRank(best.Value)))
-                    best = occupant.Show;
-            }
+            // Rooms that reveal real JIDs match exactly. Anonymous rooms hide them, so fall back to a
+            // nickname equal to the account name (the alliance's rooms use account names as nicks).
+            if (room.ShowByAddress.TryGetValue(bare, out var show)) best = Better(best, show);
+            if (local is not null && room.ShowByHiddenNick.TryGetValue(local, out show)) best = Better(best, show);
         }
         return best;
     }
+
+    private static XmppPresenceShow Better(XmppPresenceShow? best, XmppPresenceShow show) =>
+        best is null || PresenceRank(show) > PresenceRank(best.Value) ? show : best.Value;
 
     private static string NickKey(string value) => value.Trim().Replace(' ', '_').ToLowerInvariant();
 
@@ -1081,10 +1083,42 @@ public sealed partial class XmppClientService : BackgroundService
         _ => 0
     };
 
+    /// <summary>
+    /// The people in one room. Joining a busy room replaces this once per person, so the sorted list and
+    /// the lookups are only made when something asks for them.
+    /// </summary>
+    private sealed class RoomOccupants(IReadOnlyList<XmppOccupant> occupants)
+    {
+        private readonly Lazy<IReadOnlyList<XmppOccupant>> _sorted = new(() => XmppOccupantOrder.Sort(occupants).ToArray());
+        private readonly Lazy<Dictionary<string, XmppPresenceShow>> _showByAddress = new(() => Index(
+            occupants.Where(occupant => occupant.Jid is not null), occupant => XmppAddresses.Bare(occupant.Jid) ?? occupant.Jid!));
+        private readonly Lazy<Dictionary<string, XmppPresenceShow>> _showByHiddenNick = new(() => Index(
+            occupants.Where(occupant => occupant.Jid is null), occupant => NickKey(occupant.Nick)));
+
+        public IReadOnlyList<XmppOccupant> Raw => occupants;
+        public IReadOnlyList<XmppOccupant> Sorted => _sorted.Value;
+        public Dictionary<string, XmppPresenceShow> ShowByAddress => _showByAddress.Value;
+        public Dictionary<string, XmppPresenceShow> ShowByHiddenNick => _showByHiddenNick.Value;
+
+        private static Dictionary<string, XmppPresenceShow> Index(
+            IEnumerable<XmppOccupant> occupants, Func<XmppOccupant, string> key)
+        {
+            var shows = new Dictionary<string, XmppPresenceShow>(StringComparer.Ordinal);
+            foreach (var occupant in occupants)
+            {
+                var name = key(occupant);
+                shows[name] = Better(shows.TryGetValue(name, out var known) ? known : null, occupant.Show);
+            }
+            return shows;
+        }
+    }
+
     internal void SetOccupants(string room, IReadOnlyList<XmppOccupant> occupants)
     {
-        _occupants[room] = XmppOccupantOrder.Sort(occupants).ToArray();
-        PresenceChanged?.Invoke();
+        // Rooms repeat a presence when only its text changed; that is nothing any view shows.
+        if (_occupants.TryGetValue(room, out var known) && known.Raw.SequenceEqual(occupants)) return;
+        _occupants[room] = new RoomOccupants(occupants);
+        OccupantsChanged?.Invoke();
     }
 
     internal void ClearOccupants(string room)

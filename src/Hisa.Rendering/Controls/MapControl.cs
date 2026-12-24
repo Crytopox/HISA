@@ -426,10 +426,12 @@ public sealed partial class MapControl : Control
     private HashSet<long> _jumpRangeOriginNodeIds = [];
     private Dictionary<long, Color> _jumpRangeOriginColorByNodeId = [];
     private static readonly HttpClient CharacterPortraitHttpClient = new();
-    private static readonly ConcurrentDictionary<int, Bitmap?> CharacterPortraitCache = new();
+    // A long evening meets thousands of pilots; ship and logo images grow the same way.
+    private const int MaxDownloadedImages = 500;
+    private static readonly RecentCache<int, Bitmap> CharacterPortraitCache = new(MaxDownloadedImages);
     private static readonly ConcurrentDictionary<int, byte> CharacterPortraitLoading = new();
     private static readonly ConcurrentDictionary<int, DateTime> CharacterPortraitRetryAfterUtc = new();
-    private static readonly ConcurrentDictionary<int, Bitmap?> ShipTypeIconCache = new();
+    private static readonly RecentCache<int, Bitmap> ShipTypeIconCache = new(MaxDownloadedImages);
     private static readonly ConcurrentDictionary<int, byte> ShipTypeIconLoading = new();
     private static readonly ConcurrentDictionary<int, DateTime> ShipTypeIconRetryAfterUtc = new();
     private static readonly string PlanetTypeIconCacheDirectory = Path.Combine(
@@ -440,7 +442,7 @@ public sealed partial class MapControl : Control
     private static readonly ConcurrentDictionary<int, Bitmap?> PlanetTypeIconCache = new();
     private static readonly ConcurrentDictionary<int, byte> PlanetTypeIconLoading = new();
     private static readonly ConcurrentDictionary<int, DateTime> PlanetTypeIconRetryAfterUtc = new();
-    private static readonly ConcurrentDictionary<string, Bitmap?> OrganizationLogoCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly RecentCache<string, Bitmap> OrganizationLogoCache = new(MaxDownloadedImages, StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> OrganizationLogoLoading = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> OrganizationLogoRetryAfterUtc = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan CharacterPortraitRetryDelay = TimeSpan.FromMinutes(2);

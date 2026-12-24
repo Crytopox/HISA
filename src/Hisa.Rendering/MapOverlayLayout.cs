@@ -38,6 +38,10 @@ internal sealed class MapOverlayLayout
     internal Dictionary<string, Rect> Reports { get; } = new(StringComparer.Ordinal);
     internal Size Size { get; private set; }
 
+    // Texts that change with the clock (report ages, campaign countdown), with what was laid out.
+    internal List<(Func<string> Current, string Shown)> LiveTexts { get; } = [];
+    internal bool HasOutdatedText => LiveTexts.Any(text => !string.Equals(text.Current(), text.Shown, StringComparison.Ordinal));
+
     internal static MapOverlayLayout Measure(IReadOnlyList<(Func<double, MapOverlayRow> Measure, double Gap)> definitions,
         double maxWidth, double minimumWidth = MinWidth)
     {

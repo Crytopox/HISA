@@ -112,6 +112,7 @@ public partial class XmppWindow
         var rows = BuildRows(tab, tab.Conversation is null);
         _renderedTab = tab;
         tab.RenderedNoticeVersion = tab.NoticeVersion;
+        tab.AppendedNotices = 0;
         tab.RenderedMarkerId = tab.UnreadMarkerId;
         TranscriptText.HideUnreadDivider = tab.UnreadMarkerId is null;
         tab.Follow = follow;
@@ -203,6 +204,49 @@ public partial class XmppWindow
         QueueTranscriptScroll(null, follow, null);
         return true;
     }
+
+    /// <summary>
+    /// Appends new topic or enter/leave lines when they belong at the very end. Returns false when the
+    /// transcript has to be rendered in full.
+    /// </summary>
+    private bool TryAppendNotices(ConversationTab tab, bool follow)
+    {
+        var added = tab.NoticeVersion - tab.RenderedNoticeVersion;
+        if (tab.Conversation is null || _renderedTab != tab || tab != _active || TranscriptText.IsSelecting ||
+            _pendingTranscriptRender is not null || _pendingScrollToLocalId is not null || !TranscriptText.IsVisible ||
+            tab.RenderedNoticeVersion < 0 || added <= 0 || added > tab.RoomNotices.Count ||
+            tab.AppendedNotices + added > MaxAppendedNotices ||
+            !Equals(_renderedPreferences, _client.DisplayPreferences) ||
+            !SameSettings(_renderedRules, _client.Rules) || !SameSettings(_renderedRooms, _client.Rooms) ||
+            !SameSettings(_renderedFilters, _client.MessageFilters) ||
+            _client.MessageFilters.Any(filter => filter.Enabled))
+            return false;
+        var known = tab.RoomNotices.Count - added;
+        var previous = tab.Messages.Count > 0 ? tab.Messages[^1] : null;
+        if (known > 0 && (previous is null || tab.RoomNotices[known - 1].Timestamp >= previous.Timestamp))
+            previous = tab.RoomNotices[known - 1];
+        if (previous is null) return false;
+        var latest = tab.Messages.Concat(tab.RoomNotices.Take(known)).Max(message => message.Timestamp);
+        var notices = tab.RoomNotices.GetRange(known, added);
+        foreach (var notice in notices)
+        {
+            if (notice.Timestamp <= latest) return false; // equal times are ordered by id, newest first
+            latest = notice.Timestamp;
+        }
+
+        var rows = BuildRows(notices.Select(notice => ((XmppMessage?)notice,
+                ((string Key, string Label, XmppMessage Representative)?)null)),
+            feedView: false, previous, tab.UnreadMarkerId, index: tab.Messages.Count + known);
+        tab.RenderedNoticeVersion = tab.NoticeVersion;
+        tab.AppendedNotices += added;
+        tab.Follow = follow;
+        TranscriptText.AppendDocument(BuildDocument(rows));
+        CollectUnresolvedSenders(rows);
+        QueueTranscriptScroll(null, follow, null);
+        return true;
+    }
+
+    private const int MaxAppendedNotices = 100;
 
     /// <summary>Settings records compare by value, so saving unrelated settings does not force a rebuild.</summary>
     private static bool SameSettings<T>(IReadOnlyList<T>? rendered, IReadOnlyList<T> current) =>

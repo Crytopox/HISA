@@ -165,6 +165,12 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             EnqueueAllKnownFiles(_chatLogsDirectory);
         }
 
+        if (_enabled && !wasEnabled)
+        {
+            // The loop sleeps without file sweeps while intel is off; wake it so they start again at once.
+            _dirtySignal.Release();
+        }
+
         if (_enabled && _zkillEnabled && (!wasEnabled || !wasZkillEnabled || _nextZkillSequence is null))
         {
             await InitializeZkillSequenceAsync(cancellationToken);
@@ -205,7 +211,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
         try
         {
-            var intelLoop = RunIntelLogLoopAsync(_chatLogsDirectory, stoppingToken);
+            var intelLoop = RunIntelLogLoopAsync(stoppingToken);
             var enrichmentLoop = RunEnrichmentLoopAsync(stoppingToken);
             var zkillLoop = RunZkillLoopAsync(stoppingToken);
             await Task.WhenAll(intelLoop, enrichmentLoop, zkillLoop);
@@ -216,7 +222,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         }
     }
 
-    private async Task RunIntelLogLoopAsync(string? chatLogsDirectory, CancellationToken stoppingToken)
+    private async Task RunIntelLogLoopAsync(CancellationToken stoppingToken)
     {
         var nextHotFileSweepUtc = DateTime.UtcNow + HotActiveFileSweepInterval;
         var nextKnownFileSweepUtc = DateTime.UtcNow + KnownActiveFileSweepInterval;
@@ -227,13 +233,8 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             try
             {
                 var nowUtc = DateTime.UtcNow;
-                var delayUntilHotFileSweep = nextHotFileSweepUtc - nowUtc;
-                var delayUntilKnownFileSweep = nextKnownFileSweepUtc - nowUtc;
-                var delayUntilExpirySweep = nextExpirySweepUtc - nowUtc;
-                var delayUntilChannelSweep = chatLogsDirectory is null
-                    ? Timeout.InfiniteTimeSpan
-                    : nextChannelSweepUtc - nowUtc;
-                var waitDelay = MinPositiveDelay(delayUntilHotFileSweep, delayUntilKnownFileSweep, delayUntilExpirySweep, delayUntilChannelSweep);
+                var waitDelay = GetIntelLoopDelay(nowUtc, _enabled, _chatLogsDirectory is not null,
+                    nextHotFileSweepUtc, nextKnownFileSweepUtc, nextChannelSweepUtc, nextExpirySweepUtc);
 
                 if (await _dirtySignal.WaitAsync(waitDelay, stoppingToken))
                 {
@@ -255,26 +256,27 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
                 if (_enabled && nowUtc >= nextKnownFileSweepUtc)
                 {
-                    EnqueueKnownActiveFiles();
+                    // Times move first, so a sweep that fails waits for its next turn instead of repeating at once.
                     nextKnownFileSweepUtc = nowUtc + KnownActiveFileSweepInterval;
                     nextHotFileSweepUtc = nowUtc + HotActiveFileSweepInterval;
+                    EnqueueKnownActiveFiles();
                 }
                 else if (_enabled && nowUtc >= nextHotFileSweepUtc)
                 {
-                    EnqueueHotActiveFiles();
                     nextHotFileSweepUtc = nowUtc + HotActiveFileSweepInterval;
+                    EnqueueHotActiveFiles();
                 }
 
                 if (nowUtc >= nextExpirySweepUtc)
                 {
-                    ExpireSnapshots(nowUtc);
                     nextExpirySweepUtc = nowUtc + SnapshotExpirySweepInterval;
+                    ExpireSnapshots(nowUtc);
                 }
 
-                if (_enabled && chatLogsDirectory is not null && nowUtc >= nextChannelSweepUtc)
+                if (_enabled && _chatLogsDirectory is { } chatLogsDirectory && nowUtc >= nextChannelSweepUtc)
                 {
-                    EnqueueAllKnownFiles(chatLogsDirectory);
                     nextChannelSweepUtc = nowUtc + ChannelFileSweepInterval;
+                    EnqueueAllKnownFiles(chatLogsDirectory);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -314,19 +316,32 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             if (NeedsChannelRead(file)) EnqueueDirtyFile(file.Path);
     }
 
+    // A sweep that cannot run right now (intel off, no Chatlogs folder) must not be waited for: its time
+    // never moves forward, so the loop would spin on a delay of zero.
+    internal static TimeSpan GetIntelLoopDelay(DateTime nowUtc, bool enabled, bool hasChatLogsDirectory,
+        DateTime nextHotFileSweepUtc, DateTime nextKnownFileSweepUtc, DateTime nextChannelSweepUtc, DateTime nextExpirySweepUtc) =>
+        MinPositiveDelay(
+            enabled ? Until(nextHotFileSweepUtc, nowUtc) : Timeout.InfiniteTimeSpan,
+            enabled ? Until(nextKnownFileSweepUtc, nowUtc) : Timeout.InfiniteTimeSpan,
+            enabled && hasChatLogsDirectory ? Until(nextChannelSweepUtc, nowUtc) : Timeout.InfiniteTimeSpan,
+            Until(nextExpirySweepUtc, nowUtc));
+
+    private static TimeSpan Until(DateTime dueUtc, DateTime nowUtc) => dueUtc <= nowUtc ? TimeSpan.Zero : dueUtc - nowUtc;
+
     private static TimeSpan MinPositiveDelay(params TimeSpan[] delays)
     {
         var best = Timeout.InfiniteTimeSpan;
         foreach (var delay in delays)
         {
-            if (delay <= TimeSpan.Zero)
-            {
-                return TimeSpan.Zero;
-            }
-
+            // InfiniteTimeSpan is -1 ms, so it has to be recognized before the "already due" check.
             if (delay == Timeout.InfiniteTimeSpan)
             {
                 continue;
+            }
+
+            if (delay <= TimeSpan.Zero)
+            {
+                return TimeSpan.Zero;
             }
 
             if (best == Timeout.InfiniteTimeSpan || delay < best)

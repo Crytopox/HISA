@@ -24,6 +24,14 @@ public sealed partial class MapControl
         const double gap = MapOverlayLayout.InlineGap;
         var rows = new List<(Func<double, MapOverlayRow> Measure, double Gap)>();
         string? currentReportId = null;
+        var liveTexts = new List<(Func<string> Current, string Shown)>();
+        string Live(Func<string> current)
+        {
+            var shown = current();
+            liveTexts.Add((current, shown));
+            return shown;
+        }
+
         void Add(Func<double, MapOverlayRow> measure, double before = MapOverlayLayout.RowGap)
         {
             var reportId = currentReportId;
@@ -223,11 +231,14 @@ public sealed partial class MapControl
                 AddText($"SOV Campaign: Def {defenderPct}% / Atk {100 - defenderPct}%");
                 if (node.SovCampaignStartTimeUtc is { } starts)
                 {
-                    var now = new DateTimeOffset(ReportOverlayUtcNow(), TimeSpan.Zero);
                     var startLabel = starts.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
-                    var duration = FormatSovCampaignDuration(starts, now);
                     AddText($"Start: {startLabel}", muted: true);
-                    AddText(starts > now ? $"Starts in {duration}" : $"Live for {duration}", muted: true);
+                    AddText(Live(() =>
+                    {
+                        var now = new DateTimeOffset(ReportOverlayUtcNow(), TimeSpan.Zero);
+                        var duration = FormatSovCampaignDuration(starts, now);
+                        return starts > now ? $"Starts in {duration}" : $"Live for {duration}";
+                    }), muted: true);
                 }
             }
             if (InfoBoxShowPharoluxCynoBeacon && node.HasPharoluxCynoBeacon) AddText("Pharolux Cyno Beacon");
@@ -346,7 +357,7 @@ public sealed partial class MapControl
         }
         void AddIntel(IntelMapHoverReport intel)
         {
-            AddHeading($"Intel · {intel.HostileCount} hostile{(intel.HostileCount == 1 ? "" : "s")}", FormatRelativeAge(intel.TimestampUtc),
+            AddHeading($"Intel · {intel.HostileCount} hostile{(intel.HostileCount == 1 ? "" : "s")}", Live(() => FormatRelativeAge(intel.TimestampUtc)),
                 GetCachedBrush(Appearance.Readable(GetIntelHostileColor(intel.HostileCount))));
             if (threat is not null && ReferenceEquals(intel, newestIntel)) AddThreatSummary(threat);
             foreach (var ship in intel.Ships.Where(s => !string.IsNullOrWhiteSpace(s.ShipDisplayName) && !string.Equals(s.ShipDisplayName, "Unknown", StringComparison.OrdinalIgnoreCase)))
@@ -362,7 +373,7 @@ public sealed partial class MapControl
         {
             var count = kill.AttackerCount > 0 ? kill.AttackerCount : kill.Attackers.Count + kill.HiddenAttackerCount;
             var value = kill.IskLostLabel.Replace("ISK Lost: ", "", StringComparison.OrdinalIgnoreCase);
-            AddHeading($"{(kill.IsFriendly ? "Friendly kill" : "Killmail")} · {count} involved", FormatRelativeAge(kill.TimestampUtc), icon: new((context, rect) =>
+            AddHeading($"{(kill.IsFriendly ? "Friendly kill" : "Killmail")} · {count} involved", Live(() => FormatRelativeAge(kill.TimestampUtc)), icon: new((context, rect) =>
             {
                 if (KillmailIcon.Value is { } bitmap) DrawBitmap(context, bitmap, rect.TopLeft, MapOverlayLayout.HeadingIconSize);
             }, string.IsNullOrWhiteSpace(kill.KillmailUrl) ? null : kill.KillmailUrl, "Open killmail",
@@ -397,6 +408,7 @@ public sealed partial class MapControl
         currentReportId = null;
 
         var layout = MapOverlayLayout.Measure(rows, maxWidth, minimumWidth);
+        layout.LiveTexts.AddRange(liveTexts);
         _overlayLayouts[cacheKey] = layout;
         return layout;
     }

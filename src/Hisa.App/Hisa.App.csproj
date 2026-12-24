@@ -69,6 +69,10 @@
     <!-- Lets the GC compact the large object heap when it gets fragmented and return memory to Windows,
          trading a little GC time for a smaller working set (0 = off, 9 = most aggressive). -->
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <!-- Collect short-lived objects after at most 16 MB. The default follows the processor's L3 cache
+         (about 48 MB and more on large-cache CPUs, up to 200 MB without the background GC).
+         Not on Microsoft's settings page, but read by the .NET 10 GC; check it again when upgrading .NET. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="16777216" />
   </ItemGroup>
 
   <ItemGroup>

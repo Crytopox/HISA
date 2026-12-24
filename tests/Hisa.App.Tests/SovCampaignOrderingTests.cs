@@ -1,10 +1,11 @@
+using Avalonia.Headless.XUnit;
 using Hisa.Core.Models;
 
 namespace Hisa.App.Tests;
 
 public sealed class SovCampaignOrderingTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void CampaignsAreLiveFirstThenBySoonestStartWithStableTies()
     {
         var now = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);

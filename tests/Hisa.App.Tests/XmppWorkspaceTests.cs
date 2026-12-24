@@ -834,6 +834,130 @@ public sealed class XmppWorkspaceTests
     }
 
     [AvaloniaFact]
+    public async Task PeopleComingAndGoingUpdateTheRoomWithoutRereadingOrRebuildingIt()
+    {
+        const string account = "pilot@example.org";
+        var room = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
+        const string otherRoom = "ops@conference.example.org";
+        var database = Path.Combine(Path.GetTempPath(), $"hisa-occupants-{Guid.NewGuid():N}.db");
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString();
+        using var history = new XmppHistoryStore(connectionString);
+        using var client = new XmppClientService(new SqliteSettingsService(connectionString), history,
+            NullLogger<XmppClientService>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        await client.StartAsync(token);
+        try
+        {
+            await client.ConfigureAsync(account, null, 0, XmppTlsMode.Automatic, null, false, false, connect: false);
+            await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
+            await client.SaveWorkspaceAsync(account, new([room], room, false, 900, 590));
+            var stamp = DateTimeOffset.UtcNow.AddMinutes(-30);
+            foreach (var number in Enumerable.Range(1, 3))
+                await history.InsertAsync(account, new(room, room.Jid + "/Ally", $"Message {number}",
+                    stamp.AddMinutes(number), false, false, false, false, [$"people-{number}"]), token);
+            Invoke("PublishPresence", Array.Empty<XmppContact>(), new[] { room.Jid, otherRoom });
+            Invoke("SetOccupants", room.Jid, People("Ally", "Bob", "Carl"));
+
+            var window = new XmppWindow(client);
+            try
+            {
+                window.Show();
+                var transcript = window.FindControl<XmppTranscript>("TranscriptText")!;
+                var people = window.FindControl<ListBox>("Occupants")!;
+                await Until(() => transcript.MessageBounds().Count == 3 && Names().SequenceEqual(["Ally", "Bob", "Carl"]));
+                var shown = people.ItemsSource;
+                var rows = people.ItemsSource!.Cast<XmppOccupantRow>().ToArray();
+                var firstBlock = transcript.Blocks[0];
+
+                await Wait(1000); // the refreshes that belong to opening the window
+
+                // A message only in the database shows up if the window reads the history again.
+                await history.InsertAsync(account, new(room, room.Jid + "/Ally", "Message 4",
+                    stamp.AddMinutes(4), false, false, false, false, ["people-4"]), token);
+
+                // Someone else's room changes: nothing in this one is touched.
+                Invoke("SetOccupants", otherRoom, People("Zoe"));
+                Invoke("EnqueueOccupantChange", new XmppOccupantChange(otherRoom, "Zoe", XmppOccupantChangeKind.Joined));
+                await Wait(1200);
+                Assert.Same(shown, people.ItemsSource);
+                Assert.Equal(3, transcript.Blocks.Count);
+
+                // A burst of joins in this room: every line once, in order, and the list ends on the last state.
+                var names = new List<string> { "Ally", "Bob", "Carl" };
+                foreach (var name in new[] { "Dora", "Emil", "Finn", "Gus" })
+                {
+                    Invoke("EnqueueOccupantChange", new XmppOccupantChange(room.Jid, name, XmppOccupantChangeKind.Joined));
+                    names.Add(name);
+                    Invoke("SetOccupants", room.Jid, People([.. names]));
+                    await Wait(40);
+                }
+                var waited = Stopwatch.StartNew();
+                await Until(() => Names().SequenceEqual(names) && Notices().Length == 4);
+                Assert.InRange(waited.ElapsedMilliseconds, 0, 3000);
+                Assert.Same(shown, people.ItemsSource);
+                Assert.Equal(rows, people.ItemsSource!.Cast<XmppOccupantRow>().Take(3).ToArray(), ReferenceEqualityComparer.Instance);
+                Assert.Equal(new[] { "Dora", "Emil", "Finn", "Gus" }, Notices().Select(text => names.Single(text.Contains)));
+                Assert.Same(firstBlock, transcript.Blocks[0]);
+                Assert.Equal(7, transcript.Blocks.Count);
+
+                // One person leaves and one changes status; the others keep their rows.
+                Invoke("EnqueueOccupantChange", new XmppOccupantChange(room.Jid, "Emil", XmppOccupantChangeKind.Left));
+                names.Remove("Emil");
+                Invoke("SetOccupants", room.Jid, People([.. names]));
+                await Until(() => Names().SequenceEqual(names) && Notices().Length == 5);
+                Assert.Contains("Emil", Notices()[^1]);
+                Assert.Same(firstBlock, transcript.Blocks[0]);
+
+                // A real refresh still reads the history: the stored message takes its place above the lines.
+                await client.SaveRoomAsync(room.Jid, "pilot", true, null, false, false);
+                await Until(() => transcript.Blocks.Count == 9);
+                Assert.Equal(5, Notices().Length);
+                Assert.Contains("Message 4", Text(transcript.Blocks[3]));
+
+                string[] Names() => (people.ItemsSource?.Cast<XmppOccupantRow>() ?? []).Select(row => row.Nick).ToArray();
+                string[] Notices() => transcript.Blocks.Select(Text)
+                    .Where(text => text.Contains('→') || text.Contains('←')).ToArray();
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            await client.StopAsync(CancellationToken.None);
+            history.Dispose();
+            File.Delete(database);
+        }
+
+        void Invoke(string method, params object[] arguments) => typeof(XmppClientService)
+            .GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(client, arguments);
+
+        static XmppOccupant[] People(params string[] names) =>
+            names.Select(name => new XmppOccupant(name, null, "none", "participant")).ToArray();
+
+        static string Text(TextBlock block) => string.Concat(block.Inlines!.OfType<Run>().Select(run => run.Text));
+
+        async Task Wait(int milliseconds)
+        {
+            var waited = Stopwatch.StartNew();
+            while (waited.ElapsedMilliseconds < milliseconds)
+            {
+                await Task.Delay(20, token);
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+
+        async Task Until(Func<bool> condition)
+        {
+            while (!condition())
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Delay(20, token);
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RestoresTabsAndPinAndKeepsDraftAndTranscriptPositionDuringNavigation()
     {
         const string account = "pilot@example.org";
@@ -1389,7 +1513,7 @@ public sealed class XmppWorkspaceTests
         }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void TranscriptSplitsIntoOneBlockPerMessage()
     {
         static XmppTranscriptRun Run(string text, long id, bool date = false) =>
@@ -1409,7 +1533,7 @@ public sealed class XmppWorkspaceTests
         Assert.True(blocks[2][0].DateRule);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void TrimToRecent_KeepsTheRecentWindowUnreadRowsAndTheLastFew()
     {
         var conversation = new XmppConversation(XmppConversationKind.Room, "fleet@conference.example.org");
@@ -1433,7 +1557,7 @@ public sealed class XmppWorkspaceTests
         Assert.Same(shortPage, XmppWindow.TrimToRecent(shortPage, since));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void SameTranscript_DetectsUnreadOnlyChanges()
     {
         var conversation = new XmppConversation(XmppConversationKind.Direct, "ally@example.org");

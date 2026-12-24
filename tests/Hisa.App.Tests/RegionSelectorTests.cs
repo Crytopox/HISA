@@ -151,7 +151,7 @@ public sealed class RegionSelectorTests
         }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task StartupAddsMissingLayoutsWithoutReplacingExistingOrCustomRegions()
     {
         await using var database = await OpenDatabaseAsync();

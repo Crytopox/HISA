@@ -52,6 +52,17 @@ public sealed partial class MapControl
         _overlayLayouts.Clear();
         return true;
     }
+
+    // The one-second check also runs while the window is unfocused, when it is the only thing that removes
+    // expired popups and moves long messages; it repaints only when one of those or a shown text changed.
+    internal bool ReportOverlaysNeedRedraw()
+    {
+        if (_hasVisibleMarquee || _nodeOverlayViews.Any(view => view.Layout.HasOutdatedText)) return true;
+        var automatic = _nodeOverlayViews.Where(view => view.Automatic).Select(view => view.SystemName).ToArray();
+        return automatic.Length > 0 &&
+            automatic.Except(_reportPopups.Active.Select(popup => popup.SystemName), StringComparer.OrdinalIgnoreCase).Any();
+    }
+
     private readonly List<NodeOverlayView> _nodeOverlayViews = [];
     private readonly Dictionary<long, double> _nodeOverlayScroll = [];
     private readonly Dictionary<(MapNode Node, double Width, double MinimumWidth, string Reports), MapOverlayLayout> _overlayLayouts = [];
@@ -82,7 +93,7 @@ public sealed partial class MapControl
     {
         _reportAgeTimer.Tick += (_, _) =>
         {
-            if (RefreshReportOverlayAges()) InvalidateVisual();
+            if (ReportOverlaysNeedRedraw()) InvalidateVisual();
             UpdateReportOverlayTimer();
         };
         _reportOverlayTimer.Tick += (_, _) =>
