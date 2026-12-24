@@ -10,15 +10,15 @@ public enum AlertPopupAnchor
 
 public sealed record AlertPopupSettings
 {
-    public bool Enabled { get; init; } = true;
-    public int MaxCards { get; init; } = 8;
-    public int AutoDismissSeconds { get; init; } = 18;
-    public double Opacity { get; init; } = 0.95;
-    public int Width { get; init; } = 250;
-    public int Height { get; init; } = 320;
-    public AlertPopupAnchor Anchor { get; init; } = AlertPopupAnchor.TopRight;
-    public int OffsetX { get; init; } = 12;
-    public int OffsetY { get; init; } = 56;
+    public bool Enabled { get; set; } = true;
+    public int MaxCards { get; set; } = 8;
+    public int AutoDismissSeconds { get; set; } = 18;
+    public double Opacity { get; set; } = 0.95;
+    public int Width { get; set; } = 250;
+    public int Height { get; set; } = 320;
+    public AlertPopupAnchor Anchor { get; set; } = AlertPopupAnchor.TopRight;
+    public int OffsetX { get; set; } = 12;
+    public int OffsetY { get; set; } = 56;
     public AlertPopupMonitorPlacement? MonitorPlacement { get; init; }
 }
 

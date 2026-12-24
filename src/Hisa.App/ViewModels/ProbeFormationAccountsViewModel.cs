@@ -135,7 +135,7 @@ public sealed class ProbeFormationAccountsViewModel : ProbeTransferRow,IDisposab
     }
     private void RefreshSource(bool initial=false)
     {
-        var signature=JsonSerializer.Serialize(source.Library.Select(r=>r.Formation));
+        var signature=JsonSerializer.Serialize(source.Library.Select(r=>r.Formation).ToArray(),Hisa.Core.Json.CoreJson.Default.ProbeFormationArray);
         if(signature==sourceSignature&&!initial){RefreshState();return;}
         sourceSignature=signature;var selected=Formations.Where(f=>f.Selected).Select(f=>f.Formation.Id).ToHashSet();
         Formations.Clear();foreach(var row in source.Library)Formations.Add(new(row.Formation,SelectionChanged){Selected=initial?row.Formation.Id==source.Current?.Id:selected.Contains(row.Formation.Id)});

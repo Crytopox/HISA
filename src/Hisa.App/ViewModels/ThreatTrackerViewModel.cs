@@ -391,7 +391,7 @@ public sealed class ThreatTrackerPreferences
     public bool ShowGroups { get; set; }
 }
 
-public sealed class ThreatTrackerTag
+public sealed record ThreatTrackerTag
 {
     public required string Text { get; init; }
     public required string ColorRole { get; init; }
@@ -405,7 +405,7 @@ public sealed record ThreatTrackerFact(string Label, string Value);
 /// <summary>One hour bar of the activity chart.</summary>
 public sealed record ThreatActivityBar(double Height, IBrush Fill, string Tip);
 
-public sealed class ThreatTrackerSighting
+public sealed record ThreatTrackerSighting
 {
     public required string Age { get; init; }
     public required string SystemName { get; init; }
@@ -469,7 +469,7 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     }
 
     public bool HasRole => _roleText.Length > 0;
-    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();
+    public IReadOnlyList<ThreatTrackerTag> InlineTags { get; private set; } = [];
     public string MoreTagsText => Tags.Count > 3 ? $"+{Tags.Count - 3}" : string.Empty;
     public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
     public IReadOnlyList<string> NowReasons { get; private set; } = [];
@@ -506,7 +506,7 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
     public bool HasGroupSizeSource => GroupSizeSourceText.Length > 0;
     public IReadOnlyList<ThreatTrackerTag> Tags { get; private set; } = [];
     public IReadOnlyList<string> Reasons => Profile?.Reasons ?? [];
-    public IReadOnlyList<string> Signals => Profile?.Signals ?? [];
+    public IReadOnlyList<string> Signals { get; private set; } = [];
     public string TopShipsText => Profile is null || Profile.TopShips.Count == 0 ? "—"
         : string.Join(", ", Profile.TopShips.Take(5).Select(s => $"{s.Name} ({s.Kills})"));
     public string TopSystemsText => Profile is null || Profile.TopSystems.Count == 0 ? "—"
@@ -616,18 +616,22 @@ public sealed class ThreatTrackerRow : INotifyPropertyChanged
             tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", ColorRole = DangerTagRole });
         }
 
-        Tags = tags;
-        ActivityBars = BuildActivityBars(Profile?.ActivityByHour, nowUtc.Hour);
-        (NowReasons, KillboardReasons, KillboardHeader) = SplitReasons(Profile?.Reasons ?? []);
-        ProfileFacts = BuildFacts(Profile, nowUtc);
-        Sightings = hostile.RecentSightings.Take(8).Select(s => new ThreatTrackerSighting
+        Tags = ListUpdates.Keep(Tags, tags);
+        InlineTags = ListUpdates.Keep(InlineTags, tags.Take(3).ToList());
+        ActivityBars = ListUpdates.Keep(ActivityBars, BuildActivityBars(Profile?.ActivityByHour, nowUtc.Hour));
+        (var nowReasons, var killboardReasons, KillboardHeader) = SplitReasons(Profile?.Reasons ?? []);
+        NowReasons = ListUpdates.Keep(NowReasons, nowReasons);
+        KillboardReasons = ListUpdates.Keep(KillboardReasons, killboardReasons);
+        Signals = ListUpdates.Keep(Signals, Profile?.Signals ?? []);
+        ProfileFacts = ListUpdates.Keep(ProfileFacts, BuildFacts(Profile, nowUtc));
+        Sightings = ListUpdates.Keep(Sightings, hostile.RecentSightings.Take(8).Select(s => new ThreatTrackerSighting
         {
             Age = ReportAge(nowUtc - s.TimestampUtc),
             SystemName = s.SystemName,
             Detail = s.Source == HostileSightingSource.Killmail
                 ? (s.IsVictim ? "died (killmail)" : $"on killmail, {s.ReportedCount} involved")
                 : (s.ReportedCount > 1 ? $"intel, {s.ReportedCount} reported" : "intel")
-        }).ToList();
+        }).ToList());
         UpdateTrend(Profile?.Score, nowUtc);
         Age = ReportAge(nowUtc - last.TimestampUtc);
         Changed(string.Empty);
@@ -804,9 +808,9 @@ public sealed class ThreatTrackerEntry : INotifyPropertyChanged
     public IBrush ScoreBrush => ThreatTrackerRow.ToAvalonia(_group?.Level ?? ThreatLevel.Unknown);
     public string SizeText => _group is null || _group.IsSolo ? string.Empty
         : _group.Roster is { Lost: > 0 } r ? $"· {r.Lost} lost" : string.Empty;
-    public IReadOnlyList<string> MemberTagNotes => _group?.MemberTagNotes ?? [];
+    public IReadOnlyList<string> MemberTagNotes { get; private set; } = [];
     public bool HasMemberTagNotes => MemberTagNotes.Count > 0;
-    public IReadOnlyList<ThreatTrackerTag> InlineTags => Tags.Take(3).ToList();
+    public IReadOnlyList<ThreatTrackerTag> InlineTags { get; private set; } = [];
     public string MoreTagsText => Tags.Count > 3 ? $"+{Tags.Count - 3}" : string.Empty;
     public string TagsTooltip => string.Join(", ", Tags.Select(t => t.Text));
 
@@ -949,7 +953,8 @@ public sealed class ThreatTrackerEntry : INotifyPropertyChanged
         if (group.CapitalsNow > 0)
             tags.Insert(0, new ThreatTrackerTag { Text = group.CapitalsNow == 1 ? "In capital" : $"{group.CapitalsNow} capitals", ColorRole = ThreatTrackerRow.DangerTagRole });
         if (group.Camp is { } camp) tags.Insert(0, new ThreatTrackerTag { Text = $"Camping {camp.SystemName}", ColorRole = ThreatTrackerRow.DangerTagRole });
-        Tags = tags;
+        Tags = ListUpdates.Keep(Tags, tags);
+        InlineTags = ListUpdates.Keep(InlineTags, tags.Take(3).ToList());
 
         if (group.PreviousRoam is { } previous)
         {
@@ -978,8 +983,9 @@ public sealed class ThreatTrackerEntry : INotifyPropertyChanged
                 ? $"killmail, {t.ReportedCount} involved"
                 : t.ReportedCount > 1 ? $"intel, {t.ReportedCount} reported" : "intel"
         })).ToList();
-        Sightings = recent.Where(x => x.TimestampUtc >= sessionStart).Select(x => x.Row).ToList();
-        EarlierSightings = recent.Where(x => x.TimestampUtc < sessionStart).Select(x => x.Row).ToList();
+        Sightings = ListUpdates.Keep(Sightings, recent.Where(x => x.TimestampUtc >= sessionStart).Select(x => x.Row).ToList());
+        EarlierSightings = ListUpdates.Keep(EarlierSightings, recent.Where(x => x.TimestampUtc < sessionStart).Select(x => x.Row).ToList());
+        MemberTagNotes = ListUpdates.Keep(MemberTagNotes, group.MemberTagNotes);
         Age = ThreatTrackerRow.FormatAge(nowUtc - LastSeenUtc);
         Changed(string.Empty);
     }
@@ -1007,7 +1013,7 @@ public sealed class ThreatTrackerEntry : INotifyPropertyChanged
         var shown = picked.OrderByDescending(p => p.Rank).ThenByDescending(p => p.Row.Score).Take(KeyPilotsShown)
             .Concat(expanded).DistinctBy(p => p.Row).ToList();
         foreach (var p in shown) p.Row.RoleText = p.Role;
-        KeyPilots = shown.Select(p => p.Row).ToList();
+        KeyPilots = ListUpdates.Keep(KeyPilots, shown.Select(p => p.Row).ToList());
         var others = _group.ActiveMembers.Count - KeyPilots.Count;
         MorePilotsText = others > 0 ? $"+{others} more tracked pilot{(others == 1 ? "" : "s")}" : string.Empty;
         Changed(nameof(KeyPilots));

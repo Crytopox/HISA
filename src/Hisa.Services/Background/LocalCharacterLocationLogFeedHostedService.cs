@@ -21,6 +21,8 @@ public sealed class LocalCharacterLocationLogFeedHostedService : BackgroundServi
         _settingsService = settingsService;
         _logger = logger;
         _tracker.SystemChanged += (_, change) => SystemChanged?.Invoke(this, change);
+        _tracker.ReadFailed += (_, failure) =>
+            _logger.LogWarning(failure.Exception, "Could not read {Path} for character locations. Retrying.", failure.Path);
     }
 
     public event EventHandler<LocalCharacterSystemChange>? SystemChanged;

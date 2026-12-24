@@ -9,8 +9,8 @@ namespace Hisa.App;
 
 public partial class SplashWindow : Window
 {
-    private const double TrackWidth = 240;
-    private const double ShimmerWidth = 60;
+    private const double TrackWidth = 300;
+    private const double ShimmerWidth = 75;
     private static readonly TimeSpan ShimmerPeriod = TimeSpan.FromSeconds(1.6);
 
     // The bar eases toward the reported stage, but never faster than a full sweep in ~0.6 s,

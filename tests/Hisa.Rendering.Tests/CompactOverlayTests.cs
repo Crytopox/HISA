@@ -337,7 +337,7 @@ public sealed partial class MapOverlayLayoutTests
                 map.DrawReportOverlays(context);
             }
             Assert.Equal(10, map.VisibleReportOverlays.Count);
-            bitmap.Save(Path.Combine(directory, $"crowded-{scale * 100:0}.png"));
+            bitmap.Save(Path.Combine(directory, $"crowded-{scale * 100:0}.png"), PngBitmapEncoderOptions.Default);
         }
     }
 

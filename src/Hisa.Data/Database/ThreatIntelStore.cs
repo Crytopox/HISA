@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -79,7 +80,6 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         );
         """;
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { IncludeFields = false };
     private readonly SemaphoreSlim _writeGate = new(1);
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -184,7 +184,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
             WHERE Stamp >= $since
               AND CharacterA IN (SELECT value FROM json_each($ids))
               AND CharacterB IN (SELECT value FROM json_each($ids))
-            """, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds)));
+            """, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds.ToArray(), CoreJson.Default.Int64Array)));
         var rows = new List<(long A, long B, long Stamp, int Source)>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
@@ -206,7 +206,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
                     UNION ALL
                     SELECT Stamp, Source, CharacterB FROM HostileCoSighting WHERE Stamp IN s)
                 GROUP BY Stamp, Source
-                """, ("$stamps", JsonSerializer.Serialize(rows.Select(r => r.Stamp).Distinct())));
+                """, ("$stamps", JsonSerializer.Serialize(rows.Select(r => r.Stamp).Distinct().ToArray(), CoreJson.Default.Int64Array)));
             await using var reader = await sizeCommand.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -224,7 +224,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
             ? Task.FromResult<IReadOnlyList<HostileSighting>>([])
             : QuerySightingsAsync(
                 "WHERE Stamp >= $since AND CharacterId IN (SELECT value FROM json_each($ids)) ORDER BY Stamp DESC LIMIT $limit",
-                cancellationToken, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds)), ("$limit", limit));
+                cancellationToken, ("$since", ToStamp(sinceUtc)), ("$ids", JsonSerializer.Serialize(characterIds.ToArray(), CoreJson.Default.Int64Array)), ("$limit", limit));
 
     public async Task<int> PruneAsync(DateTime olderThanUtc, CancellationToken cancellationToken = default)
     {
@@ -377,7 +377,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
         if (await command.ExecuteScalarAsync(cancellationToken) is not string json) return null;
         try
         {
-            return JsonSerializer.Deserialize<PilotThreatProfile>(json, JsonOptions);
+            return JsonSerializer.Deserialize(json, CoreJson.Default.PilotThreatProfile);
         }
         catch (JsonException)
         {
@@ -387,7 +387,7 @@ public sealed class ThreatIntelStore(string connectionString) : IHostileSighting
 
     public async Task SaveProfileAsync(PilotThreatProfile profile, CancellationToken cancellationToken = default)
     {
-        var json = JsonSerializer.Serialize(profile, JsonOptions);
+        var json = JsonSerializer.Serialize(profile, CoreJson.Default.PilotThreatProfile);
         await ExecuteWriteAsync("""
             INSERT INTO PilotProfileCache (CharacterId, Value, FetchedStamp) VALUES ($cid, $value, $stamp)
             ON CONFLICT(CharacterId) DO UPDATE SET Value = excluded.Value, FetchedStamp = excluded.FetchedStamp

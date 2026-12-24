@@ -24,6 +24,8 @@ public sealed class StormStateService : IStormStateService
         _logger = logger;
     }
 
+    internal sealed record Fingerprint(IReadOnlyList<StormCenter> Centers, IReadOnlyDictionary<long, IReadOnlyList<StormEffect>> Effects);
+
     public StormSnapshot Current { get; private set; } = StormSnapshot.Empty;
     public event EventHandler<StormSnapshot>? StormSnapshotUpdated;
 
@@ -43,7 +45,7 @@ public sealed class StormStateService : IStormStateService
                 Centers = centers,
                 EffectsBySystemId = effectsBySystemId
             };
-            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new { centers, effectsBySystemId }))
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new Fingerprint(centers, effectsBySystemId), ServicesJson.Default.StormFingerprint))
             {
                 return;
             }

@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using Hisa.App;
 using Hisa.Core.Models;
 
@@ -23,7 +24,7 @@ public sealed class IntelRefreshTests
         IsClear = false
     };
 
-    [Fact]
+    [AvaloniaFact]
     public void SnapshotChange_CountsOnlyWhenItTouchesTheOpenMap()
     {
         var onMap = new HashSet<long> { 1, 2 };
@@ -41,7 +42,7 @@ public sealed class IntelRefreshTests
         Assert.False(MainWindowViewModel.IntelSnapshotChangeMatters(before, new Dictionary<long, IntelSystemSnapshot> { [2] = Snapshot(2) }, null));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void SameIconKeys_ComparesContentNotInstances()
     {
         var a = new Dictionary<long, IReadOnlyList<string>> { [1] = ["skull", "crosshair"] };
@@ -50,7 +51,7 @@ public sealed class IntelRefreshTests
         Assert.False(MainWindowViewModel.SameIconKeys(a, new Dictionary<long, IReadOnlyList<string>> { [2] = ["skull", "crosshair"] }));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void SameThreats_ComparesWhatTheBadgeShows()
     {
         SystemThreatSummary Summary(int score, string description) => new(score, ThreatLevel.High, ThreatArchetype.None, "Pilot A")

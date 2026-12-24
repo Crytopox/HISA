@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Hisa.Services;
 
@@ -9,9 +10,9 @@ namespace Hisa.Services;
 /// </summary>
 internal static class SnapshotFingerprint
 {
-    public static byte[] Compute(object? payload)
+    public static byte[] Compute<T>(T payload, JsonTypeInfo<T> typeInfo)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, typeInfo);
         return SHA256.HashData(bytes);
     }
 
@@ -19,9 +20,9 @@ internal static class SnapshotFingerprint
     /// Returns true when <paramref name="payload"/> differs from the previous fingerprint,
     /// and stores the new fingerprint in <paramref name="previous"/>.
     /// </summary>
-    public static bool Update(ref byte[]? previous, object? payload)
+    public static bool Update<T>(ref byte[]? previous, T payload, JsonTypeInfo<T> typeInfo)
     {
-        var next = Compute(payload);
+        var next = Compute(payload, typeInfo);
         if (previous is not null && previous.AsSpan().SequenceEqual(next))
         {
             return false;

@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using Hisa.Core.Json;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -165,6 +166,12 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             EnqueueAllKnownFiles(_chatLogsDirectory);
         }
 
+        if (_enabled && !wasEnabled)
+        {
+            // The loop sleeps without file sweeps while intel is off; wake it so they start again at once.
+            _dirtySignal.Release();
+        }
+
         if (_enabled && _zkillEnabled && (!wasEnabled || !wasZkillEnabled || _nextZkillSequence is null))
         {
             await InitializeZkillSequenceAsync(cancellationToken);
@@ -205,7 +212,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
         try
         {
-            var intelLoop = RunIntelLogLoopAsync(_chatLogsDirectory, stoppingToken);
+            var intelLoop = RunIntelLogLoopAsync(stoppingToken);
             var enrichmentLoop = RunEnrichmentLoopAsync(stoppingToken);
             var zkillLoop = RunZkillLoopAsync(stoppingToken);
             await Task.WhenAll(intelLoop, enrichmentLoop, zkillLoop);
@@ -216,7 +223,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         }
     }
 
-    private async Task RunIntelLogLoopAsync(string? chatLogsDirectory, CancellationToken stoppingToken)
+    private async Task RunIntelLogLoopAsync(CancellationToken stoppingToken)
     {
         var nextHotFileSweepUtc = DateTime.UtcNow + HotActiveFileSweepInterval;
         var nextKnownFileSweepUtc = DateTime.UtcNow + KnownActiveFileSweepInterval;
@@ -227,13 +234,8 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             try
             {
                 var nowUtc = DateTime.UtcNow;
-                var delayUntilHotFileSweep = nextHotFileSweepUtc - nowUtc;
-                var delayUntilKnownFileSweep = nextKnownFileSweepUtc - nowUtc;
-                var delayUntilExpirySweep = nextExpirySweepUtc - nowUtc;
-                var delayUntilChannelSweep = chatLogsDirectory is null
-                    ? Timeout.InfiniteTimeSpan
-                    : nextChannelSweepUtc - nowUtc;
-                var waitDelay = MinPositiveDelay(delayUntilHotFileSweep, delayUntilKnownFileSweep, delayUntilExpirySweep, delayUntilChannelSweep);
+                var waitDelay = GetIntelLoopDelay(nowUtc, _enabled, _chatLogsDirectory is not null,
+                    nextHotFileSweepUtc, nextKnownFileSweepUtc, nextChannelSweepUtc, nextExpirySweepUtc);
 
                 if (await _dirtySignal.WaitAsync(waitDelay, stoppingToken))
                 {
@@ -255,26 +257,27 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
 
                 if (_enabled && nowUtc >= nextKnownFileSweepUtc)
                 {
-                    EnqueueKnownActiveFiles();
+                    // Times move first, so a sweep that fails waits for its next turn instead of repeating at once.
                     nextKnownFileSweepUtc = nowUtc + KnownActiveFileSweepInterval;
                     nextHotFileSweepUtc = nowUtc + HotActiveFileSweepInterval;
+                    EnqueueKnownActiveFiles();
                 }
                 else if (_enabled && nowUtc >= nextHotFileSweepUtc)
                 {
-                    EnqueueHotActiveFiles();
                     nextHotFileSweepUtc = nowUtc + HotActiveFileSweepInterval;
+                    EnqueueHotActiveFiles();
                 }
 
                 if (nowUtc >= nextExpirySweepUtc)
                 {
-                    ExpireSnapshots(nowUtc);
                     nextExpirySweepUtc = nowUtc + SnapshotExpirySweepInterval;
+                    ExpireSnapshots(nowUtc);
                 }
 
-                if (_enabled && chatLogsDirectory is not null && nowUtc >= nextChannelSweepUtc)
+                if (_enabled && _chatLogsDirectory is { } chatLogsDirectory && nowUtc >= nextChannelSweepUtc)
                 {
-                    EnqueueAllKnownFiles(chatLogsDirectory);
                     nextChannelSweepUtc = nowUtc + ChannelFileSweepInterval;
+                    EnqueueAllKnownFiles(chatLogsDirectory);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -314,19 +317,32 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
             if (NeedsChannelRead(file)) EnqueueDirtyFile(file.Path);
     }
 
+    // A sweep that cannot run right now (intel off, no Chatlogs folder) must not be waited for: its time
+    // never moves forward, so the loop would spin on a delay of zero.
+    internal static TimeSpan GetIntelLoopDelay(DateTime nowUtc, bool enabled, bool hasChatLogsDirectory,
+        DateTime nextHotFileSweepUtc, DateTime nextKnownFileSweepUtc, DateTime nextChannelSweepUtc, DateTime nextExpirySweepUtc) =>
+        MinPositiveDelay(
+            enabled ? Until(nextHotFileSweepUtc, nowUtc) : Timeout.InfiniteTimeSpan,
+            enabled ? Until(nextKnownFileSweepUtc, nowUtc) : Timeout.InfiniteTimeSpan,
+            enabled && hasChatLogsDirectory ? Until(nextChannelSweepUtc, nowUtc) : Timeout.InfiniteTimeSpan,
+            Until(nextExpirySweepUtc, nowUtc));
+
+    private static TimeSpan Until(DateTime dueUtc, DateTime nowUtc) => dueUtc <= nowUtc ? TimeSpan.Zero : dueUtc - nowUtc;
+
     private static TimeSpan MinPositiveDelay(params TimeSpan[] delays)
     {
         var best = Timeout.InfiniteTimeSpan;
         foreach (var delay in delays)
         {
-            if (delay <= TimeSpan.Zero)
-            {
-                return TimeSpan.Zero;
-            }
-
+            // InfiniteTimeSpan is -1 ms, so it has to be recognized before the "already due" check.
             if (delay == Timeout.InfiniteTimeSpan)
             {
                 continue;
+            }
+
+            if (delay <= TimeSpan.Zero)
+            {
+                return TimeSpan.Zero;
             }
 
             if (best == Timeout.InfiniteTimeSpan || delay < best)
@@ -1112,7 +1128,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         {
             try
             {
-                var payload = JsonSerializer.Serialize(batch);
+                var payload = JsonSerializer.Serialize(batch, CoreJson.Default.StringArray);
                 using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/latest/universe/ids/?datasource=tranquility")
                 {
                     Content = new StringContent(payload, Encoding.UTF8, "application/json")
@@ -1124,7 +1140,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
                 }
 
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                var result = await JsonSerializer.DeserializeAsync<EsiUniverseIdsResponse>(stream, cancellationToken: cancellationToken);
+                var result = await JsonSerializer.DeserializeAsync(stream, ServicesJson.Default.EsiUniverseIdsResponse, cancellationToken);
                 var charactersByName = (result?.Characters ?? [])
                     .Where(x => x.Id > 0 && !string.IsNullOrWhiteSpace(x.Name))
                     .ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
@@ -2068,7 +2084,7 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
         try
         {
             var client = CreateZkillHttpClient();
-            var seq = await client.GetFromJsonAsync<ZkillSequenceDto>(ZkillSequenceEndpoint, cancellationToken);
+            var seq = await client.GetFromJsonAsync(ZkillSequenceEndpoint, ServicesJson.Web.ZkillSequenceDto, cancellationToken);
             if (seq?.Sequence is null or <= 0)
             {
                 return;
@@ -2373,25 +2389,25 @@ public sealed partial class IntelChatLogFeedHostedService : BackgroundService, I
     [GeneratedRegex(@"^\[\s*(?<timestamp>\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2})\s*\]\s*(?<reporter>.+?)\s*>\s*(?<message>.+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex BuildChatLineRegex();
 
-    private sealed class ZkillSequenceDto
+    internal sealed class ZkillSequenceDto
     {
         [JsonPropertyName("sequence")]
         public long? Sequence { get; init; }
     }
 
-    private sealed class EsiUniverseIdsResponse
+    internal sealed class EsiUniverseIdsResponse
     {
         [JsonPropertyName("characters")]
-        public List<EsiUniverseId> Characters { get; init; } = [];
+        public List<EsiUniverseId> Characters { get; set; } = [];
     }
 
-    private sealed class EsiUniverseId
+    internal sealed class EsiUniverseId
     {
         [JsonPropertyName("id")]
         public int Id { get; init; }
 
         [JsonPropertyName("name")]
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
     }
 
     private sealed record CharacterNameResolution(string? CanonicalName, DateTime ExpiresAtUtc, long CharacterId = 0);

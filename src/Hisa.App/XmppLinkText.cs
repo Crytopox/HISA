@@ -272,7 +272,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
             if (!string.IsNullOrEmpty(time))
             {
                 var stamp = $"[{time}] ";
-                Inlines.Add(new Run(stamp)
+                (Inlines ??= []).Add(new Run(stamp)
                 {
                     Foreground = TimeForeground ?? Foreground
                 });
@@ -284,7 +284,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
                 var label = $"{sender}: ";
                 _senderStart = full.Length;
                 _senderLength = label.Length;
-                Inlines.Add(new Run(label)
+                (Inlines ??= []).Add(new Run(label)
                 {
                     Foreground = SenderForeground ?? Foreground,
                     FontWeight = FontWeight.SemiBold
@@ -460,7 +460,7 @@ public sealed partial class XmppLinkText : SelectableTextBlock
             run.TextDecorations = new TextDecorationCollection { new TextDecoration { Location = TextDecorationLocation.Underline } };
         if (url is not null)
             links.Add(new(full.Length, text.Length, url));
-        Inlines.Add(run);
+        (Inlines ??= []).Add(run);
         full.Append(text);
     }
 

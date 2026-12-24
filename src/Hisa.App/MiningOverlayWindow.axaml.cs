@@ -21,7 +21,9 @@ public partial class MiningOverlayWindow : Window
     private bool _positionResetRequested;
     private MainWindowViewModel? _subscribedVm;
     private readonly MiningCounter _counter = new();
-    private readonly DispatcherTimer _counterTimer = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    // 10 steps a second: every step repaints a transparent window, nearly nonstop while mining.
+    // The counter is time-based, so the totals still arrive at the same moment.
+    private readonly DispatcherTimer _counterTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private int _sessionVersion;
 
     public MiningOverlayWindow()

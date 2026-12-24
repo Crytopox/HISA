@@ -125,7 +125,7 @@ public sealed class RegionLabelInteractionTests
             map.Render(context);
         }
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         return SKBitmap.Decode(stream);
     }

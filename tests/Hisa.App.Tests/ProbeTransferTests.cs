@@ -55,7 +55,7 @@ public sealed class ProbeTransferTests
             Assert.Same(target, Assert.IsAssignableFrom<Button>(window.FocusManager?.GetFocusedElement()).Tag);
             Assert.Single(vm.AllTargets, t => t.Selected);
         }finally{window.Close();}
-        static void Render(Window view,string name){Avalonia.Threading.Dispatcher.UIThread.RunJobs();using var image=new RenderTargetBitmap(new((int)view.Bounds.Width,(int)view.Bounds.Height));image.Render(view);image.Save(Path.Combine(AppContext.BaseDirectory,name));}
+        static void Render(Window view,string name){Avalonia.Threading.Dispatcher.UIThread.RunJobs();using var image=new RenderTargetBitmap(new((int)view.Bounds.Width,(int)view.Bounds.Height));image.Render(view);image.Save(Path.Combine(AppContext.BaseDirectory,name), PngBitmapEncoderOptions.Default);}
     }
     [AvaloniaTheory]
     [InlineData(1200, 800)]
@@ -238,7 +238,7 @@ public sealed class ProbeTransferTests
             await vm.NextAsync();Assert.False(vm.CanApply);Render("conflicts");
             vm.Reviews[0].Formations[0].ActionIndex=3;vm.Reviews[0].Formations[0].NewName="Renamed copy";Render("renamed-copy");
             fixture.Eve.Empty=true;await vm.DiscoverAsync();vm.BackToAccounts();Assert.True(vm.HasNoVisibleGroups);Render("empty-accounts");
-            void Render(string name){Avalonia.Threading.Dispatcher.UIThread.RunJobs();using var image=new RenderTargetBitmap(new(1000,620));image.Render(window);image.Save(Path.Combine(AppContext.BaseDirectory,$"probe-transfer-{name}.png"));}
+            void Render(string name){Avalonia.Threading.Dispatcher.UIThread.RunJobs();using var image=new RenderTargetBitmap(new(1000,620));image.Render(window);image.Save(Path.Combine(AppContext.BaseDirectory,$"probe-transfer-{name}.png"), PngBitmapEncoderOptions.Default);}
         }finally{window.Close();}
     }
     [AvaloniaTheory]
@@ -251,7 +251,7 @@ public sealed class ProbeTransferTests
         try{
             Render("formations");await vm.NextAsync();await vm.SelectTargetAsync(vm.AllTargets.First());vm.OpenLinkPicker();vm.LinkCandidates[0].Linked=true;await vm.SaveLinksAsync();Render("accounts");
             vm.AllTargets.First().Selected=true;await vm.NextAsync();Render("review");await vm.ApplyAsync();Render("results");
-            void Render(string step){Avalonia.Threading.Dispatcher.UIThread.RunJobs();using var image=new RenderTargetBitmap(new((int)window.Bounds.Width,(int)window.Bounds.Height));image.Render(window);image.Save(Path.Combine(AppContext.BaseDirectory,$"probe-transfer-{width}-{step}.png"));}
+            void Render(string step){Avalonia.Threading.Dispatcher.UIThread.RunJobs();using var image=new RenderTargetBitmap(new((int)window.Bounds.Width,(int)window.Bounds.Height));image.Render(window);image.Save(Path.Combine(AppContext.BaseDirectory,$"probe-transfer-{width}-{step}.png"), PngBitmapEncoderOptions.Default);}
         }finally{window.Close();}
     }
     private sealed record Fixture(ProbeFormationDesignerViewModel Source,ProbeFormationAccountsViewModel Vm,FakeEve Eve,FakeResolver Resolver,EveSettingsIdentityService Identity)

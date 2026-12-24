@@ -42,7 +42,7 @@ public sealed class HubWormholeStateService : IHubWormholeStateService
                 ConnectionsBySystemId = bySystem
             };
 
-            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, bySystem))
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, bySystem, ServicesJson.Default.HubWormholeFingerprint))
             {
                 return;
             }

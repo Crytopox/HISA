@@ -227,7 +227,7 @@ public sealed partial class MapOverlayLayoutTests
                 map.DrawStaticScene(context, new Rect(map.Bounds.Size));
                 map.DrawReportOverlays(context);
             }
-            bitmap.Save(Path.Combine(directory, $"{(dense ? "dense" : "sparse")}-{scaling * 100:0}.png"));
+            bitmap.Save(Path.Combine(directory, $"{(dense ? "dense" : "sparse")}-{scaling * 100:0}.png"), PngBitmapEncoderOptions.Default);
         }
         using var atlas = new RenderTargetBitmap(new PixelSize(1500, 190), new Vector(96, 96));
         using (var context = atlas.CreateDrawingContext(true))
@@ -241,7 +241,7 @@ public sealed partial class MapOverlayLayoutTests
                 y += text.Height + 10;
             }
         }
-        atlas.Save(Path.Combine(directory, "typography.png"));
+        atlas.Save(Path.Combine(directory, "typography.png"), PngBitmapEncoderOptions.Default);
     }
 
     private static SKBitmap RenderText(FormattedText text)
@@ -249,7 +249,7 @@ public sealed partial class MapOverlayLayoutTests
         using var bitmap = new RenderTargetBitmap(new PixelSize(80, 60), new Vector(96, 96));
         using (var context = bitmap.CreateDrawingContext(true)) context.DrawText(text, new Point(8, 8));
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         return SKBitmap.Decode(stream);
     }

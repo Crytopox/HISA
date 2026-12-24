@@ -5,7 +5,7 @@ namespace Hisa.Esi.Models;
 internal sealed class EsiSovSystemsRootDto
 {
     [JsonPropertyName("solar_systems")]
-    public List<EsiSovSystemDto> SolarSystems { get; init; } = [];
+    public List<EsiSovSystemDto> SolarSystems { get; set; } = [];
 }
 
 internal sealed class EsiSovSystemDto

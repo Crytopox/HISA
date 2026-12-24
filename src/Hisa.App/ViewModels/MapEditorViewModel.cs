@@ -291,7 +291,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged
                 Links = graph.Links.Select(l => new RegionExchangeLink { FromId = l.FromId, ToId = l.ToId }).ToList()
             };
 
-            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(payload, AppJson.Indented.RegionExchangePayload);
             await File.WriteAllTextAsync(filePath, json);
             StatusText = $"Exported custom region to {Path.GetFileName(filePath)}";
         }
@@ -306,7 +306,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged
         try
         {
             var json = await File.ReadAllTextAsync(filePath);
-            var payload = JsonSerializer.Deserialize<RegionExchangePayload>(json);
+            var payload = JsonSerializer.Deserialize(json, AppJson.Default.RegionExchangePayload);
             if (payload is null || payload.Format != RegionExchangeFormat)
             {
                 throw new InvalidOperationException("Unsupported region format.");
@@ -756,7 +756,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged
     }
 
 
-    private sealed class RegionExchangePayload
+    internal sealed class RegionExchangePayload
     {
         public required string Format { get; init; }
         public required DateTime ExportedAtUtc { get; init; }
@@ -765,7 +765,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged
         public required List<RegionExchangeLink> Links { get; init; }
     }
 
-    private sealed class RegionExchangeNode
+    internal sealed class RegionExchangeNode
     {
         public long Id { get; init; }
         public required string Name { get; init; }
@@ -778,7 +778,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged
         public string? ConstellationName { get; init; }
     }
 
-    private sealed class RegionExchangeLink
+    internal sealed class RegionExchangeLink
     {
         public long FromId { get; init; }
         public long ToId { get; init; }

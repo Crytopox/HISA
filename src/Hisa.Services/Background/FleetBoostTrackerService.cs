@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Hisa.Core.Abstractions;
 using Hisa.Core.Models;
 using Hisa.Logs.ChatLogs;
@@ -17,22 +18,37 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
     private readonly object _gate = new();
     private string[] _channels = [];
     private readonly Dictionary<string, ChannelState> _states = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly TimeSpan FallbackScanInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan WatcherDebounce = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan DirectoryCacheLifetime = TimeSpan.FromSeconds(30);
+    // Logs without activity for this long are only checked when the folder is listed or the watcher reports them.
+    private static readonly TimeSpan IdleAfter = TimeSpan.FromDays(2);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly object _watcherGate = new();
     private FileSystemWatcher? _watcher;
     private string? _cachedDirectory;
     private DateTime _cachedDirectoryExpiresUtc;
+    private readonly ConcurrentDictionary<string, byte> _changedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private volatile bool _watcherFailed;
+    private string? _listedDirectory;
+    private long _listedAt;
+    private int _listingCount;
     private sealed class ChannelState
     {
         public FleetBoostSession? Session;
         public string Status = "Not started";
+        // The channel's logs and when each was started.
+        public readonly Dictionary<string, DateTime> Logs = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, Cursor> Files = new(StringComparer.OrdinalIgnoreCase);
     }
     private sealed record Cursor(long Offset, byte[] Tail, bool SkipPartial, DateTime WrittenUtc);
     public event EventHandler? Changed;
+
+    /// <summary>Safety net for new logs the watcher missed. Without a watcher every scan lists the folder.</summary>
+    internal TimeSpan ListingInterval { get; init; } = TimeSpan.FromSeconds(60);
+    internal TimeSpan FallbackScanInterval { get; init; } = TimeSpan.FromSeconds(2);
+    internal bool UseWatcher { get; init; } = true;
+    internal int ListingCount => Volatile.Read(ref _listingCount);
+
     public IReadOnlyList<string> Channels { get { lock (_gate) return _channels.ToArray(); } }
     public FleetBoostSnapshot GetSnapshot(string channel)
     {
@@ -48,6 +64,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         try
         {
             _cachedDirectory = null;
+            _listedDirectory = null;
             var channels = await settings.GetAsync<string[]>(ChannelsKey, cancellationToken) ?? [];
             lock (_gate)
             {
@@ -58,6 +75,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         }
         finally { _io.Release(); }
         Changed?.Invoke(this, EventArgs.Empty);
+        Wake();
     }
 
     public async Task StartOrResetAsync(string channel, CancellationToken cancellationToken = default)
@@ -75,11 +93,14 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
                 state.Status = "Starting…";
             }
             _cachedDirectory = null;
+            _listedDirectory = null;
             var directory = await ResolveDirectoryAsync(cancellationToken);
             if (directory is not null)
             {
-                foreach (var path in Directory.EnumerateFiles(directory, "*.txt")
-                             .Where(p => string.Equals(ChatLogFiles.ChannelFromPath(p), channel, StringComparison.OrdinalIgnoreCase)))
+                // Watch before listing, so a log created in between is not missed.
+                RestartWatcherIfNeeded(directory);
+                ListLogs(directory, [new(channel, state)]);
+                foreach (var (path, sessionUtc) in state.Logs)
                 {
                     try
                     {
@@ -87,7 +108,9 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
                         var length = stream.Length;
                         var tail = ReadTail(stream, length);
                         var partial = length > 0 && !EndsInNewline(stream, length);
-                        state.Files[path] = new(length, tail, partial, File.GetLastWriteTimeUtc(path));
+                        var cursor = new Cursor(length, tail, partial, File.GetLastWriteTimeUtc(path));
+                        state.Files[path] = cursor;
+                        if (IsIdle(cursor, sessionUtc)) continue;
                         // Remember old copies in the boundary second, without registering a pilot.
                         var (lines, _) = await ChatLogFiles.ReadCompleteChannelLinesAsync(stream, Math.Max(0, length - 512 * 1024), cancellationToken, length);
                         lock (_gate)
@@ -111,6 +134,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         }
         finally { _io.Release(); }
         Changed?.Invoke(this, EventArgs.Empty);
+        Wake();
     }
 
     public async Task RemovePilotAsync(string channel, string pilot, CancellationToken cancellationToken = default)
@@ -127,20 +151,24 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         try
         {
             // The watcher wakes the scan as soon as a boost channel log changes; the timeout is the
-            // fallback for missed notifications and new files.
+            // fallback for missed notifications. Without a session there is nothing to look at.
             while (!stoppingToken.IsCancellationRequested)
             {
-                if (await _wake.WaitAsync(FallbackScanInterval, stoppingToken))
+                bool idle;
+                lock (_gate) idle = _states.Values.All(s => s.Session is null);
+                if (await _wake.WaitAsync(idle ? Timeout.InfiniteTimeSpan : FallbackScanInterval, stoppingToken))
                     await Task.Delay(WatcherDebounce, stoppingToken);
-                await ScanOnceAsync(stoppingToken);
+                await ScanAsync(listFolder: false, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally { DisposeWatcher(); }
     }
 
-    // Polling both discovers new files and recovers from missed filesystem notifications.
-    public async Task ScanOnceAsync(CancellationToken cancellationToken = default)
+    /// <summary>Lists the folder and checks every log of the active channels.</summary>
+    public Task ScanOnceAsync(CancellationToken cancellationToken = default) => ScanAsync(listFolder: true, cancellationToken);
+
+    private async Task ScanAsync(bool listFolder, CancellationToken cancellationToken)
     {
         var changed = false;
         await _io.WaitAsync(cancellationToken);
@@ -150,19 +178,44 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
             lock (_gate) active = _states.Where(p => p.Value.Session is not null).ToArray();
             if (active.Length == 0) return;
             var directory = await ResolveDirectoryAsync(cancellationToken);
-            if (directory is not null) EnsureWatcher(directory);
-            var paths = directory is null ? [] : Directory.GetFiles(directory, "*.txt");
-            foreach (var (channel, state) in active)
+            var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (directory is not null)
+            {
+                listFolder |= RestartWatcherIfNeeded(directory) ||
+                    !string.Equals(_listedDirectory, directory, StringComparison.OrdinalIgnoreCase) ||
+                    Environment.TickCount64 - _listedAt >= ListingInterval.TotalMilliseconds;
+                foreach (var path in _changedPaths.Keys)
+                    if (_changedPaths.TryRemove(path, out _)) reported.Add(path);
+                if (listFolder)
+                {
+                    ListLogs(directory, active);
+                    _listedDirectory = directory;
+                    _listedAt = Environment.TickCount64;
+                }
+                else
+                    foreach (var path in reported) AddLog(path, active);
+            }
+            else _listedDirectory = null;
+            foreach (var (_, state) in active)
             {
                 var reports = new List<FleetBoostMessage>();
                 var sources = 0;
                 var failures = 0;
-                foreach (var path in paths.Where(p => string.Equals(ChatLogFiles.ChannelFromPath(p), channel, StringComparison.OrdinalIgnoreCase)))
+                foreach (var (path, sessionUtc) in directory is null ? [] : state.Logs.ToArray())
                 {
                     try
                     {
-                        var info = new FileInfo(path);
                         state.Files.TryGetValue(path, out var cursor);
+                        if (!listFolder && !reported.Contains(path) && IsIdle(cursor, sessionUtc))
+                        { sources++; continue; }
+                        // Asked per file: a folder listing can lag behind while EVE keeps its logs open.
+                        var info = new FileInfo(path);
+                        if (!info.Exists)
+                        {
+                            state.Logs.Remove(path);
+                            state.Files.Remove(path);
+                            continue;
+                        }
                         if (cursor is not null && cursor.Offset == info.Length && cursor.WrittenUtc == info.LastWriteTimeUtc)
                         { sources++; continue; }
                         using var stream = Open(path);
@@ -206,7 +259,6 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
                     changed |= state.Status != status;
                     state.Status = status;
                 }
-                foreach (var stale in state.Files.Keys.Where(p => !File.Exists(p)).ToArray()) state.Files.Remove(stale);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -218,6 +270,34 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         }
         finally { _io.Release(); }
         if (changed) Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ListLogs(string directory, KeyValuePair<string, ChannelState>[] channels)
+    {
+        Interlocked.Increment(ref _listingCount);
+        var paths = Directory.GetFiles(directory, "*.txt");
+        foreach (var (_, state) in channels) state.Logs.Clear();
+        foreach (var path in paths) AddLog(path, channels);
+        foreach (var (_, state) in channels)
+            foreach (var stale in state.Files.Keys.Where(p => !state.Logs.ContainsKey(p)).ToArray()) state.Files.Remove(stale);
+    }
+
+    private static void AddLog(string path, KeyValuePair<string, ChannelState>[] channels)
+    {
+        var name = Path.GetFileName(path.AsSpan());
+        foreach (var (channel, state) in channels)
+        {
+            // The folder holds every channel's logs for years; most are ruled out by this.
+            if (!name.StartsWith(channel, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(ChatLogFiles.ChannelFromPath(path), channel, StringComparison.OrdinalIgnoreCase)) continue;
+            state.Logs[path] = ChatLogFiles.TryGetSession(name.ToString(), out _, out var startedUtc) ? startedUtc : DateTime.MaxValue;
+        }
+    }
+
+    private static bool IsIdle(Cursor? cursor, DateTime sessionUtc)
+    {
+        var activeSince = DateTime.UtcNow - IdleAfter;
+        return cursor is { Offset: >= 0 } && cursor.WrittenUtc < activeSince && sessionUtc < activeSince;
     }
 
     private async Task<string?> ResolveDirectoryAsync(CancellationToken cancellationToken)
@@ -232,23 +312,27 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         return resolved;
     }
 
-    private void EnsureWatcher(string directory)
+    /// <returns>True unless it was already watching: notifications may be missing, so the folder has to be listed.</returns>
+    private bool RestartWatcherIfNeeded(string directory)
     {
         lock (_watcherGate)
         {
-            if (_watcher is not null && string.Equals(_watcher.Path, directory, StringComparison.OrdinalIgnoreCase)) return;
+            if (!_watcherFailed && _watcher is not null && string.Equals(_watcher.Path, directory, StringComparison.OrdinalIgnoreCase)) return false;
             DisposeWatcherCore();
+            _watcherFailed = false;
+            if (!UseWatcher) return true;
             try
             {
                 var watcher = new FileSystemWatcher(directory, "*.txt")
                 {
                     IncludeSubdirectories = false,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                    InternalBufferSize = 64 * 1024
                 };
                 watcher.Changed += OnWatcherEvent;
                 watcher.Created += OnWatcherEvent;
                 watcher.Renamed += OnWatcherEvent;
-                watcher.Error += (_, _) => Wake();
+                watcher.Error += (_, _) => { _watcherFailed = true; Wake(); };
                 watcher.EnableRaisingEvents = true;
                 _watcher = watcher;
             }
@@ -256,6 +340,7 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
             {
                 logger.LogDebug(ex, "Unable to watch boost logs in {Directory}; polling only", directory);
             }
+            return true;
         }
     }
 
@@ -265,7 +350,9 @@ public sealed class FleetBoostTrackerService(ISettingsService settings, ILogger<
         if (channel is null) return;
         bool relevant;
         lock (_gate) relevant = _states.TryGetValue(channel, out var state) && state.Session is not null;
-        if (relevant) Wake();
+        if (!relevant) return;
+        _changedPaths[e.FullPath] = 1;
+        Wake();
     }
 
     private void Wake()

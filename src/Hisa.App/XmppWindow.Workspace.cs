@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -113,6 +114,13 @@ public partial class XmppWindow
     private DateTime _saveAfter;
     private int _dirty = 1;
     private int _presenceDirty;
+    private int _occupantsDirty;
+    private long _occupantsApplied;
+    private static readonly TimeSpan OccupantRefreshInterval = TimeSpan.FromSeconds(1);
+    private IReadOnlyList<XmppOccupant>? _shownOccupants;
+    private (string Jid, XmppPresenceShow Show)? _headerPresence;
+    private string _tabLayoutKey = "";
+    private int _tabLayoutPasses;
     private XmppDisplayPreferences? _renderedPreferences;
     private IReadOnlyList<XmppAlertRule>? _renderedRules;
     private IReadOnlyList<XmppRoom>? _renderedRooms;
@@ -166,6 +174,7 @@ public partial class XmppWindow
         };
         _client.StateChanged += Invalidate;
         _client.PresenceChanged += InvalidatePresence;
+        _client.OccupantsChanged += InvalidateOccupants;
         _client.MessageReceived += OnMessage;
         AddHandler(PointerPressedEvent, XmppLinkText.ClearSelectionOnOutsideClick, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnTabDragPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -244,6 +253,7 @@ public partial class XmppWindow
             CancelTabDrag();
             _client.StateChanged -= Invalidate;
             _client.PresenceChanged -= InvalidatePresence;
+            _client.OccupantsChanged -= InvalidateOccupants;
             _client.MessageReceived -= OnMessage;
         };
         Opened += (_, _) =>
@@ -296,6 +306,8 @@ public partial class XmppWindow
 
     private void InvalidatePresence() => Interlocked.Exchange(ref _presenceDirty, 1);
 
+    private void InvalidateOccupants() => Interlocked.Exchange(ref _occupantsDirty, 1);
+
     /// <summary>Visible on screen: shown and not minimized. Hidden or minimized windows skip all refresh work.</summary>
     private bool Showing => IsVisible && WindowState != WindowState.Minimized;
 
@@ -338,6 +350,7 @@ public partial class XmppWindow
         if (!_ready || _closed || _refreshing || !Showing) return;
         Interlocked.Exchange(ref _dirty, 0);
         Interlocked.Exchange(ref _presenceDirty, 0);
+        Interlocked.Exchange(ref _occupantsDirty, 0);
         _refreshing = true;
         try { await RefreshAsync(); }
         catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
@@ -360,12 +373,17 @@ public partial class XmppWindow
         var refresh = showing && Interlocked.Exchange(ref _dirty, 0) != 0;
         // A full refresh covers presence too; otherwise presence only touches the roster, tabs and header.
         var presence = showing && Interlocked.Exchange(ref _presenceDirty, 0) != 0 && !refresh;
+        // Busy rooms change all the time: people coming and going are collected and shown once a second.
+        var occupants = showing && !refresh && Stopwatch.GetElapsedTime(_occupantsApplied) >= OccupantRefreshInterval &&
+            Interlocked.Exchange(ref _occupantsDirty, 0) != 0;
+        if (refresh) Interlocked.Exchange(ref _occupantsDirty, 0);
         var ageDue = showing && (TopicPanel.IsVisible || SplitTopicPanel.IsVisible) &&
             DateTime.UtcNow - _topicAgeRendered > TimeSpan.FromSeconds(30);
         var feedAgeDue = showing && FeedList.IsVisible &&
             DateTime.UtcNow - _feedAgeRendered > TimeSpan.FromSeconds(10);
         UpdateReadFocus();
         if (presence) ApplyPresence();
+        if (occupants) ApplyOccupants(sidebar: !presence);
         if (!refresh && !_readFocus.HasDueRows && !ageDue && !feedAgeDue) return;
         _refreshing = true;
         try
@@ -401,6 +419,51 @@ public partial class XmppWindow
             UpdateConversation();
         }
         catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
+    }
+
+    /// <summary>
+    /// Shows who entered, left or changed status in the joined rooms. Nothing here reads the history again,
+    /// and controls are only touched when what they show is different.
+    /// </summary>
+    private void ApplyOccupants(bool sidebar)
+    {
+        _occupantsApplied = Stopwatch.GetTimestamp();
+        if (_client.Account is null) return;
+        try
+        {
+            var noticed = DrainRoomNotices();
+            if (sidebar) UpdateSidebar();
+            foreach (var tab in _tabs)
+                if (tab.PresenceDot is { } dot && tab.Conversation is { } contact)
+                    dot.Background = PresenceBrush(_client.ShowFor(contact.Jid));
+            if (_selected is { Kind: XmppConversationKind.Room, Jid: var room })
+                UpdateOccupants(true, _client.JoinedRooms.Contains(room), room);
+            else if (_selected is { } person && _headerPresence is { } header &&
+                     (header.Jid != person.Jid || header.Show != _client.ShowFor(person.Jid)))
+                UpdateConversation();
+
+            if (noticed) ShowActiveNotices();
+            if (_splitNoticesChanged && _splitTab is { } split && _renderedSplitTab == split && SplitPane.IsVisible)
+            {
+                _splitNoticesChanged = false;
+                RenderSplit(split);
+            }
+        }
+        catch (Exception) { SetFeedback("The chat workspace could not refresh."); }
+    }
+
+    private void ShowActiveNotices()
+    {
+        var tab = _active;
+        if (_renderedTab != tab || tab.UnreadMarkerId != tab.RenderedMarkerId)
+        {
+            tab.RenderedNoticeVersion = -1;
+            _renderedTab = null;
+            Invalidate();
+            return;
+        }
+        var follow = tab.Follow && NearBottom();
+        if (!TryAppendNotices(tab, follow)) RenderTranscript(tab, CaptureAnchor(), follow);
     }
 
     /// <summary>
@@ -555,6 +618,11 @@ public partial class XmppWindow
             TryAppendTranscript(tab, messages, follow))
         {
             // New messages were appended to the rendered transcript.
+        }
+        else if (noticed && _renderedTab == tab && tab.UnreadMarkerId == tab.RenderedMarkerId &&
+                 SameTranscript(tab.Messages, messages) && TryAppendNotices(tab, follow))
+        {
+            // Only topic or enter/leave lines were added.
         }
         else if (!SameTranscript(tab.Messages, messages) || noticed || _renderedTab != tab ||
                  tab.UnreadMarkerId != tab.RenderedMarkerId)
@@ -737,13 +805,13 @@ public partial class XmppWindow
 
     private void UpdateReadFocus()
     {
+        ExpireSeenMarkers();
         var focused = !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized;
         var readingSplit = ReadingSplit;
         var readingTab = focused ? (readingSplit ? _splitTab : _active) : null;
         if (_readFocus.Update(readingTab))
         {
             _visibleChanged = true;
-            _markerStarted = null;
             // Cached tab rows can predate a minimize or tab switch. Wait for the next history read.
             _awaitingFocusedHistory = focused;
             if (focused) Invalidate();
@@ -753,34 +821,59 @@ public partial class XmppWindow
 
         if (readingSplit ? _restoringSplitScroll || _renderedSplitTab != readingTab
                          : _restoringScroll || _renderedTab != readingTab) return;
-        if (!NearBottom(readingSplit ? SplitTranscriptScroll : TranscriptScroll))
-        {
-            _markerStarted = null;
-            return;
-        }
-        if (_awaitingFocusedHistory || readingTab.UnreadMarkerId is null ||
-            readingTab.RenderedMarkerId != readingTab.UnreadMarkerId) return;
-        if (_markerStarted is null)
-        {
-            RecordSeenMessages(readingTab, readingTab.Messages);
-            _markerStarted = Stopwatch.GetTimestamp();
-        }
-        if (Stopwatch.GetElapsedTime(_markerStarted.Value) < UnreadMarkerLifetime) return;
+        if (_awaitingFocusedHistory || readingTab.UnreadMarkerId is not { } markerId ||
+            readingTab.RenderedMarkerId != markerId || readingTab.MarkerSeen is not null ||
+            !MarkerReached(markerId, readingSplit)) return;
+        RecordSeenMessages(readingTab, readingTab.Messages);
+        readingTab.MarkerSeen = (markerId, Stopwatch.GetTimestamp());
+    }
 
-        ClearUnreadMarker(readingTab);
-        readingTab.RenderedMarkerId = null;
-        if (readingSplit) SplitTranscriptText.HideUnreadDivider = true;
-        else
+    /// <summary>
+    /// Removes red lines whose time is up. Like the read delay of the rows, the countdown keeps running when
+    /// the reader scrolls, switches tabs or leaves the window, so the line goes away along with the tab's count.
+    /// </summary>
+    private void ExpireSeenMarkers()
+    {
+        foreach (var tab in _tabs)
         {
+            if (tab.MarkerSeen is not { } seen) continue;
+            if (seen.Id != tab.UnreadMarkerId)
+            {
+                // Newer messages moved the line; it has to be seen again.
+                tab.MarkerSeen = null;
+                continue;
+            }
+            if (Stopwatch.GetElapsedTime(seen.Started) < UnreadMarkerLifetime) continue;
+
+            ClearUnreadMarker(tab);
+            tab.RenderedMarkerId = null;
+            if (_renderedSplitTab == tab) SplitTranscriptText.HideUnreadDivider = true;
+            if (_renderedTab != tab) continue;
             TranscriptText.HideUnreadDivider = true;
             foreach (var card in _feedCards) card.IsUnreadStart = false;
             UpdateUnreadAbove();
         }
-        _markerStarted = null;
+    }
+
+    /// <summary>True once the red line is on screen or above it, so only a line still further down is kept.</summary>
+    private bool MarkerReached(long markerId, bool split)
+    {
+        var scroll = split ? SplitTranscriptScroll : TranscriptScroll;
+        if (NearBottom(scroll)) return true;
+        if (!split && FeedList.IsVisible)
+        {
+            // Only cards near the viewport have a position: look for any visible one from the line onwards.
+            var fromMarker = _feedCards.SkipWhile(card => card.LocalId != markerId)
+                .Select(card => card.LocalId).ToHashSet();
+            return RealizedFeedRows(readableOnly: false).Any(row =>
+                row.Bottom > 0 && row.Top < scroll.Viewport.Height && fromMarker.Contains(row.Message.LocalId));
+        }
+        foreach (var bounds in (split ? SplitTranscriptText : TranscriptText).MessageBounds())
+            if (bounds.Id == markerId) return bounds.Top < scroll.Offset.Y + scroll.Viewport.Height;
+        return false;
     }
 
     private static readonly TimeSpan UnreadMarkerLifetime = TimeSpan.FromSeconds(3);
-    private long? _markerStarted;
     private bool _awaitingFocusedHistory;
 
     private void UpdateUnreadMarker(ConversationTab tab, IReadOnlyList<XmppMessage> messages, bool follow)
@@ -820,6 +913,7 @@ public partial class XmppWindow
     {
         tab.UnreadMarkerId = null;
         tab.UnreadMarkerCount = 0;
+        tab.MarkerSeen = null;
     }
 
     /// <summary>Shows "↑ N new messages" at the top while the red line is above what is on screen.</summary>
@@ -843,7 +937,9 @@ public partial class XmppWindow
 
     private void JumpToUnreadMarker(object? sender, RoutedEventArgs args)
     {
-        if (_active.UnreadMarkerId is { } id && TryScrollToMessage(id)) UpdateUnreadAbove();
+        if (_active.UnreadMarkerId is not { } id) return;
+        _active.MarkerSeen = null; // give the reader the full time to find the line they jumped to
+        if (TryScrollToMessage(id)) UpdateUnreadAbove();
     }
 
     private void VisibleRowsChanged()
@@ -1076,11 +1172,17 @@ public partial class XmppWindow
         {
             ConversationAddress.Text = jid;
             ConversationAddress.IsVisible = true;
-            ApplyConversationPresence(_client.ShowFor(jid), null, contact?.StatusText);
+            var show = _client.ShowFor(jid);
+            if (_headerPresence != (jid, show))
+            {
+                _headerPresence = (jid, show);
+                ApplyConversationPresence(show, null, contact?.StatusText);
+            }
             _ = RefreshConversationPresenceAsync(jid, contact);
         }
         else
         {
+            _headerPresence = null;
             ConversationAddress.IsVisible = false;
             ConversationPresence.IsVisible = false;
         }
@@ -1225,11 +1327,15 @@ public partial class XmppWindow
         if (!(room && joined && jid is not null))
         {
             Occupants.ItemsSource = null;
+            _shownOccupants = null;
             _occupantJidSignature = "";
             return;
         }
 
+        // The client keeps the same list until someone in the room changes.
         var people = _client.Occupants(jid);
+        if (ReferenceEquals(people, _shownOccupants) && OccupantSidebar.IsVisible == Occupants.ItemsSource is not null) return;
+        _shownOccupants = people;
         var signature = string.Join('\n', people
             .OrderBy(occupant => occupant.Nick, StringComparer.OrdinalIgnoreCase)
             .Select(occupant => $"{occupant.Nick}\0{occupant.Jid}"));
@@ -1251,12 +1357,14 @@ public partial class XmppWindow
         }
 
         OccupantHeader.Text = $"{people.Count} {(people.Count == 1 ? "person" : "people")} in room";
-        Occupants.ItemsSource = people.Select(occupant =>
+        var rows = people.Select(occupant =>
         {
             var (icon, brush) = OccupantGlyph(occupant);
             var bare = XmppAddresses.Bare(occupant.Jid);
             return new XmppOccupantRow(occupant.Nick, icon, brush, SenderColor(occupant.Nick), bare);
         }).ToArray();
+        if (Occupants.ItemsSource is AvaloniaList<XmppOccupantRow> shown) ListUpdates.ReplaceChanged(shown, rows);
+        else Occupants.ItemsSource = new AvaloniaList<XmppOccupantRow>(rows);
     }
 
     private void ApplyOccupantWidth()
@@ -1298,19 +1406,8 @@ public partial class XmppWindow
                 BeehiveDisplay.SetDot(dot, fleet);
                 accessibleName += $", fleet status {fleet.Label}";
             }
-            if (tab.UnreadPip is { } pip)
-            {
-                if (tab.Conversation is { Kind: XmppConversationKind.Direct } direct)
-                {
-                    pip.Background = PresenceBrush(_client.ShowFor(direct.Jid));
-                    pip.IsVisible = true;
-                }
-                else
-                {
-                    pip.Background = Active;
-                    pip.IsVisible = unread;
-                }
-            }
+            if (tab.PresenceDot is { } presence && tab.Conversation is { } contact)
+                presence.Background = PresenceBrush(_client.ShowFor(contact.Jid));
             if (tab.UnreadBadge is { } badge)
             {
                 badge.IsVisible = unread;
@@ -1328,6 +1425,18 @@ public partial class XmppWindow
                 move.IsEnabled = tab.InSplit || _tabs.Count(item => !item.InSplit) > 1;
             }
         }
+
+        // Laying out the strips measures every tab again and repaints them. Size changes ask for it themselves.
+        var layoutKey = string.Join('\n', _tabs.Select(tab =>
+            $"{tab.Caption?.Text}\0{(tab.UnreadBadge is { IsVisible: true, Child: TextBlock count } ? count.Text : "")}\0{tab.InSplit}\0{tab == _active}\0{tab == _splitTab}\0{tab.Header?.GetHashCode()}")
+            .Append($"{(TabStrip.Parent as Control ?? TabStrip).Bounds.Width}\0{(SplitTabStrip.Parent as Control ?? SplitTabStrip).Bounds.Width}\0{FontFamily}"));
+        if (layoutKey != _tabLayoutKey)
+        {
+            _tabLayoutKey = layoutKey;
+            _tabLayoutPasses = 2; // the second pass picks up sizes that were not final during the first
+        }
+        if (_tabLayoutPasses <= 0) return;
+        _tabLayoutPasses--;
         LayoutAllTabStrips();
     }
 
@@ -1348,11 +1457,6 @@ public partial class XmppWindow
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = TabCaptionMaxWidth
         };
-        var pip = new Border
-        {
-            Width = 7, Height = 7, CornerRadius = new(4), Background = Active,
-            VerticalAlignment = VerticalAlignment.Center, IsVisible = false, Margin = new(0, 0, 2, 0)
-        };
         var badgeText = new TextBlock
         {
             FontSize = 10, Foreground = UnreadFg,
@@ -1371,14 +1475,17 @@ public partial class XmppWindow
                 Width = 8, Height = 8, CornerRadius = new(4), VerticalAlignment = VerticalAlignment.Center
             };
             content.Children.Add(tab.FleetDot);
-            content.Children.Add(caption);
-            content.Children.Add(pip);
         }
-        else
+        else if (tab.Conversation is { Kind: XmppConversationKind.Direct })
         {
-            content.Children.Add(pip);
-            content.Children.Add(caption);
+            tab.PresenceDot = new Border
+            {
+                Width = 7, Height = 7, CornerRadius = new(4),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 2, 0)
+            };
+            content.Children.Add(tab.PresenceDot);
         }
+        content.Children.Add(caption);
         content.Children.Add(badge);
         var select = new Button
         {
@@ -1435,7 +1542,6 @@ public partial class XmppWindow
         tab.SelectButton = select;
         tab.Caption = caption;
         tab.UnreadBadge = badge;
-        tab.UnreadPip = pip;
         tab.Header = new Border { Child = buttons, CornerRadius = new(3), Padding = new(1) };
         PrepareTabDrag(tab);
     }
@@ -2633,18 +2739,22 @@ public partial class XmppWindow
         /// <summary>Bumped whenever <see cref="RoomNotices"/> changes; the append path needs it unchanged since the last full render.</summary>
         public int NoticeVersion { get; set; }
         public int RenderedNoticeVersion { get; set; } = -1;
+        /// <summary>Notices appended since the last full render, which drops the oldest ones again.</summary>
+        public int AppendedNotices { get; set; }
         /// <summary>First message that arrived while this tab was not being read; the red "new messages" line.</summary>
         public long? UnreadMarkerId { get; set; }
         public int UnreadMarkerCount { get; set; }
         public long LastSeenId { get; set; }
         public long? RenderedMarkerId { get; set; }
+        /// <summary>The red line the reader has reached, and when; it is removed shortly after.</summary>
+        public (long Id, long Started)? MarkerSeen { get; set; }
         public Border? Header { get; set; }
         public Button? SelectButton { get; set; }
         public MenuItem? MoveItem { get; set; }
         public TextBlock? Caption { get; set; }
         public Border? UnreadBadge { get; set; }
         public Border? FleetDot { get; set; }
-        public Border? UnreadPip { get; set; }
+        public Border? PresenceDot { get; set; }
 
         public void ResetHistory()
         {
@@ -2652,6 +2762,7 @@ public partial class XmppWindow
             Anchor = null;
             HasEarlier = NewMessages = HistoryExpanded = false;
             UnreadMarkerId = RenderedMarkerId = null;
+            MarkerSeen = null;
             UnreadMarkerCount = 0;
             LastSeenId = 0;
             LoadedCount = 0;

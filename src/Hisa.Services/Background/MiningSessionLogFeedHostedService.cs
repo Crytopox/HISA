@@ -50,6 +50,8 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
         _httpClientFactory = httpClientFactory;
         _logger = logger;
         _tracker.SnapshotUpdated += OnTrackerSnapshotUpdated;
+        _tracker.ReadFailed += (_, failure) =>
+            _logger.LogWarning(failure.Exception, "Could not read {Path} for mining sessions. Retrying.", failure.Path);
     }
 
     public event EventHandler<IReadOnlyDictionary<int, MiningCharacterStatsSnapshot>>? SnapshotUpdated;
@@ -416,7 +418,7 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
             client.BaseAddress ??= new Uri("https://haakario.com/");
             client.Timeout = TimeSpan.FromSeconds(20);
 
-            var response = await client.GetFromJsonAsync<OreEnvelope<List<GasPriceDto>>>("api/public/v1/ores/gas", cancellationToken);
+            var response = await client.GetFromJsonAsync("api/public/v1/ores/gas", ServicesJson.Web.OreEnvelopeListGasPriceDto, cancellationToken);
             if (response?.Data is not { Count: > 0 })
             {
                 throw new InvalidDataException("The mining gas price feed returned no entries.");
@@ -473,10 +475,10 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
             client.BaseAddress ??= new Uri("https://haakario.com/");
             client.Timeout = TimeSpan.FromSeconds(20);
 
-            var standardTask = client.GetFromJsonAsync<OreEnvelope<List<StandardOreDto>>>("api/public/v1/ores/standard", cancellationToken);
-            var moonTask = client.GetFromJsonAsync<OreEnvelope<List<MoonOreDto>>>("api/public/v1/ores/moon", cancellationToken);
-            var iceTask = client.GetFromJsonAsync<OreEnvelope<List<IceOreDto>>>("api/public/v1/ores/ice", cancellationToken);
-            var prismaticiteTask = client.GetFromJsonAsync<OreEnvelope<PrismaticiteDto>>("api/public/v1/ores/prismaticite", cancellationToken);
+            var standardTask = client.GetFromJsonAsync("api/public/v1/ores/standard", ServicesJson.Web.OreEnvelopeListStandardOreDto, cancellationToken);
+            var moonTask = client.GetFromJsonAsync("api/public/v1/ores/moon", ServicesJson.Web.OreEnvelopeListMoonOreDto, cancellationToken);
+            var iceTask = client.GetFromJsonAsync("api/public/v1/ores/ice", ServicesJson.Web.OreEnvelopeListIceOreDto, cancellationToken);
+            var prismaticiteTask = client.GetFromJsonAsync("api/public/v1/ores/prismaticite", ServicesJson.Web.OreEnvelopePrismaticiteDto, cancellationToken);
             await Task.WhenAll(standardTask, moonTask, iceTask, prismaticiteTask);
 
             var nextRaw = new Dictionary<string, RawOreReferenceValue>(StringComparer.OrdinalIgnoreCase);
@@ -734,65 +736,65 @@ public sealed class MiningSessionLogFeedHostedService : BackgroundService, IMini
     private sealed record RawOreReferenceValue(double VolumeM3, int UnitsToReprocess, decimal ReferenceValue, bool IsDirectPerOreValue);
     private sealed record OreReferenceValue(double VolumeM3, decimal EstimatedIskPerUnit);
     private sealed record GasPriceState(IReadOnlyDictionary<string, OreReferenceValue> ValuesByName, DateTime RefreshDueUtc);
-    private sealed record GasPriceCachePayload(DateTime SourceGeneratedAtUtc, DateTime RefreshedAtUtc, List<GasPriceDto> Items);
+    internal sealed record GasPriceCachePayload(DateTime SourceGeneratedAtUtc, DateTime RefreshedAtUtc, List<GasPriceDto> Items);
 
-    private sealed class GasPriceDto
+    internal sealed class GasPriceDto
     {
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public double Volume { get; init; }
         public decimal UnitPriceToday { get; init; }
     }
 
-    private sealed class OreReferenceCachePayload
+    internal sealed class OreReferenceCachePayload
     {
         public DateTime SourceGeneratedAtUtc { get; init; }
         public DateTime RefreshedAtUtc { get; init; }
         public DateTime RefreshDueUtc { get; init; }
-        public List<OreReferenceCacheItem> Items { get; init; } = [];
+        public List<OreReferenceCacheItem> Items { get; set; } = [];
     }
 
-    private sealed class OreReferenceCacheItem
+    internal sealed class OreReferenceCacheItem
     {
-        public string OreName { get; init; } = string.Empty;
+        public string OreName { get; set; } = string.Empty;
         public double VolumeM3 { get; init; }
         public int UnitsToReprocess { get; init; }
         public decimal ReferenceValue { get; init; }
         public bool IsDirectPerOreValue { get; init; }
     }
 
-    private sealed class OreEnvelope<T>
+    internal sealed class OreEnvelope<T>
     {
         public DateTime GeneratedAt { get; init; }
         public T? Data { get; init; }
     }
 
-    private sealed class StandardOreDto
+    internal sealed class StandardOreDto
     {
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public double Volume { get; init; }
         public int UnitsToReprocess { get; init; }
         public double RefinedValueToday { get; init; }
     }
 
-    private sealed class MoonOreDto
+    internal sealed class MoonOreDto
     {
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public double? Volume { get; init; }
         public int UnitsToReprocess { get; init; }
         public double RefinedValueToday { get; init; }
     }
 
-    private sealed class IceOreDto
+    internal sealed class IceOreDto
     {
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public double Volume { get; init; }
         public int UnitsToReprocess { get; init; }
         public double RefinedValueToday { get; init; }
     }
 
-    private sealed class PrismaticiteDto
+    internal sealed class PrismaticiteDto
     {
-        public string OreName { get; init; } = string.Empty;
+        public string OreName { get; set; } = string.Empty;
         public double OreVolume { get; init; }
         public double ExpectedRandomValuePerOre { get; init; }
     }

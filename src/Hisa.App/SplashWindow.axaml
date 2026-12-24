@@ -18,16 +18,16 @@
            Stretch="Uniform" />
 
     <Border x:Name="ProgressTrack"
-            Canvas.Left="280"
-            Canvas.Top="305"
-            Width="240"
-            Height="3"
-            CornerRadius="1.5"
+            Canvas.Left="250"
+            Canvas.Top="352"
+            Width="300"
+            Height="4"
+            CornerRadius="2"
             Background="#2638C8E8">
       <Border x:Name="ProgressFill"
               HorizontalAlignment="Left"
               Width="0"
-              CornerRadius="1.5"
+              CornerRadius="2"
               ClipToBounds="True"
               BoxShadow="0 0 8 0 #8038C8E8">
         <Border.Background>
@@ -38,9 +38,9 @@
         </Border.Background>
         <Border x:Name="ProgressShimmer"
                 HorizontalAlignment="Left"
-                Width="60">
+                Width="75">
           <Border.RenderTransform>
-            <TranslateTransform X="-70" />
+            <TranslateTransform X="-75" />
           </Border.RenderTransform>
           <Border.Background>
             <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
@@ -55,10 +55,10 @@
 
     <TextBlock x:Name="StatusText"
                Canvas.Left="0"
-               Canvas.Top="316"
+               Canvas.Top="366"
                Width="800"
                TextAlignment="Center"
-               FontSize="11.5"
+               FontSize="14"
                FontWeight="Medium"
                LetterSpacing="0.6"
                Foreground="#FFC24D"

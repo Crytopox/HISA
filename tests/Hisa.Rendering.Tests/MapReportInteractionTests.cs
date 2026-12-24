@@ -37,7 +37,9 @@ public sealed partial class MapOverlayLayoutTests
             Assert.Same(first, map.BuildNodeOverlay(Node, 784));
             var bounds = Assert.Single(map.VisibleReportOverlays).Bounds;
             map.UpdateReportOverlayHover(bounds.Center);
+            Assert.False(map.ReportOverlaysNeedRedraw());
             now = now.AddSeconds(1);
+            Assert.True(map.ReportOverlaysNeedRedraw()); // 59s -> 1m
             Assert.True(map.RefreshReportOverlayAges());
             Assert.False(map.RefreshReportOverlayAges());
             using (Paint(map)) { }
@@ -46,6 +48,14 @@ public sealed partial class MapOverlayLayoutTests
             Assert.Contains(next.Elements, e => e.Text == "1m ago");
             Assert.Contains(next.Elements, e => e.Text == "2m ago");
             Assert.Equal(bounds, Assert.Single(map.VisibleReportOverlays).Bounds);
+            // Both labels now change once a minute, so the seconds in between need no repaint.
+            now = now.AddSeconds(30);
+            Assert.False(map.ReportOverlaysNeedRedraw());
+            now = now.AddSeconds(25); // the kill turns 3 minutes old
+            Assert.True(map.ReportOverlaysNeedRedraw());
+            using (Paint(map)) { }
+            Assert.Contains(map.BuildNodeOverlay(Node, 784).Elements, e => e.Text == "3m ago");
+            Assert.False(map.ReportOverlaysNeedRedraw());
             map.SelectedNodeId = null;
             using (Paint(map)) { }
             Assert.False(map.IsReportAgeTimerRunning);
@@ -55,6 +65,34 @@ public sealed partial class MapOverlayLayoutTests
         }
         finally { window.Close(); }
         Assert.False(map.IsReportAgeTimerRunning);
+    }
+
+    [AvaloniaFact]
+    public void ExpiredPopupIsRemovedWhileAnimationsAreSuspended_WithoutRepaintingEverySecond()
+    {
+        var now = new DateTime(2026, 10, 20, 12, 0, 0, DateTimeKind.Utc);
+        var map = new MapControl { ReportOverlayUtcNow = () => now, SuspendAnimations = true, ReportPopupsEnabled = true, ReportPopupSeconds = 1,
+            Graph = new MapGraph { Nodes = [Node], Links = [] }, ViewMode = MapViewMode.Region,
+            IntelRecentReportsByNodeId = new Dictionary<long, IReadOnlyList<IntelMapHoverReport>> { [1] = [new()
+            {
+                ReportId = "one", TimestampUtc = now.AddMinutes(-5), ReporterName = "Scout", MessageText = "", Ships = [], Hostiles = []
+            }] },
+            ReportPopupRequests = [new("one", Node.Name, DateTimeOffset.UtcNow)] };
+        var window = new Avalonia.Controls.Window { Width = 800, Height = 600, Content = map };
+        try
+        {
+            window.Show();
+            ArrangeForReports(map);
+            using (Paint(map)) { }
+            Assert.True(Assert.Single(map.VisibleReportOverlays).Automatic);
+            Assert.False(map.ReportOverlaysNeedRedraw());
+            Thread.Sleep(1100); // blocks the dispatcher, so the map's own timer cannot get there first
+            Assert.True(map.ReportOverlaysNeedRedraw());
+            using (Paint(map)) { }
+            Assert.Empty(map.VisibleReportOverlays);
+            Assert.False(map.ReportOverlaysNeedRedraw());
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
@@ -298,7 +336,7 @@ public sealed partial class MapOverlayLayoutTests
                 map.DrawStaticScene(context, new Rect(map.Bounds.Size));
                 map.DrawReportOverlays(context);
             }
-            bitmap.Save(Path.Combine(directory, $"{(automatic ? "automatic" : "history")}-{scaling * 100:0}.png"));
+            bitmap.Save(Path.Combine(directory, $"{(automatic ? "automatic" : "history")}-{scaling * 100:0}.png"), PngBitmapEncoderOptions.Default);
         }
     }
 
@@ -341,7 +379,7 @@ public sealed partial class MapOverlayLayoutTests
     private static SKBitmap DecodeBitmap(RenderTargetBitmap bitmap)
     {
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         return SKBitmap.Decode(stream);
     }

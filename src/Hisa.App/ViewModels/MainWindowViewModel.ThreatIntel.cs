@@ -27,6 +27,7 @@ public sealed partial class MainWindowViewModel
     private int _threatIntelRetentionDays = Hisa.Data.Database.ThreatIntelStore.DefaultRetentionDays;
     private bool _showThreatBadges = true;
     private ThreatTrackerMode _threatTrackerMode = ThreatTrackerMode.Docked;
+    private bool _threatTrackerRowsDeferred;
     private double _threatTrackerDockWidth = 320;
     private bool _threatTrackerRefreshQueued;
     private (MapGraph Graph, Dictionary<long, List<long>> Adjacency)? _jumpAdjacency;
@@ -244,7 +245,9 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        if (_threatTrackerMode != ThreatTrackerMode.Hidden)
+        // Rows nobody can see catch up when the window is shown again. Alerts below never wait for that.
+        _threatTrackerRowsDeferred = CanDeferThreatTrackerRows(_threatTrackerMode, _isMainWindowShown);
+        if (_threatTrackerMode != ThreatTrackerMode.Hidden && !_threatTrackerRowsDeferred)
         {
             var hostiles = _hostileTracker.GetActiveHostiles(TimeSpan.FromMinutes(ThreatTracker.WindowMinutes)) ?? [];
             var jumps = ComputeJumpsFromCharacters();
@@ -268,6 +271,10 @@ public sealed partial class MainWindowViewModel
         ApplyThreatChips();
         FlushPendingThreatAlerts();
     }
+
+    /// <summary>The docked tracker is only seen with the main window; the floating one has its own.</summary>
+    internal static bool CanDeferThreatTrackerRows(ThreatTrackerMode mode, bool mainWindowShown) =>
+        mode == ThreatTrackerMode.Docked && !mainWindowShown;
 
     /// <summary>Systems of the open map for the "Map" filter; null in universe views (everything matches).</summary>
     private Func<long, bool>? BuildCurrentMapFilter()

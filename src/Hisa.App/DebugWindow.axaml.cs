@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using System.Collections.Specialized;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Hisa.App;
 
@@ -9,6 +10,9 @@ public partial class DebugWindow : Window
     private readonly DebugWindowViewModel? _boundVm;
     private bool _logScrollPending;
 
+    // The tables sort by property name, which AOT builds would otherwise remove.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(DisplayLogEntry))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(DisplayEsiMetric))]
     public DebugWindow()
     {
         InitializeComponent();

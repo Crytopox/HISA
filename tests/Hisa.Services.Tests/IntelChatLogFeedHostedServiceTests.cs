@@ -719,6 +719,81 @@ public class IntelChatLogFeedHostedServiceTests
         finally { File.Delete(path); Directory.Delete(directory); }
     }
 
+    [Theory]
+    [InlineData(false, true)]  // intel switched off
+    [InlineData(false, false)]
+    [InlineData(true, false)]  // no Chatlogs folder
+    public void IntelLoop_NeverWaitsForASweepThatCannotRun(bool enabled, bool hasDirectory)
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var longAgo = now.AddHours(-1);
+        var fileSweep = enabled ? now.AddSeconds(1) : longAgo;
+        var delay = IntelChatLogFeedHostedService.GetIntelLoopDelay(
+            now, enabled, hasDirectory, fileSweep, fileSweep, longAgo, now.AddSeconds(5));
+        Assert.Equal(TimeSpan.FromSeconds(enabled ? 1 : 5), delay);
+    }
+
+    [Fact]
+    public void IntelLoop_RunsADueSweepAtOnce_AlsoWhenItIsExactlyOneMillisecondLate()
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var later = now.AddSeconds(5);
+        foreach (var due in new[] { now, now.AddMilliseconds(-1), now.AddSeconds(-1) })
+        {
+            Assert.Equal(TimeSpan.Zero, IntelChatLogFeedHostedService.GetIntelLoopDelay(now, true, true, due, later, later, later));
+            Assert.Equal(TimeSpan.Zero, IntelChatLogFeedHostedService.GetIntelLoopDelay(now, true, true, later, later, due, later));
+        }
+    }
+
+    [Fact]
+    public async Task IntelLoop_ReadsNewLinesAgainRightAfterIntelIsSwitchedOn()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(20));
+        var root = Path.Combine(Path.GetTempPath(), "hisa-tests", Guid.NewGuid().ToString("N"));
+        var chatLogs = Path.Combine(root, "Chatlogs");
+        Directory.CreateDirectory(chatLogs);
+        var settings = new NoopSettingsService(new Dictionary<string, object?>
+        {
+            ["Tracking.LogsRootPath"] = root, ["Intel.Enabled"] = false, ["Intel.Zkill.Enabled"] = false,
+            ["Intel.Channels.Include"] = new List<string> { "Intel" }
+        });
+        using var service = CreateServiceWithSystems(settings);
+        try
+        {
+            const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+            await service.ApplySettingsAsync(cts.Token);
+            Assert.False((bool)typeof(IntelChatLogFeedHostedService).GetField("_enabled", Private)!.GetValue(service)!);
+            typeof(IntelChatLogFeedHostedService).GetField("_messageParser", Private)!.SetValue(service,
+                new Hisa.Logs.IntelChatLogs.IntelChatMessageParser(
+                    new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["New System"] = 2 }));
+            var messages = new System.Collections.Concurrent.ConcurrentQueue<IntelChatReport>();
+            service.ChannelMessageReceived += (_, report) => messages.Enqueue(report);
+            var loop = (Task)typeof(IntelChatLogFeedHostedService).GetMethod("RunIntelLogLoopAsync", Private)!.Invoke(service, [cts.Token])!;
+
+            // Off long enough that the one-second sweeps are overdue; nothing may be read.
+            var now = DateTime.UtcNow;
+            var path = Path.Combine(chatLogs, $"Intel_{now:yyyyMMdd_HHmmss}_42.txt");
+            await File.WriteAllTextAsync(path, $"Channel Name: Intel\n[ {now:yyyy.MM.dd HH:mm:ss} ] Scout > New System clear\n", cts.Token);
+            await Task.Delay(1500, cts.Token);
+            Assert.Empty(messages);
+
+            settings.Values["Intel.Enabled"] = true;
+            var switchedOn = System.Diagnostics.Stopwatch.StartNew();
+            await service.ApplySettingsAsync(cts.Token);
+            while (messages.IsEmpty) await Task.Delay(20, cts.Token);
+            Assert.True(switchedOn.Elapsed < TimeSpan.FromSeconds(4), $"took {switchedOn.Elapsed}");
+
+            now = DateTime.UtcNow;
+            await File.AppendAllTextAsync(path, $"[ {now:yyyy.MM.dd HH:mm:ss} ] Scout > New System 3 hostiles\n", cts.Token);
+            while (messages.Count < 2) await Task.Delay(20, cts.Token);
+            Assert.Equal(["New System clear", "New System 3 hostiles"], messages.Select(m => m.MessageText));
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private sealed class GatedHttpClientFactory(Task gate) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new GatedHandler(gate));

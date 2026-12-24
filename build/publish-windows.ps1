@@ -5,6 +5,7 @@ param(
     [switch]$IncludeSymbols
 )
 
+# Compiles to native code: needs the "Desktop development with C++" workload of Visual Studio or its Build Tools.
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -29,12 +30,18 @@ if (Test-Path $zipPath) {
     Remove-Item -Force $zipPath
 }
 
+# The native compiler looks for Visual Studio through vswhere.exe, which its installer does not put on PATH.
+$installerDir = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer"
+if (-not (Get-Command vswhere.exe -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $installerDir "vswhere.exe"))) {
+    $env:PATH = "$env:PATH;$installerDir"
+}
+
 dotnet publish $projectPath `
     -c $Configuration `
     -f $Framework `
     -r $Runtime `
     --self-contained true `
-    -p:PublishProfile=WindowsSingleFile `
+    -p:PublishProfile=WindowsAot `
     -p:RequireXmppNative=true `
     -o $publishDir
 

@@ -198,7 +198,7 @@ public sealed class ProbeDesignerTests
             vm.ShowEstimatedPlacement = true;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.True(window.FindControl<ProbeFormationControl>("Viewport")!.ShowEstimatedPlacement);
-            using var image=new RenderTargetBitmap(new((int)window.Bounds.Width,(int)window.Bounds.Height));image.Render(window);image.Save(Path.Combine(AppContext.BaseDirectory,$"probe-designer-{width}.png"));
+            using var image=new RenderTargetBitmap(new((int)window.Bounds.Width,(int)window.Bounds.Height));image.Render(window);image.Save(Path.Combine(AppContext.BaseDirectory,$"probe-designer-{width}.png"), PngBitmapEncoderOptions.Default);
             await vm.SaveAsync();
         } finally {await vm.SaveAsync();window.Close();}
     }
@@ -335,7 +335,7 @@ public sealed class ProbeDesignerTests
             var viewport = window.FindControl<ProbeFormationControl>("Viewport")!;
             Assert.NotNull(viewport.Formation); Assert.Equal(vm.Current!.Id, viewport.Formation.Id);
             viewport.FitToView();
-            using (var preview = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height))) { preview.Render(window); preview.Save(Path.Combine(AppContext.BaseDirectory, "probe-designer-preview.png")); }
+            using (var preview = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height))) { preview.Render(window); preview.Save(Path.Combine(AppContext.BaseDirectory, "probe-designer-preview.png"), PngBitmapEncoderOptions.Default); }
             vm.SelectedProbe = 3; Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Assert.Equal(3, viewport.SelectedProbe);
             vm.ProbeRows[3].X.Text = "222"; vm.CommitPendingEdits(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.NotNull(vm.Current); Assert.NotNull(viewport.Formation);

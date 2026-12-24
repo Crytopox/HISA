@@ -22,7 +22,7 @@ public sealed class IntelHistoryTests
 {
     private static readonly DateTime Now = new(2026, 10, 21, 12, 0, 0, DateTimeKind.Utc);
 
-    [Fact]
+    [AvaloniaFact]
     public void HistoryIsBoundedDeduplicatedSortedAndExpiresWithoutResettingRows()
     {
         var history = new IntelHistoryViewModel();
@@ -45,7 +45,7 @@ public sealed class IntelHistoryTests
         Assert.Empty(history.Rows);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ChannelSelectionsAreIndependentAndPersistAnExplicitEmptySubset()
     {
         var history = new IntelHistoryViewModel();
@@ -74,7 +74,7 @@ public sealed class IntelHistoryTests
         Assert.All(restored.Channels, c => Assert.True(c.Selected));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ReadAllDiscoversChannelsAndDisabledStateRetainsHistory()
     {
         var history = new IntelHistoryViewModel();
@@ -122,7 +122,7 @@ public sealed class IntelHistoryTests
                 Assert.InRange(parsedRow.Bounds.Height, 30, 78);
             }
             using var image = new RenderTargetBitmap(new(width, height)); image.Render(window);
-            image.Save(Path.Combine(AppContext.BaseDirectory, $"intel-history-{width}-{height}.png"));
+            image.Save(Path.Combine(AppContext.BaseDirectory, $"intel-history-{width}-{height}.png"), PngBitmapEncoderOptions.Default);
             window.Close(); Assert.False(window.IsVisible);
             window.Show(); Assert.True(window.IsVisible);
         }
@@ -268,7 +268,7 @@ public sealed class IntelHistoryTests
             Dispatcher.UIThread.RunJobs(); settingsWindow.UpdateLayout();
             Assert.DoesNotContain(settingsWindow.GetVisualDescendants().OfType<TextBlock>(), text => text.Text is "Width" or "Height" or "Intel History overlay");
             using var image = new RenderTargetBitmap(new((int)settingsWindow.Bounds.Width, (int)settingsWindow.Bounds.Height));
-            image.Render(settingsWindow); image.Save(Path.Combine(AppContext.BaseDirectory, "intel-settings.png"));
+            image.Render(settingsWindow); image.Save(Path.Combine(AppContext.BaseDirectory, "intel-settings.png"), PngBitmapEncoderOptions.Default);
         }
         finally { settingsWindow.Close(); }
     }
@@ -390,7 +390,7 @@ public sealed class IntelHistoryTests
         Assert.True(vm.ShouldRestoreIntelHistoryVisible);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void PlacementTracksMonitorAcrossOriginAndDpiChangesAndRecoversMissingMonitor()
     {
         var saved = new Hisa.App.WindowPlacementState
@@ -458,6 +458,83 @@ public sealed class IntelHistoryTests
         }
 
         Assert.DoesNotContain(sink.Errors, e => e.Contains("MiningStatsCard", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public void CharactersWindow_KeepsCardsAndPortraits_WhenCharactersMoveOrAreSwitchedOff()
+    {
+        using var fixture = new MainFixture();
+        var downloads = new List<string>();
+        var original = MainWindowViewModel.CharacterTrackingCardViewModel.PortraitDownload;
+        MainWindowViewModel.CharacterTrackingCardViewModel.PortraitDownload = (url, _) =>
+        {
+            lock (downloads) downloads.Add(url);
+            return Task.FromResult<Stream>(new MemoryStream(CharacterCardsTests.PortraitPng));
+        };
+        var changed = typeof(MainWindowViewModel).GetMethod("OnLocalCharacterSystemChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        void Jump(int id, string system)
+        {
+            changed.Invoke(fixture.Vm, [null, new LocalCharacterSystemChange
+            {
+                CharacterId = id, CharacterName = $"Pilot {id}", SolarSystemName = system, TimestampUtc = DateTime.UtcNow, SourceFilePath = "Local.txt"
+            }]);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        CharactersWindow? window = null;
+        try
+        {
+            foreach (var id in new[] { 1, 2, 3 }) Jump(id, "Jita");
+            Jump(1, "Perimeter");
+            Assert.Empty(downloads); // nothing is loaded while the window is closed
+            var cards = fixture.Vm.EnabledCharacterTrackingCards.ToList();
+            Assert.Equal(["Perimeter", "Jita", "Jita"], cards.Select(card => card.LastLocation));
+
+            window = new CharactersWindow(fixture.Vm);
+            window.Show();
+            for (var i = 0; i < 200 && cards.Any(card => card.Portrait is null); i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
+            Assert.All(cards, card => Assert.NotNull(card.Portrait));
+            Assert.Equal(3, downloads.Count);
+
+            var options = fixture.Vm.FollowCharacterOptions.ToList();
+            Jump(2, "Amarr");
+            Assert.Equal(cards, fixture.Vm.EnabledCharacterTrackingCards);
+            Assert.Equal("Amarr", cards[1].LastLocation);
+            Assert.Equal(options, fixture.Vm.FollowCharacterOptions);
+
+            fixture.Vm.MoveCharacterTrackingDownAmongEnabled(1);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([2, 1, 3], fixture.Vm.EnabledCharacterTrackingCards.Select(card => card.CharacterId));
+            Assert.Equal([1, 2, 3], fixture.Vm.EnabledCharacterTrackingCards.Select(card => card.Priority));
+            Assert.All(cards, card => Assert.True(card.IsEnabled));
+
+            // The same way the check box does it, with the window's own controls attached.
+            var box = window.GetVisualDescendants().OfType<CheckBox>().Single(b => ReferenceEquals(b.DataContext, cards[2]));
+            box.IsChecked = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([2, 1], fixture.Vm.EnabledCharacterTrackingCards.Select(card => card.CharacterId));
+            Assert.Same(cards[2], Assert.Single(fixture.Vm.DisabledCharacterTrackingCards));
+            Assert.NotSame(cards[2].Portrait, cards[2].DisplayPortrait); // the gray copy
+            Assert.Equal(3, fixture.Vm.FollowCharacterOptions.Count);
+
+            box = window.GetVisualDescendants().OfType<CheckBox>().Single(b => ReferenceEquals(b.DataContext, cards[2]));
+            box.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([2, 1, 3], fixture.Vm.EnabledCharacterTrackingCards.Select(card => card.CharacterId));
+            Assert.Empty(fixture.Vm.DisabledCharacterTrackingCards);
+            Assert.Same(cards[2].Portrait, cards[2].DisplayPortrait);
+
+            window.Close();
+            window = null;
+            Jump(3, "Dodixie");
+            Jump(4, "Jita");
+            Assert.Equal(3, downloads.Count);
+        }
+        finally
+        {
+            window?.Close();
+            MainWindowViewModel.CharacterTrackingCardViewModel.PortraitDownload = original;
+        }
     }
 
     private sealed class BindingErrorSink : Avalonia.Logging.ILogSink

@@ -197,7 +197,7 @@ internal sealed class EsiAuthService : IEsiAuthService
     private async Task<EsiStoredToken> SaveTokenResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        var payload = await JsonSerializer.DeserializeAsync<EsiTokenResponse>(stream, cancellationToken: cancellationToken)
+        var payload = await JsonSerializer.DeserializeAsync(stream, EsiJson.Default.EsiTokenResponse, cancellationToken)
             ?? throw new InvalidOperationException("Invalid ESI token payload.");
 
         var scopes = string.IsNullOrWhiteSpace(payload.Scope)

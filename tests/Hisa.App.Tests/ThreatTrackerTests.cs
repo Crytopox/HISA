@@ -1,7 +1,9 @@
+using Avalonia.Headless.XUnit;
 using Hisa.Core.Models;
 
 namespace Hisa.App.Tests;
 
+// These run as Avalonia tests because the rows use the shared theme brushes, which belong to the UI thread.
 public sealed class ThreatTrackerTests
 {
     private static TrackedHostile Hostile(string name, int? score, long systemId, int reported = 1, double minutesAgo = 0) => new()
@@ -28,7 +30,7 @@ public sealed class ThreatTrackerTests
         ]
     };
 
-    [Fact]
+    [AvaloniaFact]
     public void Update_FiltersByScoreAndJumps_AndKeepsRowsStable()
     {
         var vm = new ThreatTrackerViewModel();
@@ -53,7 +55,40 @@ public sealed class ThreatTrackerTests
         Assert.Same(near, vm.Entries[0].PilotRow);
     }
 
-    [Fact]
+    [AvaloniaFact]
+    public void Update_KeepsTheListsOnScreen_UntilTheirContentChanges()
+    {
+        var vm = new ThreatTrackerViewModel();
+        var now = DateTime.UtcNow.AddSeconds(10);
+        vm.Update([Hostile("Near", 80, 1)], new Dictionary<long, int>(), now);
+        var entry = vm.Entries[0];
+        var row = entry.PilotRow!;
+        var before = Lists();
+        Assert.NotEmpty(row.InlineTags);
+        Assert.NotEmpty(row.ProfileFacts);
+        Assert.NotEmpty(row.Sightings);
+
+        // The same pilot again, as every refresh sends them: each list is the one already shown.
+        vm.Update([Hostile("Near", 80, 1)], new Dictionary<long, int>(), now);
+        Assert.Equal(before, Lists(), ReferenceEqualityComparer.Instance);
+
+        // Five minutes on, only the ages differ; the tags stay as they are.
+        vm.Update([Hostile("Near", 80, 1)], new Dictionary<long, int>(), now.AddMinutes(5));
+        Assert.Same(before[0], row.InlineTags);
+        Assert.Equal("5m", Assert.Single(row.Sightings).Age);
+
+        // A new score that adds nothing to the tags leaves them alone; a pilot without a profile has none.
+        vm.Update([Hostile("Near", 60, 1)], new Dictionary<long, int>(), now.AddMinutes(5));
+        Assert.Same(before[0], row.InlineTags);
+        Assert.Equal("60", row.ScoreText);
+        vm.Update([Hostile("Near", null, 1)], new Dictionary<long, int>(), now.AddMinutes(5));
+        Assert.Empty(row.InlineTags);
+
+        object[] Lists() => [row.InlineTags, row.Tags, row.Sightings, row.ProfileFacts, row.ActivityBars, row.NowReasons,
+            row.KillboardReasons, row.Signals, entry.InlineTags, entry.Tags, entry.Sightings, entry.EarlierSightings, entry.KeyPilots];
+    }
+
+    [AvaloniaFact]
     public void Update_SortsByLastSeenThenScore()
     {
         var vm = new ThreatTrackerViewModel();
@@ -63,7 +98,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal(["NewHigh", "NewLow", "OldHigh"], vm.Entries.Select(e => e.Name));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void CurrentMapOption_ShowsOnlySystemsInTheOpenMap()
     {
         var vm = new ThreatTrackerViewModel();
@@ -80,7 +115,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal(2, vm.Entries.Count);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ExpandTrailAlongGates_NumbersStopsAndFillsGateRoute()
     {
         var now = DateTime.UtcNow;
@@ -98,7 +133,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal(2, trail[3].StopNumber);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Row_ShowsTrendArrowAfterABigScoreJump_AndNoKillmailRole()
     {
         var vm = new ThreatTrackerViewModel();
@@ -122,7 +157,7 @@ public sealed class ThreatTrackerTests
         Assert.DoesNotContain(closer.Sightings, s => s.Detail.Contains("final blow", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Tags_HideGangSizesAndKillboardCapitals_ButShowInCapitalNow()
     {
         var vm = new ThreatTrackerViewModel();
@@ -137,7 +172,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal(["In capital", "Explorer"], vm.Entries[0].PilotRow!.Tags.Select(t => t.Text));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Fleets_MixGroupAndSoloUnits_WithTheRoster()
     {
         var vm = new ThreatTrackerViewModel();
@@ -174,7 +209,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal(string.Empty, loner.SizeText);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Fleets_SplitThisRoamFromAnEarlierOne()
     {
         var vm = new ThreatTrackerViewModel();
@@ -210,7 +245,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal("Thera", Assert.Single(group.EarlierSightings).SystemName);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Entries_GetRecencySectionHeadersOnlyOnTheFirstOfEachBucket()
     {
         var vm = new ThreatTrackerViewModel();
@@ -233,7 +268,7 @@ public sealed class ThreatTrackerTests
         MaxScore = pilot.Profile?.Score ?? 0, Level = ThreatLevel.Medium, LastSighting = pilot.LastSighting
     };
 
-    [Fact]
+    [AvaloniaFact]
     public void APilotJoiningAFleet_LeavesTheList_AndTheFleetOpensWithThemInIt()
     {
         var vm = new ThreatTrackerViewModel();
@@ -259,7 +294,7 @@ public sealed class ThreatTrackerTests
         Assert.True(vm.Entries.Single(e => e.IsSolo).PilotRow!.IsExpanded);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ADetachedScout_IsListedRightUnderItsFleet_WithWhatItIsDoing()
     {
         var vm = new ThreatTrackerViewModel();
@@ -284,7 +319,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal(["Other"], vm.Entries.Select(e => e.Name));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AFleet_ShowsItsNumbersAndComposition_AndOnlyItsKeyPilotsByName()
     {
         var vm = new ThreatTrackerViewModel();
@@ -322,7 +357,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal("+11 more tracked pilots", entry.MorePilotsText);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void SplitReasons_SeparatesLiveAndKillboardParts()
     {
         var (now, killboard, header) = ThreatTrackerRow.SplitReasons(
@@ -333,7 +368,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal("Killboard · 42", header);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void DescribeSystemThreat_HasTypeGangAndCampButNoNames()
     {
         var now = DateTime.UtcNow;
@@ -348,7 +383,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal("Hot dropper · gang ~8 · camping 35m", text);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void BreadthFirstJumps_CountsHopsFromNearestOrigin()
     {
         var adjacency = new Dictionary<long, List<long>>
@@ -367,7 +402,7 @@ public sealed class ThreatTrackerTests
         Assert.False(limited.ContainsKey(4));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void WatchlistEditor_AddsACorporation_SeparateFromAPilotOfTheSameName()
     {
         var editor = new ThreatWatchlistEditor();
@@ -386,7 +421,7 @@ public sealed class ThreatTrackerTests
         Assert.Equal("CORP", editor.Entries.Single(e => e.Kind == ThreatWatchKind.Corporation).KindText);
     }
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData(15, "15m")]
     [InlineData(60, "1h")]
     [InlineData(180, "3h")]

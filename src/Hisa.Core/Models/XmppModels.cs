@@ -255,13 +255,13 @@ public sealed record XmppAlertRule(
     public bool IsBuiltIn => FleetPings || DelvePing;
     public bool Topics { get; init; }
     public bool CatchUp { get; init; }
-    public string[] Conversations { get; init; } = [];
-    public string[] ExceptConversations { get; init; } = [];
-    public string[] Senders { get; init; } = [];
-    public string[] ExceptSenders { get; init; } = [];
-    public string[] Any { get; init; } = [];
-    public string[] All { get; init; } = [];
-    public string[] Exclude { get; init; } = [];
+    public string[] Conversations { get; set; } = [];
+    public string[] ExceptConversations { get; set; } = [];
+    public string[] Senders { get; set; } = [];
+    public string[] ExceptSenders { get; set; } = [];
+    public string[] Any { get; set; } = [];
+    public string[] All { get; set; } = [];
+    public string[] Exclude { get; set; } = [];
     public bool MatchCase { get; init; }
     public bool WholeWords { get; init; }
     public bool Mute { get; init; }

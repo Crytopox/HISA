@@ -8,8 +8,8 @@ internal sealed class EsiUniverseNameDto
     public long Id { get; init; }
 
     [JsonPropertyName("name")]
-    public string Name { get; init; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 
     [JsonPropertyName("category")]
-    public string Category { get; init; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
 }

@@ -40,6 +40,17 @@ public sealed class MiningStatsCard : INotifyPropertyChanged
 
     public string CharacterSessionAgeSuffix => IsCharacter ? $"  ·  {SessionAgeSummary}" : string.Empty;
 
+    /// <summary>True when both cards read the same in the mining overlay (the texts bound in MiningOverlayWindow.axaml).</summary>
+    internal bool HasSameOverlayText(MiningStatsCard other) =>
+        CharacterName == other.CharacterName &&
+        PrimaryOreName == other.PrimaryOreName &&
+        TotalMiningRateSummary == other.TotalMiningRateSummary &&
+        EfficiencyPercentSummary == other.EfficiencyPercentSummary &&
+        MiningRateSummary == other.MiningRateSummary &&
+        IskRateSummary == other.IskRateSummary &&
+        WasteRateSummary == other.WasteRateSummary &&
+        WasteIskRateSummary == other.WasteIskRateSummary;
+
     public Bitmap? PortraitBitmap
     {
         get => _portraitBitmap;

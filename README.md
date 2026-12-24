@@ -136,7 +136,7 @@ I use AI to help me build things, not to avoid learning how they work.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| Windows | `win-x64` | Extract the ZIP and run HISA. |
+| Windows | `win-x64` | Extract the whole ZIP and run HISA. |
 | Linux | `linux-x64`, `linux-arm64`, `linux-musl-x64` | Use the musl build for Alpine. Some systems need [Avalonia desktop libraries](https://docs.avaloniaui.net/docs/supported-platforms). |
 | macOS | `osx-arm64` for Apple Silicon, `osx-x64` for Intel | The executable is unsigned. macOS may ask you to allow it on first launch. |
 
@@ -174,7 +174,11 @@ sqlite3 src/Hisa.App/Data/eve-hk-sde.db "VACUUM;"
 
 ## Releases
 
-**Local packages.** Run the PowerShell script for your target. Packages land in `build/releases/`.
+**Local packages.** Run the PowerShell script for your target. Packages land in `build/releases/`. The Windows and Linux packages are compiled to native code, which needs extra tools:
+
+- **Windows:** Visual Studio or its Build Tools with **Desktop development with C++**.
+- **Linux:** Docker. This also works from Windows and macOS.
+- **macOS:** only the .NET SDK. This package is not native code.
 
 ```powershell
 ./build/publish-windows.ps1

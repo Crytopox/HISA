@@ -26,6 +26,7 @@ public sealed class KillmailAppService
         using var response = await HttpClient.PostAsJsonAsync(
             BattleReportsEndpoint,
             request,
+            AppJson.Web.BattleReportRequest,
             cancellationToken).ConfigureAwait(false);
 
         response.EnsureSuccessStatusCode();
@@ -80,7 +81,7 @@ public sealed class KillmailAppService
         return fallbackUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    private sealed class BattleReportRequest
+    internal sealed class BattleReportRequest
     {
         [JsonPropertyName("solar_system_id")]
         public required long SolarSystemId { get; init; }

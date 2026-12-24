@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Hisa.Core.Json;
 using Hisa.Core.Models;
 
 namespace Hisa.Core.Theming;
@@ -188,16 +189,16 @@ public static class ThemeCatalog
         _ => Regex.IsMatch(value, token.Dark.Length == 9 ? @"\A#[0-9a-fA-F]{8}\z" : @"\A#[0-9a-fA-F]{6}\z")
     };
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    private static readonly CoreJson Json = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false, WriteIndented = true, MaxDepth = 16,
         AllowDuplicateProperties = false, UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
-    };
+    });
 
     public static ThemeDefinition Parse(byte[] bytes)
     {
         if (bytes.Length > MaxBytes) throw new InvalidDataException("Theme exceeds 256 KiB.");
-        var theme = JsonSerializer.Deserialize<ThemeDefinition>(bytes, Json) ?? throw new InvalidDataException("Empty theme.");
+        var theme = JsonSerializer.Deserialize(bytes, Json.ThemeDefinition) ?? throw new InvalidDataException("Empty theme.");
         Validate(theme);
         return theme;
     }
@@ -205,7 +206,7 @@ public static class ThemeCatalog
     public static byte[] Export(ThemeDefinition theme)
     {
         Validate(theme);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(theme, Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(theme, Json.ThemeDefinition);
         if (bytes.Length > MaxBytes) throw new InvalidDataException("Theme exceeds 256 KiB.");
         return bytes;
     }

@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Json;
@@ -144,14 +145,14 @@ public sealed class StandingsService : IStandingsService
         {
             if (_directory.Count > 0 && DateTimeOffset.UtcNow - _directoryFetchedUtc < DirectoryMaxAge) return;
             var http = _httpFactory.CreateClient(EveCharacterResolver.ClientName);
-            var ids = await http.GetFromJsonAsync<long[]>("https://esi.evetech.net/alliances/", cancellationToken) ?? [];
+            var ids = await http.GetFromJsonAsync("https://esi.evetech.net/alliances/", ServicesJson.Web.Int64Array, cancellationToken) ?? [];
             if (ids.Length == 0) return;
 
             var fetched = new List<AllianceInfo>(ids.Length);
             foreach (var batch in ids.Chunk(NamesBatchSize))
             {
                 // A sized body: ESI refuses the chunked upload PostAsJsonAsync would send.
-                using var content = new StringContent(JsonSerializer.Serialize(batch), System.Text.Encoding.UTF8, "application/json");
+                using var content = new StringContent(JsonSerializer.Serialize(batch, CoreJson.Default.Int64Array), System.Text.Encoding.UTF8, "application/json");
                 using var response = await http.PostAsync("https://esi.evetech.net/universe/names/", content, cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
@@ -159,7 +160,7 @@ public sealed class StandingsService : IStandingsService
                     return;
                 }
 
-                var names = await response.Content.ReadFromJsonAsync<NameDto[]>(cancellationToken) ?? [];
+                var names = await response.Content.ReadFromJsonAsync(ServicesJson.Web.NameDtoArray, cancellationToken) ?? [];
                 foreach (var name in names.Where(n => n.Category == "alliance" && n.Id > 0 && !string.IsNullOrWhiteSpace(n.Name)))
                 {
                     // Keep tickers learned earlier: /universe/names doesn't return them.
@@ -192,8 +193,8 @@ public sealed class StandingsService : IStandingsService
         try
         {
             var http = _httpFactory.CreateClient(EveCharacterResolver.ClientName);
-            var dto = await http.GetFromJsonAsync<AllianceDto>(
-                $"https://esi.evetech.net/alliances/{allianceId.ToString(CultureInfo.InvariantCulture)}/", cancellationToken);
+            var dto = await http.GetFromJsonAsync(
+                $"https://esi.evetech.net/alliances/{allianceId.ToString(CultureInfo.InvariantCulture)}/", ServicesJson.Web.AllianceDto, cancellationToken);
             if (dto?.Name is not { Length: > 0 } name) return known;
             var resolved = new AllianceInfo { Id = allianceId, Name = name, Ticker = dto.Ticker };
             _directory[allianceId] = resolved;
@@ -229,23 +230,23 @@ public sealed class StandingsService : IStandingsService
     {
         using var stream = typeof(StandingsService).Assembly.GetManifestResourceStream(SeedResourceName);
         if (stream is null) return new CoalitionDataSet();
-        return JsonSerializer.Deserialize<CoalitionDataSet>(stream) ?? new CoalitionDataSet();
+        return JsonSerializer.Deserialize(stream, CoreJson.Default.CoalitionDataSet) ?? new CoalitionDataSet();
     }
 
-    private sealed record StoredDirectory
+    internal sealed record StoredDirectory
     {
         public DateTimeOffset FetchedUtc { get; init; }
-        public List<AllianceInfo> Alliances { get; init; } = [];
+        public List<AllianceInfo> Alliances { get; set; } = [];
     }
 
-    private sealed record NameDto
+    internal sealed record NameDto
     {
         [JsonPropertyName("id")] public long Id { get; init; }
         [JsonPropertyName("name")] public string? Name { get; init; }
         [JsonPropertyName("category")] public string? Category { get; init; }
     }
 
-    private sealed record AllianceDto
+    internal sealed record AllianceDto
     {
         [JsonPropertyName("name")] public string? Name { get; init; }
         [JsonPropertyName("ticker")] public string? Ticker { get; init; }

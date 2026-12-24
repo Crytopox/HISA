@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization.Metadata;
+using Hisa.Core.Json;
 using System.Text.Json;
 using Hisa.Core.Abstractions;
 using Microsoft.Data.Sqlite;
@@ -273,10 +275,13 @@ public sealed class SqliteDatabaseInitializer : IDatabaseInitializer
 public sealed class SqliteSettingsService : ISettingsService
 {
     private readonly string _connectionString;
+    private readonly JsonSerializerOptions _json;
 
-    public SqliteSettingsService(string connectionString)
+    /// <param name="resolvers">JSON contexts for the settings types that are not in Hisa.Core.</param>
+    public SqliteSettingsService(string connectionString, IEnumerable<IJsonTypeInfoResolver>? resolvers = null)
     {
         _connectionString = connectionString;
+        _json = SettingsJson.CreateOptions(resolvers);
     }
 
     public async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
@@ -296,7 +301,7 @@ public sealed class SqliteSettingsService : ISettingsService
 
         try
         {
-            return JsonSerializer.Deserialize<T>(json);
+            return JsonSerializer.Deserialize(json, SettingsJson.TypeInfo<T>(_json));
         }
         catch (JsonException)
         {
@@ -309,7 +314,7 @@ public sealed class SqliteSettingsService : ISettingsService
 
     public async Task SetAsync<T>(string key, T value, CancellationToken cancellationToken = default)
     {
-        var json = JsonSerializer.Serialize(value);
+        var json = JsonSerializer.Serialize(value, SettingsJson.TypeInfo<T>(_json));
 
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -358,7 +363,7 @@ public static class ServiceCollectionExtensions
         }.ToString();
 
         services.AddSingleton<IDatabaseInitializer>(_ => new SqliteDatabaseInitializer(connectionString));
-        services.AddSingleton<ISettingsService>(_ => new SqliteSettingsService(connectionString));
+        services.AddSingleton<ISettingsService>(sp => new SqliteSettingsService(connectionString, sp.GetServices<IJsonTypeInfoResolver>()));
         services.AddSingleton(_ => new XmppHistoryStore(connectionString));
         services.AddSingleton<IHostileSightingStore>(_ => new ThreatIntelStore(connectionString));
         services.AddSingleton<IMapLayoutDataService>(_ => new SqliteMapLayoutDataService(connectionString));

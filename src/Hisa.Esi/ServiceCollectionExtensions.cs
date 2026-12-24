@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using Hisa.Core.Abstractions;
 using Hisa.Esi.Auth;
 using Hisa.Esi.Clients;
@@ -25,6 +26,7 @@ public static class ServiceCollectionExtensions
             options.Incursions.CacheSeconds = EsiInternalDefaults.IncursionCacheSeconds;
             options.Incursions.TokenLimitPer15Minutes = EsiInternalDefaults.IncursionTokenLimitPer15Minutes;
         });
+        services.AddSingleton<IJsonTypeInfoResolver>(EsiJson.Default);
         services.AddSingleton<IEsiMetricsStore, EsiMetricsStore>();
         services.AddHttpClient(EveCharacterResolver.ClientName,(sp,client) => {
             var options=sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<EsiOptions>>().CurrentValue;

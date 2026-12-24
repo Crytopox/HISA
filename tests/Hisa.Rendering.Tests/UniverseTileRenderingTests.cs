@@ -467,7 +467,7 @@ public sealed class UniverseTileRenderingTests
     private static SKBitmap Decode(RenderTargetBitmap bitmap)
     {
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         return SKBitmap.Decode(stream);
     }

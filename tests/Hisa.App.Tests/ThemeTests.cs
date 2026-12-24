@@ -17,7 +17,7 @@ namespace Hisa.App.Tests;
 
 public sealed class ThemeTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void BuiltInsResolveAndExplicitOverridesWin()
     {
         foreach (var id in ThemeCatalog.Bases)
@@ -43,7 +43,7 @@ public sealed class ThemeTests
         }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void InvalidAppearanceDataIsRejected()
     {
         var theme = ThemeCatalog.BuiltIn(ThemeCatalog.Dark);

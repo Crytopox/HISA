@@ -39,7 +39,7 @@ public sealed class IncursionStateService : IIncursionStateService
                 ActiveSystemIds = systems
             };
 
-            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, incursions))
+            if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, incursions, ServicesJson.Default.IReadOnlyListIncursionInfo))
             {
                 return;
             }

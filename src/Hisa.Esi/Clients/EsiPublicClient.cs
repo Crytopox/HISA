@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Net;
 using System.Text.Json;
 using Hisa.Core.Abstractions;
@@ -30,7 +31,6 @@ public sealed class EsiPublicClient : IEsiPublicClient
     private readonly IOptionsMonitor<EsiOptions> _options;
     private readonly Queue<DateTimeOffset> _incursionRequests = [];
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
     private string? _incursionsEtag;
     private DateTimeOffset _incursionsNextFetchAtUtc = DateTimeOffset.MinValue;
@@ -183,7 +183,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
 
             response.EnsureSuccessStatusCode();
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var dto = await JsonSerializer.DeserializeAsync<List<EsiIncursionDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            var dto = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.ListEsiIncursionDto, cancellationToken) ?? [];
             _cachedIncursions = dto.Select(Map).ToList();
             _incursionsNextFetchAtUtc = now.AddSeconds(Math.Max(1, options.Incursions.CacheSeconds));
 
@@ -302,7 +302,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
 
             response.EnsureSuccessStatusCode();
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var dto = await JsonSerializer.DeserializeAsync<List<EsiSystemKillDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            var dto = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.ListEsiSystemKillDto, cancellationToken) ?? [];
             _cachedSystemKills = dto.ToDictionary(
                 x => x.SolarSystemId,
                 x => new SystemKillInfo
@@ -403,7 +403,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
 
             response.EnsureSuccessStatusCode();
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var dto = await JsonSerializer.DeserializeAsync<List<EsiSystemJumpDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            var dto = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.ListEsiSystemJumpDto, cancellationToken) ?? [];
             _cachedSystemJumps = dto.ToDictionary(
                 x => x.SolarSystemId,
                 x => new SystemJumpInfo
@@ -510,7 +510,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
 
             response.EnsureSuccessStatusCode();
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var dto = await JsonSerializer.DeserializeAsync<List<EsiSovCampaignDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            var dto = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.ListEsiSovCampaignDto, cancellationToken) ?? [];
             _cachedSovCampaigns = dto.Select(MapCampaign).ToList();
             _sovCampaignsNextFetchAtUtc = now.AddSeconds(ttl);
             _sovCampaignsRetryUntilUtc = DateTimeOffset.MinValue;
@@ -612,7 +612,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
 
             response.EnsureSuccessStatusCode();
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var root = await JsonSerializer.DeserializeAsync<EsiSovSystemsRootDto>(stream, _jsonOptions, cancellationToken)
+            var root = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.EsiSovSystemsRootDto, cancellationToken)
                        ?? new EsiSovSystemsRootDto();
             _cachedSovSystems = root.SolarSystems
                 .Select(MapSystemClaim)
@@ -662,7 +662,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
             using var request = new HttpRequestMessage(HttpMethod.Post, "universe/names/")
             {
                 Content = new StringContent(
-                    JsonSerializer.Serialize(batch),
+                    JsonSerializer.Serialize(batch, CoreJson.Default.ListInt64),
                     System.Text.Encoding.UTF8,
                     "application/json")
             };
@@ -698,7 +698,7 @@ public sealed class EsiPublicClient : IEsiPublicClient
             }
 
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var entries = await JsonSerializer.DeserializeAsync<List<EsiUniverseNameDto>>(stream, _jsonOptions, cancellationToken) ?? [];
+            var entries = await JsonSerializer.DeserializeAsync(stream, EsiJson.Web.ListEsiUniverseNameDto, cancellationToken) ?? [];
             foreach (var entry in entries)
             {
                 if (!string.IsNullOrWhiteSpace(entry.Name))

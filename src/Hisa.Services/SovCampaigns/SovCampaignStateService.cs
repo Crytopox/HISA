@@ -82,6 +82,8 @@ public sealed class SovCampaignStateService : ISovCampaignStateService
         }
     }
 
+    internal sealed record Fingerprint(IReadOnlyList<SovCampaignInfo> Campaigns, IReadOnlyDictionary<int, SovSystemClaimInfo> Claims);
+
     private byte[]? _lastPublishedFingerprint;
 
     private void PublishSnapshot(string source)
@@ -109,7 +111,7 @@ public sealed class SovCampaignStateService : ISovCampaignStateService
             SystemsNextFetchAtUtc = _esiPublicClient.SovereigntySystemsNextFetchAtUtc
         };
 
-        if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new { _campaigns, _claimsBySystemId }))
+        if (!SnapshotFingerprint.Update(ref _lastPublishedFingerprint, new Fingerprint(_campaigns, _claimsBySystemId), ServicesJson.Default.SovCampaignFingerprint))
         {
             return;
         }

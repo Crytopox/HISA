@@ -23,11 +23,11 @@ public sealed class SplashWindowTests
             var track = splash.FindControl<Border>("ProgressTrack")!;
             var status = splash.FindControl<TextBlock>("StatusText")!;
 
-            // Between the "New Eden. At a Glance." tagline and the planet horizon of the art.
+            // Below the "New Eden. At a Glance." tagline and clear of the glowing planet horizon of the art.
             var topLeft = track.TranslatePoint(new Point(0, 0), splash)!.Value;
-            Assert.Equal(280, topLeft.X);
-            Assert.InRange(topLeft.Y, 303, 308);
-            Assert.Equal(240, track.Bounds.Width, 1);
+            Assert.Equal(250, topLeft.X);
+            Assert.InRange(topLeft.Y, 348, 356);
+            Assert.Equal(300, track.Bounds.Width, 1);
 
             splash.SetProgress(0.05, "Starting services…");
             Assert.Equal("Starting services…", status.Text);
@@ -52,8 +52,8 @@ public sealed class SplashWindowTests
             Assert.True(filled.IsCompleted);
             Assert.Equal("Ready", status.Text);
             splash.UpdateLayout();
-            Assert.Equal(240, fill.Bounds.Width, 1);
-            Assert.Equal(3, fill.Bounds.Height, 1);
+            Assert.Equal(300, fill.Bounds.Width, 1);
+            Assert.Equal(4, fill.Bounds.Height, 1);
 
         }
         finally

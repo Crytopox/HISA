@@ -15,6 +15,7 @@ using Avalonia.Platform;
 using Hisa.App.ViewModels;
 using Hisa.Core;
 using Hisa.Core.Abstractions;
+using Hisa.Core.Json;
 using Hisa.Core.Models;
 using Hisa.Logs.LocalChatLogs;
 using Hisa.Rendering;
@@ -23,7 +24,7 @@ namespace Hisa.App;
 
 public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 {
-    private sealed class CharacterTrackingPreference
+    internal sealed class CharacterTrackingPreference
     {
         public required int CharacterId { get; init; }
         public string CharacterName { get; set; } = string.Empty;
@@ -34,7 +35,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public sealed class CharacterTrackingCardViewModel : INotifyPropertyChanged
     {
         // One shared connection pool for all image/ESI fetches from the view model.
-        private static HttpClient PortraitHttpClient => IntelPortraitHttpClient;
+        internal static Func<string, CancellationToken, Task<Stream>> PortraitDownload { get; set; } =
+            static (url, cancellationToken) => IntelPortraitHttpClient.GetStreamAsync(url, cancellationToken);
+        private bool _isLoadingPortrait;
         private Bitmap? _portrait;
         private Bitmap? _grayscalePortrait;
         private string _name = string.Empty;
@@ -61,21 +64,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
         }
 
-        public Bitmap? GrayscalePortrait
-        {
-            get => _grayscalePortrait;
-            private set
-            {
-                if (!ReferenceEquals(_grayscalePortrait, value))
-                {
-                    _grayscalePortrait = value;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(GrayscalePortrait)));
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayPortrait)));
-                }
-            }
-        }
-
-        public Bitmap? DisplayPortrait => IsEnabled ? Portrait : GrayscalePortrait ?? Portrait;
+        // The gray copy is only made for a disabled character whose portrait is actually shown.
+        public Bitmap? DisplayPortrait => IsEnabled || _portrait is null
+            ? _portrait
+            : (_grayscalePortrait ??= CreateGrayscaleBitmap(_portrait)) ?? _portrait;
 
         public string Name
         {
@@ -156,32 +148,33 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
         }
 
-        public string PortraitUrl => $"https://images.evetech.net/characters/{CharacterId}/portrait?tenant=tranquility&size=256";
+        public string PortraitUrl => $"https://images.evetech.net/characters/{CharacterId}/portrait?tenant=tranquility&size=128";
 
+        // UI thread only. A failed download is tried again the next time the portraits are asked for.
         public async Task EnsurePortraitLoadedAsync(CancellationToken cancellationToken = default)
         {
-            if (Portrait is not null)
+            if (Portrait is not null || _isLoadingPortrait)
             {
                 return;
             }
 
+            _isLoadingPortrait = true;
             try
             {
-                using var stream = await PortraitHttpClient.GetStreamAsync(PortraitUrl, cancellationToken).ConfigureAwait(false);
+                using var stream = await PortraitDownload(PortraitUrl, cancellationToken).ConfigureAwait(false);
                 using var memory = new MemoryStream();
                 await stream.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
                 memory.Position = 0;
                 var bitmap = new Bitmap(memory);
-                var grayscale = CreateGrayscaleBitmap(bitmap);
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    Portrait = bitmap;
-                    GrayscalePortrait = grayscale;
-                });
+                await Dispatcher.UIThread.InvokeAsync(() => Portrait = bitmap);
             }
             catch
             {
                 // Keep placeholder when portrait can't be loaded.
+            }
+            finally
+            {
+                _isLoadingPortrait = false;
             }
         }
 
@@ -229,7 +222,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private sealed class SavedRegionToken
+    internal sealed class SavedRegionToken
     {
         public required string RegionName { get; init; }
         public required RegionOptionKind Kind { get; init; }
@@ -372,9 +365,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private readonly SemaphoreSlim _userSystemMarksPersistenceGate = new(1, 1);
     private readonly Dictionary<int, LocalCharacterSystemChange> _localCharacterLocationsByCharacterId = [];
     private readonly Dictionary<int, CharacterTrackingPreference> _characterTrackingPreferencesById = [];
-    private readonly ObservableCollection<CharacterTrackingCardViewModel> _characterTrackingCards = [];
-    private readonly ObservableCollection<CharacterTrackingCardViewModel> _enabledCharacterTrackingCards = [];
-    private readonly ObservableCollection<CharacterTrackingCardViewModel> _disabledCharacterTrackingCards = [];
+    private readonly CharacterCardList _characterCards = new();
     private readonly ObservableCollection<FollowCharacterOption> _followCharacterOptions = [];
     private FollowCharacterOption? _followedCharacter;
     private int? _followedCharacterId;
@@ -415,10 +406,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     private int _activityCardsRebuildRunningVersion;
     private bool _activityCardsRebuildInFlight;
     private static readonly HttpClient IntelPortraitHttpClient = new();
-    private static readonly ConcurrentDictionary<int, Bitmap> IntelPortraitBitmapCache = new();
-    private static readonly ConcurrentDictionary<int, Bitmap> IntelCorporationBitmapCache = new();
-    private static readonly ConcurrentDictionary<int, Bitmap> IntelAllianceBitmapCache = new();
-    private static readonly ConcurrentDictionary<int, Bitmap> IntelShipBitmapCache = new();
+    private static readonly RecentCache<int, Bitmap> IntelPortraitBitmapCache = new(MaxIntelPortraitBitmapCacheItems);
+    private static readonly RecentCache<int, Bitmap> IntelCorporationBitmapCache = new(MaxIntelCorporationBitmapCacheItems);
+    private static readonly RecentCache<int, Bitmap> IntelAllianceBitmapCache = new(MaxIntelAllianceBitmapCacheItems);
+    private static readonly RecentCache<int, Bitmap> IntelShipBitmapCache = new(MaxIntelShipBitmapCacheItems);
     private static readonly ConcurrentDictionary<int, (int CorpId, int? AllianceId)> IntelAffiliationsByCharacterId = new();
     private static readonly ConcurrentDictionary<int, string> IntelCharacterNamesById = new();
     private static readonly ConcurrentDictionary<int, string> IntelCorporationTickersById = new();
@@ -798,9 +789,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
     public IReadOnlyDictionary<long, IReadOnlyList<IntelMapHoverReport>> IntelRecentReportsByNodeIdForView => _intelRecentReportsByNodeId;
     public IReadOnlyDictionary<long, IReadOnlyList<IntelMapHoverKillmail>> ZkillRecentReportsByNodeIdForView => _zkillRecentReportsByNodeId;
     public IReadOnlyDictionary<long, int> IntelHostileScoresByNodeIdForView => _intelHostileScoresWithThreatsForView;
-    public ObservableCollection<CharacterTrackingCardViewModel> CharacterTrackingCards => _characterTrackingCards;
-    public ObservableCollection<CharacterTrackingCardViewModel> EnabledCharacterTrackingCards => _enabledCharacterTrackingCards;
-    public ObservableCollection<CharacterTrackingCardViewModel> DisabledCharacterTrackingCards => _disabledCharacterTrackingCards;
+    public ObservableCollection<CharacterTrackingCardViewModel> CharacterTrackingCards => _characterCards.All;
+    public ObservableCollection<CharacterTrackingCardViewModel> EnabledCharacterTrackingCards => _characterCards.Enabled;
+    public ObservableCollection<CharacterTrackingCardViewModel> DisabledCharacterTrackingCards => _characterCards.Disabled;
     public ObservableCollection<FollowCharacterOption> FollowCharacterOptions => _followCharacterOptions;
     public bool HasFollowableCharacters => _followCharacterOptions.Count > 1;
     public FollowCharacterOption? FollowedCharacter
@@ -1633,7 +1624,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private sealed record MiningOverlayAppearance(
+    internal sealed record MiningOverlayAppearance(
         bool ShowWhenInactive, double? TextOpacityPercent, double? FrameOpacityPercent,
         double? BackgroundAndBorderOpacityPercent);
 
@@ -5371,52 +5362,41 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             .ToList();
         NormalizeCharacterPriorities(ordered);
 
-        _characterTrackingCards.Clear();
-        _enabledCharacterTrackingCards.Clear();
-        _disabledCharacterTrackingCards.Clear();
-        _isRebuildingFollowCharacterOptions = true;
-        foreach (var pref in ordered)
+        _characterCards.Update(ordered.Select(pref =>
         {
             var hasLast = lastByCharacterId.TryGetValue(pref.CharacterId, out var last);
-            var card = new CharacterTrackingCardViewModel
+            return new CharacterCardState(
+                pref.CharacterId,
+                string.IsNullOrWhiteSpace(pref.CharacterName) ? pref.CharacterId.ToString() : pref.CharacterName,
+                hasLast ? last!.SolarSystemName : "Unknown",
+                hasLast ? FormatRelativeAge(last!.TimestampUtc) : "Never",
+                pref.IsEnabled,
+                pref.Priority + 1);
+        }).ToList());
+
+        var followOptions = ordered
+            .Where(pref => pref.IsEnabled)
+            .OrderBy(pref => pref.CharacterName, StringComparer.OrdinalIgnoreCase)
+            .Select(pref => new FollowCharacterOption
             {
                 CharacterId = pref.CharacterId,
-                Name = string.IsNullOrWhiteSpace(pref.CharacterName) ? pref.CharacterId.ToString() : pref.CharacterName,
-                LastLocation = hasLast ? last!.SolarSystemName : "Unknown",
-                LastUpdated = hasLast ? FormatRelativeAge(last!.TimestampUtc) : "Never",
-                IsEnabled = pref.IsEnabled,
-                Priority = pref.Priority + 1
-            };
-            _characterTrackingCards.Add(card);
-            if (pref.IsEnabled)
-            {
-                _enabledCharacterTrackingCards.Add(card);
-            }
-            else
-            {
-                _disabledCharacterTrackingCards.Add(card);
-            }
-            _ = card.EnsurePortraitLoadedAsync();
-        }
+                DisplayName = string.IsNullOrWhiteSpace(pref.CharacterName) ? pref.CharacterId.ToString() : pref.CharacterName
+            })
+            .Prepend(new FollowCharacterOption { CharacterId = null, DisplayName = "Follow: Off" })
+            .ToList();
 
+        _isRebuildingFollowCharacterOptions = true;
         try
         {
-            _followCharacterOptions.Clear();
-            _followCharacterOptions.Add(new FollowCharacterOption
+            // A system change leaves the list as it is; only refill the drop-down when an entry differs.
+            if (!_followCharacterOptions.Select(option => (option.CharacterId, option.DisplayName))
+                    .SequenceEqual(followOptions.Select(option => (option.CharacterId, option.DisplayName))))
             {
-                CharacterId = null,
-                DisplayName = "Follow: Off"
-            });
-
-            foreach (var pref in ordered
-                         .Where(pref => pref.IsEnabled)
-                         .OrderBy(pref => pref.CharacterName, StringComparer.OrdinalIgnoreCase))
-            {
-                _followCharacterOptions.Add(new FollowCharacterOption
+                _followCharacterOptions.Clear();
+                foreach (var option in followOptions)
                 {
-                    CharacterId = pref.CharacterId,
-                    DisplayName = string.IsNullOrWhiteSpace(pref.CharacterName) ? pref.CharacterId.ToString() : pref.CharacterName
-                });
+                    _followCharacterOptions.Add(option);
+                }
             }
 
             FollowedCharacter = _followCharacterOptions.FirstOrDefault(option => option.CharacterId == _followedCharacterId)
@@ -5651,6 +5631,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
     private void SetOverlayMiningStatsCard(MiningStatsCard? aggregate)
     {
+        // The overlay asks for a new card every few seconds; most of the time it reads the same.
+        if (aggregate is null
+                ? _overlayAggregateMiningStatsCard is null
+                : _overlayAggregateMiningStatsCard?.HasSameOverlayText(aggregate) == true)
+        {
+            return;
+        }
+
         var hadStats = HasOverlayAggregateMiningStats;
         _overlayAggregateMiningStatsCard = aggregate;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OverlayAggregateMiningStatsCard)));
@@ -6020,14 +6008,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             try
             {
-                var payload = JsonSerializer.Serialize(unresolved);
+                var payload = JsonSerializer.Serialize(unresolved, CoreJson.Default.ListString);
                 using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/latest/universe/ids/?datasource=tranquility");
                 request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await IntelPortraitHttpClient.SendAsync(request);
                 if (response.IsSuccessStatusCode)
                 {
                     await using var responseStream = await response.Content.ReadAsStreamAsync();
-                    var result = await JsonSerializer.DeserializeAsync<EsiUniverseIdsResponse>(responseStream);
+                    var result = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiUniverseIdsResponse);
                     foreach (var match in result?.Characters ?? [])
                     {
                         if (match.Id <= 0 || string.IsNullOrWhiteSpace(match.Name))
@@ -8591,7 +8579,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
 
         _isMainWindowShown = shown;
         UpdateOverlayAgeTimer();
-        if (shown) RunDeferredIntelPresenceRebuild();
+        if (!shown) return;
+        RunDeferredIntelPresenceRebuild();
+        if (_threatTrackerRowsDeferred) RefreshThreatTracker();
     }
 
     private bool AreOverlayAgesVisible =>
@@ -8699,7 +8689,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         {
             var searchNames = new List<string> { characterName };
 
-            var payload = JsonSerializer.Serialize(searchNames);
+            var payload = JsonSerializer.Serialize(searchNames, CoreJson.Default.ListString);
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/latest/universe/ids/?datasource=tranquility");
             request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
             using var response = await IntelPortraitHttpClient.SendAsync(request);
@@ -8709,7 +8699,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             await using var responseStream = await response.Content.ReadAsStreamAsync();
-            var result = await JsonSerializer.DeserializeAsync<EsiUniverseIdsResponse>(responseStream);
+            var result = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiUniverseIdsResponse);
             var orderedMatches = result?.Characters?
                 .OrderBy(x => searchNames.FindIndex(n => string.Equals(n, x.Name, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
@@ -8981,25 +8971,33 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             checkServerForNewer: false);
 
     private static readonly ConcurrentDictionary<string, long> BitmapRetryAfter = new();
+    internal static readonly ConcurrentDictionary<string, long> BitmapCheckedAt = new();
 
-    private static async Task<Bitmap?> GetOrLoadCachedBitmapAsync(
-        ConcurrentDictionary<int, Bitmap> memoryCache,
+    // Every new report or killmail asks for the images of everyone on it. Asking the server once an hour
+    // whether a portrait or logo changed is enough.
+    private static bool IsBitmapCheckDue(string lockKey) =>
+        !BitmapCheckedAt.TryGetValue(lockKey, out var checkedAt) || Environment.TickCount64 - checkedAt >= 3_600_000;
+
+    internal static async Task<Bitmap?> GetOrLoadCachedBitmapAsync(
+        RecentCache<int, Bitmap> memoryCache,
         int key,
         string folderName,
         string fileName,
         string sourceUrl,
         bool checkServerForNewer = true)
     {
+        var lockKey = $"{folderName}:{key}";
+        checkServerForNewer = checkServerForNewer && IsBitmapCheckDue(lockKey);
         if (!checkServerForNewer && memoryCache.TryGetValue(key, out var cached))
         {
             return cached;
         }
 
-        var lockKey = $"{folderName}:{key}";
         var gate = IntelBitmapLoadLocks.GetOrAdd(lockKey, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            checkServerForNewer = checkServerForNewer && IsBitmapCheckDue(lockKey);
             if (!checkServerForNewer && memoryCache.TryGetValue(key, out cached))
             {
                 return cached;
@@ -9010,12 +9008,15 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 return null;
 
             var filePath = Path.Combine(IntelImageCacheRoot, folderName, fileName);
-            var bitmap = await LoadBitmapFromDiskOrDownloadAsync(filePath, sourceUrl, checkServerForNewer);
+            // An image already in memory is only replaced by a newer one, not by another copy of itself.
+            var bitmap = checkServerForNewer && memoryCache.TryGetValue(key, out cached)
+                ? await TryRefreshCachedBitmapIfNewerAsync(filePath, sourceUrl) ?? cached
+                : await LoadBitmapFromDiskOrDownloadAsync(filePath, sourceUrl, checkServerForNewer);
             if (bitmap is not null)
             {
                 BitmapRetryAfter.TryRemove(lockKey, out _);
+                if (checkServerForNewer) BitmapCheckedAt[lockKey] = Environment.TickCount64;
                 memoryCache[key] = bitmap;
-                TrimBitmapCache(memoryCache, ResolveBitmapCacheLimit(folderName));
             }
             else if (!checkServerForNewer)
             {
@@ -9030,40 +9031,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private static int ResolveBitmapCacheLimit(string folderName)
-    {
-        return folderName.ToLowerInvariant() switch
-        {
-            "ships" => MaxIntelShipBitmapCacheItems,
-            "characters" => MaxIntelPortraitBitmapCacheItems,
-            "corporations" => MaxIntelCorporationBitmapCacheItems,
-            "alliances" => MaxIntelAllianceBitmapCacheItems,
-            _ => 500
-        };
-    }
-
-    private static void TrimBitmapCache(ConcurrentDictionary<int, Bitmap> memoryCache, int maxItems)
-    {
-        if (memoryCache.Count <= maxItems)
-        {
-            return;
-        }
-
-        var overflow = memoryCache.Count - maxItems;
-        if (overflow <= 0)
-        {
-            return;
-        }
-
-        foreach (var key in memoryCache.Keys.Take(overflow))
-        {
-            if (memoryCache.TryRemove(key, out _))
-            {
-                // Bitmap instances can still be referenced by active cards; avoid disposing here.
-            }
-        }
-    }
-
     private static async Task<Bitmap?> LoadBitmapFromDiskOrDownloadAsync(string filePath, string url, bool checkServerForNewer = true)
     {
         var existing = TryLoadBitmapFromFile(filePath);
@@ -9074,6 +9041,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
                 var refreshed = await TryRefreshCachedBitmapIfNewerAsync(filePath, url);
                 if (refreshed is not null)
                 {
+                    existing.Dispose();
                     return refreshed;
                 }
             }
@@ -9174,7 +9142,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             await using var responseStream = await response.Content.ReadAsStreamAsync();
-            var details = await JsonSerializer.DeserializeAsync<EsiCharacterDetailsResponse>(responseStream);
+            var details = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiCharacterDetailsResponse);
             if (details is null || details.CorporationId <= 0)
             {
                 return null;
@@ -9236,7 +9204,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
             }
 
             await using var responseStream = await response.Content.ReadAsStreamAsync();
-            var details = await JsonSerializer.DeserializeAsync<EsiOrganizationDetailsResponse>(responseStream);
+            var details = await JsonSerializer.DeserializeAsync(responseStream, AppJson.Default.EsiOrganizationDetailsResponse);
             return details?.Ticker?.Trim() ?? string.Empty;
         }
         catch
@@ -9245,21 +9213,21 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private sealed class EsiUniverseIdsResponse
+    internal sealed class EsiUniverseIdsResponse
     {
         [JsonPropertyName("characters")]
         public List<EsiUniverseIdEntry>? Characters { get; init; }
     }
 
-    private sealed class EsiUniverseIdEntry
+    internal sealed class EsiUniverseIdEntry
     {
         [JsonPropertyName("id")]
         public int Id { get; init; }
         [JsonPropertyName("name")]
-        public string Name { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
     }
 
-    private sealed class EsiCharacterDetailsResponse
+    internal sealed class EsiCharacterDetailsResponse
     {
         [JsonPropertyName("corporation_id")]
         public int CorporationId { get; init; }
@@ -9276,7 +9244,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged
         public string Name { get; init; } = string.Empty;
     }
 
-    private sealed class EsiOrganizationDetailsResponse
+    internal sealed class EsiOrganizationDetailsResponse
     {
         [JsonPropertyName("ticker")]
         public string? Ticker { get; init; }

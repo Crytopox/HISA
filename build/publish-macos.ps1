@@ -6,6 +6,8 @@ param(
     [switch]$IncludeSymbols
 )
 
+# Not native code like the Windows and Linux packages: that puts several libraries beside HISA, and macOS blocks
+# unsigned libraries that came from a download. A single file only has to be allowed once.
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -17,7 +19,7 @@ $missingLibraries = foreach ($runtime in $Runtimes) {
 }
 if ($missingLibraries) {
     $paths = $missingLibraries -join "`n"
-    throw "Missing native XMPP libraries:`n$paths`nUse the Linux and macOS packages workflow in GitHub Actions, or build the missing native libraries before publishing locally."
+    throw "Missing native XMPP libraries:`n$paths`nUse the Packages workflow in GitHub Actions, or build the missing native libraries before publishing locally."
 }
 
 $projectPath = Join-Path $repoRoot "src/Hisa.App/Hisa.App.csproj"
@@ -50,6 +52,7 @@ foreach ($runtime in $Runtimes) {
         -f $Framework `
         -r $runtime `
         --self-contained true `
+        -p:PublishAot=false `
         -p:PublishSingleFile=true `
         -p:RequireXmppNative=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `

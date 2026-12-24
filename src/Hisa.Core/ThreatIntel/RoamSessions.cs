@@ -121,6 +121,7 @@ public static class RoamSessions
 
     private sealed class Builder(DateTime start)
     {
+        private readonly DateTime _start = start;
         private readonly List<long> _systems = [];
         private readonly HashSet<long> _pilots = [];
         private readonly HashSet<long> _lost = [];
@@ -159,7 +160,7 @@ public static class RoamSessions
 
         public RoamSession Build() => new()
         {
-            StartUtc = start,
+            StartUtc = _start,
             EndUtc = LastUtc,
             SystemIds = _systems,
             LastSystemName = _lastSystemName,

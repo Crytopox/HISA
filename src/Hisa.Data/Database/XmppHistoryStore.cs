@@ -1,3 +1,4 @@
+using Hisa.Core.Json;
 using System.Text;
 using System.Text.Json;
 using System.Security.Cryptography;
@@ -130,7 +131,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
             while (await reader.ReadAsync(token))
             {
                 var account = reader.GetString(0);
-                var message = JsonSerializer.Deserialize<XmppMessage>(reader.GetString(3));
+                var message = JsonSerializer.Deserialize(reader.GetString(3), CoreJson.Default.XmppMessage);
                 if (message is not null && BroadcastKey(account, message) is { } key)
                     broadcasts.Add((account, key, message with { LocalId = reader.GetInt64(1), Unread = reader.GetBoolean(2) }));
             }
@@ -165,7 +166,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                     UPDATE XmppMessage SET Unread = $unread, Value = $value WHERE Id = $kept;
                     DELETE FROM XmppMessage WHERE Id = $duplicate;
                     """, ("$account", first.Account), ("$kept", kept.LocalId), ("$duplicate", duplicate.LocalId),
-                    ("$unread", kept.Unread ? 1 : 0), ("$value", JsonSerializer.Serialize(kept)));
+                    ("$unread", kept.Unread ? 1 : 0), ("$value", JsonSerializer.Serialize(kept, CoreJson.Default.XmppMessage)));
                 await merge.ExecuteNonQueryAsync(token);
             }
         }
@@ -247,7 +248,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 Stamp=excluded.Stamp, Unread=excluded.Unread, Value=excluded.Value
             """, ("$account", account), ("$batch", batch.ToString()), ("$source", (object?)source ?? DBNull.Value),
             ("$stamp", card.Timestamp.ToUnixTimeMilliseconds()), ("$unread", card.Unread ? 1 : 0),
-            ("$value", JsonSerializer.Serialize(card)));
+            ("$value", JsonSerializer.Serialize(card, CoreJson.Default.XmppMessage)));
         await command.ExecuteNonQueryAsync(token);
     }
 
@@ -272,7 +273,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
 
         var database = older ? "roomSession" : "main";
         var fingerprint = message.Conversation.Kind != XmppConversationKind.Room ? null : Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { message.Sender, message.Body, Stamp = stamp }))));
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new XmppMessageFingerprint(message.Sender, message.Body, stamp), DataJson.Default.XmppMessageFingerprint))));
         var keys = fingerprint is not null && message.JoinHistoryOrdinal is { } ordinal
             ? message.IdentityKeys.Append($"muc-join:{message.Conversation.Jid}:{fingerprint}:{ordinal}")
             : message.IdentityKeys;
@@ -331,7 +332,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
                 VALUES ($account, $kind, $address, $stamp, $unread, $value) RETURNING Id
                 """, ("$account", account), ("$kind", (int)message.Conversation.Kind),
                 ("$address", message.Conversation.Jid), ("$stamp", stamp),
-                ("$unread", unread ? 1 : 0), ("$value", JsonSerializer.Serialize(message)));
+                ("$unread", unread ? 1 : 0), ("$value", JsonSerializer.Serialize(message, CoreJson.Default.XmppMessage)));
             existingId = (long)(await insert.ExecuteScalarAsync(token))!;
             if (!older && notificationBatch is { } batch)
                 await SaveCardAsync(db, transaction, account, message, batch, existingId, token);
@@ -414,7 +415,7 @@ public sealed class XmppHistoryStore(string connectionString) : IDisposable
         var messages = new List<XmppMessage>();
         while (await reader.ReadAsync(token))
         {
-            var message = JsonSerializer.Deserialize<XmppMessage>(reader.GetString(0))!;
+            var message = JsonSerializer.Deserialize(reader.GetString(0), CoreJson.Default.XmppMessage)!;
             var loaded = message with { Unread = reader.GetBoolean(1), LocalId = reader.GetInt64(2) };
             // Re-detect broadcast envelope / titles for older rows stored before BroadcastTo.
             if (pingsOnly && loaded.Conversation == directorbot && !loaded.Outgoing &&

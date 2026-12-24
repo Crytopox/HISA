@@ -1,0 +1,3 @@
+[*.cs]
+# Asks for a cancellation token in every call. The tests are short, so that only adds noise.
+dotnet_diagnostic.xUnit1051.severity = none

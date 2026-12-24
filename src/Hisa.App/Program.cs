@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Fonts.Inter;
 using Microsoft.Extensions.Hosting;
@@ -31,6 +32,22 @@ internal static class Program
 
     [STAThread]
     public static void Main(string[] args)
+    {
+        if (!RuntimeInformation.RuntimeIdentifier.StartsWith("linux-musl", StringComparison.Ordinal))
+        {
+            Run(args);
+            return;
+        }
+
+        // Alpine (musl) reports only the part of the main thread's stack that is already in use. AOT builds then think it
+        // is nearly full, and dependency injection creates the window on another thread, which crashes. A new thread has
+        // a fixed size.
+        var thread = new Thread(() => Run(args), maxStackSize: 8 * 1024 * 1024) { Name = "Main" };
+        thread.Start();
+        thread.Join();
+    }
+
+    private static void Run(string[] args)
     {
         Host = AppHostBuilder.Build(args);
         Host.Start();

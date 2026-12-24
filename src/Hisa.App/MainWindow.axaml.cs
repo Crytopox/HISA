@@ -235,7 +235,11 @@ public partial class MainWindow : Window
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.AlertTriggered += OnAlertTriggered;
         vm.CharacterSystemChanged += OnCharacterSystemChanged;
-        vm.ThreatTrackerModeChanged += (_, _) => SyncThreatTrackerWindow();
+        vm.ThreatTrackerModeChanged += (_, _) =>
+        {
+            // Settings can still be loading behind the splash; OnOpened syncs the tracker once they are in.
+            if (!IsStartingUp) SyncThreatTrackerWindow();
+        };
         vm.ThreatWatchlistEditorRequested += (_, _) => OpenThreatWatchlistWindow();
         vm.ThreatTracker.SystemNavigationRequested += (_, systemId) => OnAlertPopupSystemNavigationRequested(systemId);
         DockedThreatTracker.DockRequested += floating =>
@@ -695,7 +699,7 @@ public partial class MainWindow : Window
 
     private void OnAlertTriggered(object? sender, AlertTriggered alert)
     {
-        Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() => RunAfterStartup(() =>
         {
             if (alert.Actions.Contains(AlertActionType.PlaySound))
             {
@@ -730,7 +734,7 @@ public partial class MainWindow : Window
                 };
                 ShowAlertPopupCard(card);
             }
-        });
+        }));
     }
 
     private void ShowAlertPopupCard(AlertPopupCard card)
@@ -1159,6 +1163,11 @@ public partial class MainWindow : Window
         if (e.Property == WindowStateProperty || e.Property == IsActiveProperty)
         {
             UpdateMapAnimationSuspension();
+        }
+
+        if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty || e.Property == IsActiveProperty)
+        {
+            UpdateUtcClock();
         }
 
         if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)

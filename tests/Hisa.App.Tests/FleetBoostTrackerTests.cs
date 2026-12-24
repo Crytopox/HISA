@@ -54,7 +54,7 @@ public class FleetBoostTrackerTests
             Assert.Contains(content.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Crytopox Haakario");
             button.Flyout.Hide();
             using var image = new RenderTargetBitmap(new(width, height)); image.Render(window);
-            image.Save(Path.Combine(AppContext.BaseDirectory, $"fleet-boost-{width}-{height}.png"));
+            image.Save(Path.Combine(AppContext.BaseDirectory, $"fleet-boost-{width}-{height}.png"), PngBitmapEncoderOptions.Default);
             button.Flyout.ShowAt(button); Dispatcher.UIThread.RunJobs();
             var remove = content.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "Crytopox Haakario"));
             remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

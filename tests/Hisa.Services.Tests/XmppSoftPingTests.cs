@@ -103,6 +103,45 @@ public sealed class XmppSoftPingTests
     }
 
     [Fact]
+    public async Task PeopleInRoomsRaiseOnlyTheirOwnEventAndOnlyWhenSomethingChanged()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var client = harness.Client;
+        client.SetState("Connected", online: true);
+        int state = 0, presence = 0, occupants = 0;
+        client.StateChanged += () => state++;
+        client.PresenceChanged += () => presence++;
+        client.OccupantsChanged += () => occupants++;
+        const string ops = "ops@conference.example.org", fleet = "fleet@conference.example.org";
+        XmppOccupant wing = new("Wing Man", "wingman@example.org/hisa", "none", "participant", XmppPresenceShow.Away);
+
+        client.SetOccupants(ops, [wing, new("anon guy", null, "none", "participant", XmppPresenceShow.DoNotDisturb)]);
+        Assert.Equal((0, 0, 1), (state, presence, occupants));
+        var list = client.Occupants(ops);
+        client.SetOccupants(ops, [wing with { }, new("anon guy", null, "none", "participant", XmppPresenceShow.DoNotDisturb)]);
+        Assert.Equal((0, 0, 1), (state, presence, occupants));
+        Assert.Same(list, client.Occupants(ops));
+
+        // The best status counts when someone is in more than one room.
+        client.SetOccupants(fleet, [wing with { Show = XmppPresenceShow.Online }]);
+        Assert.Equal((0, 0, 2), (state, presence, occupants));
+        Assert.Equal(XmppPresenceShow.Online, client.ShowFor("wingman@example.org"));
+        client.SetOccupants(fleet, []);
+        Assert.Equal(XmppPresenceShow.Away, client.ShowFor("wingman@example.org"));
+
+        client.EnqueueOccupantChange(new(ops, "Wing Man", XmppOccupantChangeKind.Left));
+        Assert.Equal((0, 0, 4), (state, presence, occupants));
+        Assert.True(client.TryDequeueOccupantChange(out var change));
+        Assert.Equal("Wing Man", change!.Nick);
+        Assert.False(client.TryDequeueOccupantChange(out _));
+
+        client.ClearOccupants(ops);
+        Assert.Equal((0, 1, 4), (state, presence, occupants));
+        Assert.Empty(client.Occupants(ops));
+        Assert.Equal(XmppPresenceShow.Offline, client.ShowFor("wingman@example.org"));
+    }
+
+    [Fact]
     public async Task RoomMentionSoftPingsWhenEnabled()
     {
         await using var harness = await Harness.CreateAsync();
